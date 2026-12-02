@@ -8,10 +8,10 @@ flowchart LR
     oc["OpenClaw Gateway :18789<br/>会話・記憶・定期実行"]
     tools["services/tools :8700<br/>FastAPI + FastMCP"]
     db[("SQLite<br/>端末内")]
-    ollama["Ollama :11434"]
+    ollama["Ollama :11434<br/>（選べる）"]
     aivis["AivisSpeech :10101"]
   end
-  cloud["無料クラウド AI<br/>（同意後のみ）"]
+  cloud["Gemini の API（基本）<br/>各自のキー・無料枠は同意後"]
   web -- "/api/chat → OpenAI 互換" --> oc
   voice -- "OpenAI 互換" --> oc
   voice --> aivis
@@ -26,7 +26,9 @@ flowchart LR
 1. **文字の会話**: 画面 → `/api/chat`（サーバー側）→ OpenClaw `/v1/chat/completions` → 返答を画面に表示
 2. **声の会話**: マイク → voice（VAD・STT）→ OpenClaw → TTS → 再生。文字起こしと返答は画面の会話にも出す（contracts/voice-events.md）
 3. **タスク操作**: OpenClaw が MCP ツールを呼ぶ → 変更系は「承認待ち」を返す → 画面に承認カード → 承認 API → 実行
-4. **ブリーフ**: 起動時・設定時刻に、ブリーフ用ツールでまとめた内容を OpenClaw が文章化 → 画面表示と読み上げ
+4. **ブリーフ**: 起動時・設定時刻に、ブリーフ用ツールでまとめた内容（今日の予定と計画案）を OpenClaw が文章化 → 画面表示と読み上げ
+5. **先回り**: 締切から逆算した作業計画（DT-7-2）と 1 日の振り返り（VO-7-2）。「締切が近いのに作業がない」などの判定と空き時間への割り当ては services/tools のコードで行い、AI は提案の文を作るときだけ使う。案は承認待ちとして返す（docs/PROJECT.md「JARVIS を作る意味」）
+6. **API キー**: 初回の画面（WEB-6-2）で各自のキーを受け取り、サーバー側から OpenClaw に設定する。キーは画面に戻さない（受け渡しの仕様は INT-5-2 で contracts/ に決める）
 
 ## 承認の設計
 OpenClaw 自体の承認機能は Control UI 向けのため使わない。**承認は自作ツール側で実装する**:
@@ -34,6 +36,7 @@ OpenClaw 自体の承認機能は Control UI 向けのため使わない。**承
 
 ## データ設計・ツール仕様
 DT-3-1 の仕様案（2026-11-05・全員で確認中）。実装は DT-4-1・DT-5-1（MCP）、DT-5-2（画面用 HTTP API）、DT-6-1（承認）。
+毎週の繰り返しの予定とプロフィール「多忙な大学生」（予定の種類・逆算の雛形）は DT-6-4 で版 2 として加える。作業計画のツール（DT-7-2）はそれを使う。
 
 ### 決めごと
 | 項目 | 決めたこと | 理由 |

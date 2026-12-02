@@ -4,12 +4,12 @@ Windows では **WSL2（Windows の中で動く Linux）の Ubuntu** で開発�
 
 - WSL2 はデュアルブートではない。Windows はいつもどおり使え、Ubuntu はターミナルの中だけで動く（ゲームもそのままできる）
 - リポジトリ・Node.js・Python・Claude Code・各サービスは Ubuntu の中で動かす
-- Windows 側に入れるのは Ollama・AivisSpeech・ブラウザ・VS Code だけ
+- Windows 側に入れるのは AivisSpeech・ブラウザ・VS Code だけ（Ollama を使う人は Ollama も）
 
 | どこで動かすか | もの | 理由 |
 |---|---|---|
 | Ubuntu（WSL2） | リポジトリ、Node.js、uv、pnpm、tmux、Claude Code、OpenClaw、web / tools / voice | Mac と同じスクリプト（setup.sh・dev.sh）がそのまま動く |
-| Windows | Ollama、AivisSpeech、ブラウザ、VS Code | GPU とスピーカーを直接使える。Ubuntu からは 127.0.0.1 で呼べる（ミラーモード） |
+| Windows | AivisSpeech、ブラウザ、VS Code、（選ぶ人だけ）Ollama | GPU とスピーカーを直接使える。Ubuntu からは 127.0.0.1 で呼べる（ミラーモード） |
 
 対象: **Windows 11 22H2 以降**（ミラーモードのため。Windows 10 は末尾を参照）／ 所要時間: 60〜90 分
 
@@ -71,7 +71,7 @@ wsl --shutdown
 開いたときに `ユーザー名@PC名:~$`（`~` = Ubuntu のホーム）になっていれば OK。
 
 ## 4. Windows 側に入れるもの
-- **Ollama**: https://ollama.com から Windows 版を入れて起動しておく（NVIDIA の GPU があれば自動で使う）
+- **Ollama（選ぶ人だけ）**: AI は Gemini の API が基本なので、なくてもよい。PC の中の AI を使うときは https://ollama.com から Windows 版を入れて起動しておく（NVIDIA の GPU があれば自動で使う。GPU のメモリ 8GB 以上が目安）
 - **VS Code**: 拡張機能「**WSL**」も入れる
 - **AivisSpeech**: 音声を試すときだけ必要（後回しでよい）
 - ブラウザは何でもよい（Chrome・Edge・Firefox）

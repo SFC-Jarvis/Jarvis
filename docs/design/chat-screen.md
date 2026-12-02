@@ -124,7 +124,8 @@ type Conversation = { id: string; title: string; messages: Message[]; updatedAt:
 | 承認カード | WEB-5-1 | JARVIS の返答のすぐ下に、カードとして差し込む（［承認］［却下］）。メッセージの一種として `MessageList` に並べる |
 | 今日のブリーフ | WEB-5-1 | 新しい会話の先頭に「今日のブリーフ」のカードを出す |
 | タスク・予定 | WEB-4-2 | 左の履歴の上にタブ（会話 / タスク / 予定）で切り替え。決定は WEB-4-2 で |
-| クラウド AI 利用の表示 | WEB-6-2 | 入力欄の下の一行に「いまの AI: PC 内（Ollama）」のように出す |
+| いま使っている AI の表示 | WEB-7-2 | 入力欄の下の一行に「いまの AI: クラウド（Gemini）」「いまの AI: PC 内（Ollama）」のように出す |
+| 初回の API キー設定 | WEB-6-2 | キーがないときは、チャットの前にこの画面を出す。手順書（docs/guides/gemini-api-key.md）を見ながら貼れるようにする |
 
 ## 6. 狭い画面
 
