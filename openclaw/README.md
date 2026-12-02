@@ -15,8 +15,9 @@ OpenClaw の設定とエージェントの人格を、**誰の PC でも同じ�
 
 ## 導入手順（OpenClaw 2026.10.10・macOS と WSL2 で確認）
 所要時間: 20〜30 分。先に Node.js 24.22.1 以上（`node -v`）と、使う AI の API キーを用意する。
-Mac は Gemini 無料枠（キーは https://aistudio.google.com/apikey で作る。無料枠は送った内容が製品改善に使われるので、試しの会話だけにする）。
-Windows（WSL2）は Ollama を使うので、キーはいらない。下の「Windows（WSL2）で Ollama を使うとき」の違いを先に読む。
+**AI は Gemini の API が基本**（Mac・Windows とも。docs/PROJECT.md「AI の使い方」）。キーは**各自が自分の Google アカウントで**作る（https://aistudio.google.com/apikey。共通のキーは配らない）。無料枠は送った内容が製品改善に使われるので、試しの会話だけにする。
+キーの取り方を初めての人向けにまとめた手順書は INT-5-2 で `docs/guides/gemini-api-key.md` に書き、初回の画面（WEB-6-2）でも表示する。
+Ollama（PC の中の AI）は選べる。GPU（メモリ 8GB 以上が目安）がある PC で使うときは、下の「Windows（WSL2）で Ollama を使うとき」を読む。
 
 ### 1. インストール
 ```bash

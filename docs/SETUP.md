@@ -112,9 +112,9 @@ pnpm --filter @jarvis/web test     # 画面のテストだけ（ブラウザは�
 ### OpenClaw（統合: C が記入）
 画面や音声を本物の AI とつなぐときに必要（それまでは `--mock` で開発できる）。所要時間 20〜30 分。
 詳しい手順・画面での答え方・うまくいかないときは **[openclaw/README.md](../openclaw/README.md)**。
-Windows（WSL2）で Ollama を使うときは、README の「Windows（WSL2）で Ollama を使うとき」に従う（Gemini のキーはいらない）。Mac の流れ:
+AI は Gemini の API が基本（Mac・Windows とも）。Ollama を選ぶときは、README の「Windows（WSL2）で Ollama を使うとき」に従う（Gemini のキーはいらない）。基本の流れ:
 
-1. Gemini の API キーを作る（https://aistudio.google.com/apikey）
+1. 自分の Google アカウントで Gemini の API キーを作る（https://aistudio.google.com/apikey。共通のキーは使わない）
 2. `curl -fsSL https://openclaw.ai/install.sh | bash` でインストール
 3. README のコマンドで `openclaw onboard`（待ち受けは 127.0.0.1・認証は token・エージェントは `jarvis` 1 つ）
 4. `openclaw models set google/gemini-3.5-flash-lite` と `openclaw config set gateway.http.endpoints.chatCompletions.enabled true`
@@ -123,8 +123,8 @@ Windows（WSL2）で Ollama を使うときは、README の「Windows（WSL2）�
 
 トークンと API キーは、チャット・PR・スクリーンショットに出さない。
 
-### Ollama（統合: C が記入）
-Windows（WSL2）は Windows 側にアプリ版を入れ、WSL2 の OpenClaw から `http://127.0.0.1:11434` でつなぐ（RTX 4070 で確認）。
+### Ollama（統合: C が記入・選ぶ人だけ）
+PC の中の AI を使いたい人だけ（GPU のメモリ 8GB 以上が目安）。Windows（WSL2）は Windows 側にアプリ版を入れ、WSL2 の OpenClaw から `http://127.0.0.1:11434` でつなぐ（RTX 4070 で確認）。
 ```bash
 brew install ollama        # Mac。Windows は https://ollama.com からアプリ版を入れる
 ollama serve               # アプリ版なら起動するだけ

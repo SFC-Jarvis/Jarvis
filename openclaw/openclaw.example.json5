@@ -23,8 +23,8 @@
   telemetry: { enabled: false },
   agents: {
     defaults: {
-      // AI は PC ごとの設定。Mac は Gemini 無料枠の Flash Lite（1 日 500 回。Flash 系は 20 回と少ない）、
-      // Windows（WSL2）は Ollama の "ollama/qwen3.5:9b"。どちらも 2026-11-05 に 3 往復を確認
+      // 基本は Gemini の API の Flash Lite（各自のキー。無料枠は 1 日 500 回。Flash 系は 20 回と少ない）。
+      // Ollama を選ぶ PC は "ollama/qwen3.5:9b"（GPU が必要）。どちらも 2026-11-05 に 3 往復を確認
       model: { primary: "google/gemini-3.5-flash-lite" },
     },
     // エージェントは jarvis の 1 つだけ（contracts/openclaw.md の openclaw/default がこれを指す）
