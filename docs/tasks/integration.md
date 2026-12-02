@@ -37,8 +37,9 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
 ## p4 第4回（第8週）画面と声で会話できる
 - [ ] INT-4-1 [M] jarvis エージェントの人格と話し方を設定する（openclaw/ 配下で再現できる形にする）
   - 完了条件: 新しい PC でも手順どおりに同じ設定を再現できる
-- [ ] INT-4-2 [M] 画面・音声と OpenClaw の結合を確認し、セッションキーの決め方と不具合を調整する（接続の実装は WEB-4-1・VO-4-1）
+- [~] INT-4-2 [M] 画面・音声と OpenClaw の結合を確認し、セッションキーの決め方と不具合を調整する（接続の実装は WEB-4-1・VO-4-1）
   - 完了条件: 画面と声で OpenClaw と会話できる
+  - 残り: 声の結合は VO-4-1（音声サービス）待ち。画面と OpenClaw の 1 往復は確認済み。セッションの決め方は、自動で分ける案（docs/proposals/session-routing.md）を 3 人で決めてから contracts/ を変える
 - [ ] INT-4-3 [S] OpenClaw の安全設定を確かめて固める。`openclaw config get tools.exec` と `openclaw security audit` で初期値（コマンドを確認なしで実行する設定など）を調べ、確認なしの実行・Bonjour（同じネットワークへの PC 名の通知）を止める設定を openclaw.example.json5 と手順書に入れる
   - 完了条件: security audit で重大な指摘がなく、手順書どおりに入れた PC で同じ設定になる
 
