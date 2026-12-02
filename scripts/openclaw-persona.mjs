@@ -116,9 +116,11 @@ function main() {
   const r = installPersona({ sourceDir, workspaceDir });
   console.log(`workspace: ${workspaceDir}`);
   console.log(`入れたファイル: ${r.copied.join('、') || 'なし（すでに最新）'}`);
-  if (r.kept.length) console.log(`そのままにしたファイル（書き足された内容を残す）: ${r.kept.join('、')}`);
+  if (r.kept.length)
+    console.log(`そのままにしたファイル（書き足された内容を残す）: ${r.kept.join('、')}`);
   if (r.removedBootstrap) console.log('BOOTSTRAP.md を消しました');
-  if (r.movedOldBackup) console.log('workspace の中にあった古い退避フォルダ（.jarvis-backup）を外に移しました');
+  if (r.movedOldBackup)
+    console.log('workspace の中にあった古い退避フォルダ（.jarvis-backup）を外に移しました');
   if (r.backupDir) console.log(`元のファイルの退避先: ${r.backupDir}`);
   console.log('新しい会話から反映されます（node scripts/openclaw-check.mjs で確かめる）');
 }

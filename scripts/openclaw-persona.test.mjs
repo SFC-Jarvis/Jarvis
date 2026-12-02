@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -18,7 +25,8 @@ function setup({ workspace = {} } = {}) {
   mkdirSync(sourceDir);
   mkdirSync(workspaceDir);
   for (const name of PERSONA_FILES) writeFileSync(join(sourceDir, name), `JARVIS の ${name}\n`);
-  for (const [name, body] of Object.entries(workspace)) writeFileSync(join(workspaceDir, name), body);
+  for (const [name, body] of Object.entries(workspace))
+    writeFileSync(join(workspaceDir, name), body);
   return { sourceDir, workspaceDir };
 }
 
@@ -44,7 +52,10 @@ test('退避先は workspace の外に置く（AI が古いひな形を読まな
   const { sourceDir, workspaceDir } = setup({ workspace: { 'SOUL.md': '英語のひな形\n' } });
   const result = installPersona({ sourceDir, workspaceDir, now });
   assert.equal(result.backupDir.startsWith(workspaceDir), false);
-  assert.equal(result.backupDir.startsWith(join(dirname(workspaceDir), 'jarvis-persona-backup')), true);
+  assert.equal(
+    result.backupDir.startsWith(join(dirname(workspaceDir), 'jarvis-persona-backup')),
+    true,
+  );
 });
 
 test('前の版で workspace の中に作った退避フォルダは、外に移す', () => {
@@ -69,7 +80,11 @@ test('BOOTSTRAP.md は退避してから消す', () => {
 test('2 回実行しても壊れず、2 回目は何も退避しない', () => {
   const { sourceDir, workspaceDir } = setup({ workspace: { 'SOUL.md': '英語のひな形\n' } });
   installPersona({ sourceDir, workspaceDir, now });
-  const second = installPersona({ sourceDir, workspaceDir, now: new Date('2026-12-02T21:00:00+09:00') });
+  const second = installPersona({
+    sourceDir,
+    workspaceDir,
+    now: new Date('2026-12-02T21:00:00+09:00'),
+  });
   assert.equal(second.backupDir, null);
   assert.equal(second.removedBootstrap, false);
   assert.equal(read(workspaceDir, 'SOUL.md'), 'JARVIS の SOUL.md\n');
@@ -107,5 +122,8 @@ test('OpenClaw の設定が読めなければ ~/.openclaw/workspace を使う', 
   const run = () => {
     throw new Error('openclaw: command not found');
   };
-  assert.equal(resolveWorkspace({ run, home: '/home/taro' }), join('/home/taro', '.openclaw', 'workspace'));
+  assert.equal(
+    resolveWorkspace({ run, home: '/home/taro' }),
+    join('/home/taro', '.openclaw', 'workspace'),
+  );
 });
