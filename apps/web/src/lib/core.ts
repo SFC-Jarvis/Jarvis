@@ -9,21 +9,22 @@ export type CoreMode = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 /** 状態ごとの名前と記号。色だけで伝えないように、記号と日本語の文字を必ず添える */
 export const MODE_LABELS: Record<CoreMode, { en: string; ja: string; symbol: string }> = {
-  idle: { en: 'STANDBY', ja: '話しかけてください', symbol: '○' },
+  idle: { en: 'STANDBY', ja: '待機中', symbol: '○' },
   listening: { en: 'LISTENING', ja: '聞いています', symbol: '●' },
   thinking: { en: 'THINKING', ja: '考えています', symbol: '⋯' },
-  speaking: { en: 'SPEAKING', ja: 'JARVIS が話しています', symbol: '▮▮▮' },
+  speaking: { en: 'SPEAKING', ja: '話しています', symbol: '▮▮▮' },
 };
 
 /**
  * 状態の色（背景 #04060a に対してどれも 4.5:1 以上）。
- * 聞いている間は緑（赤はエラーに見えて焦るため）。globals.css の --color-state-* と同じ値にする
+ * 待機は JARVIS の水色（聞ける状態・準備ができている）、聞いている間は緑（赤はエラーに見えて焦るため）、
+ * 話し中は待機の水色と区別できる琥珀。globals.css の --color-state-* と同じ値にする
  */
 export const STATE_COLORS: Record<CoreMode, string> = {
-  idle: '#94a3b8',
+  idle: '#38bdf8',
   listening: '#34d399',
   thinking: '#a78bfa',
-  speaking: '#38bdf8',
+  speaking: '#fcd34d',
 };
 
 /** タブの題名。待機中は名前だけ、それ以外は状態を前に出す（例: 「● 聞いています — JARVIS」） */
@@ -59,8 +60,8 @@ const clamp = (min: number, v: number, max: number) => Math.min(max, Math.max(mi
 export function coreTargetSize(width: number, height: number, compact: boolean): number {
   if (compact || height <= SHORT_MAX_HEIGHT) return COMPACT_SIZE;
   return width < PORTRAIT_MAX_WIDTH
-    ? clamp(144, Math.min(0.3 * height, 0.6 * width), 320)
-    : clamp(200, Math.min(0.36 * height, 0.34 * width), 480);
+    ? clamp(120, Math.min(0.24 * height, 0.5 * width), 240)
+    : clamp(160, Math.min(0.3 * height, 0.28 * width), 360);
 }
 
 export type Vec3 = { x: number; y: number; z: number };

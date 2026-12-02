@@ -36,11 +36,23 @@ describe('ConversationLog', () => {
     render(<ConversationLog messages={twoRounds()} full={false} onPick={vi.fn()} />);
     expect(within(log()).getAllByRole('listitem')).toHaveLength(4);
     expect(bubble('1 つ目')?.parentElement).toHaveClass('opacity-60');
-    // 最新の 1 往復は字幕の形（自分は小さく、返答は大きく）
-    expect(bubble('2 つ目')).toHaveClass('text-meta');
+    // 最新の返答だけ少し大きい。配置と形はほかの返答と同じ
     expect(bubble('どうぞ')).toHaveClass('text-lead');
-    // 名前の札（JARVIS）が見えるのは前の返答だけ。広い画面ではいつも見える
-    expect(labels().map((l) => l.className.includes('hidden wide:block'))).toEqual([false, true]);
+    expect(bubble('どうぞ')?.parentElement).toHaveClass('items-start');
+    expect(labels()).toHaveLength(2);
+  });
+
+  it('自分の発言はすべて同じ形（右寄せ・同じ大きさ・色付きの面）で、最後の発言も小さくしない', () => {
+    render(<ConversationLog messages={twoRounds()} full={false} onPick={vi.fn()} />);
+    for (const text of ['1 つ目', '2 つ目']) {
+      expect(bubble(text)).toHaveClass('text-body', 'bg-sky-500/15', 'border-sky-400/30');
+      expect(bubble(text)?.parentElement).toHaveClass('items-end');
+    }
+  });
+
+  it('空の会話の例のほかに、説明の文は置かない', () => {
+    render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
+    expect(screen.queryByText('押すと入力欄に入ります')).not.toBeInTheDocument();
   });
 
   it('全文の形では、すべての発言が同じ大きさで、返答に JARVIS の名前が付く', () => {
@@ -83,16 +95,20 @@ describe('ConversationLog', () => {
     expect(log()).toHaveAttribute('tabindex', '0');
   });
 
-  it('字幕の長い返答は左寄せ、短い返答は中央', () => {
+  it('返答は長さにかかわらず左寄せで、1 行は 38 字くらいまで', () => {
     const long = 'あ'.repeat(60);
-    const { rerender } = render(
-      <ConversationLog messages={[user('質問'), jarvis(long)]} full={false} onPick={vi.fn()} />,
+    render(
+      <ConversationLog
+        messages={[user('質問'), jarvis(long), user('次'), jarvis('短い')]}
+        full={false}
+        onPick={vi.fn()}
+      />,
     );
-    expect(bubble(long)).toHaveClass('text-left');
-    rerender(
-      <ConversationLog messages={[user('質問'), jarvis('短い')]} full={false} onPick={vi.fn()} />,
-    );
-    expect(bubble('短い')).toHaveClass('text-center');
+    for (const text of [long, '短い']) {
+      expect(bubble(text)?.parentElement).toHaveClass('items-start');
+      expect(bubble(text)).toHaveClass('max-w-measure');
+      expect(bubble(text)).not.toHaveClass('text-center');
+    }
   });
 
   it('新しい発言が来ると一番下へ動く。上を読んでいるときは動かさない', () => {

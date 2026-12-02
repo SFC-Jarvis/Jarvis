@@ -17,15 +17,13 @@ describe('JarvisCore', () => {
 
   it('球体は状態を含む名前の画像として読める', () => {
     render(<JarvisCore mode="speaking" />);
-    expect(
-      screen.getByRole('img', { name: 'JARVIS のコア（JARVIS が話しています）' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'JARVIS のコア（話しています）' })).toBeInTheDocument();
   });
 
   it('状態が変わると表示も変わる', () => {
     const { rerender } = render(<JarvisCore mode="idle" />);
     expect(screen.getByText('STANDBY')).toBeInTheDocument();
-    expect(screen.getByText('話しかけてください')).toBeInTheDocument();
+    expect(screen.getByText('待機中')).toBeInTheDocument();
     rerender(<JarvisCore mode="speaking" />);
     expect(screen.getByText('SPEAKING')).toBeInTheDocument();
     expect(screen.getByText('▮▮▮')).toBeInTheDocument();
@@ -33,7 +31,7 @@ describe('JarvisCore', () => {
 
   it('狭い列では、記号と日本語は 1 行のまま、英語の添え字を次の行に回す', () => {
     render(<JarvisCore mode="speaking" />);
-    const ja = screen.getByText('JARVIS が話しています');
+    const ja = screen.getByText('話しています');
     expect(ja.parentElement).toHaveClass('whitespace-nowrap');
     expect(ja.parentElement?.parentElement).toHaveClass('flex-wrap', 'justify-center');
   });

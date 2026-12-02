@@ -28,22 +28,23 @@ type Props = {
 type MicKind = 'idle' | 'listening' | 'busy' | 'speaking';
 
 /**
- * マイクボタンの状態ごとの文字と説明（U-3）。アクセシブルな名前は見えている文字と同じにし、
- * 詳しい説明はツールチップ（aria-describedby）に任せる。録音中に押すと話した内容が送られる
+ * マイクボタンの状態ごとの名前と説明（U-3）。見える文字は置かず（オーナーの確認 2）、
+ * 名前は aria-label、詳しい説明はツールチップ（aria-describedby）に任せる。録音中に押すと話した内容が送られる
  */
-const MIC: Record<MicKind, { text: string; tip: string }> = {
-  idle: { text: '話す', tip: '押して話しかける' },
-  listening: { text: '送る', tip: '話し終えたら押すと送ります（Esc で取り消し）' },
-  busy: { text: '考え中', tip: '返答を待っています' },
+const MIC: Record<MicKind, { name: string; tip: string }> = {
+  idle: { name: '話す', tip: '押して話しかける' },
+  listening: { name: '送る', tip: '話し終えたら押すと送ります（Esc で取り消し）' },
+  busy: { name: '考え中', tip: '返答を待っています' },
   // 読み上げを止める約束（contracts/voice-events.md）が A と決まるまでは「止めて」と言わない（R-E8）
-  speaking: { text: '話す', tip: '押すと聞き取りに切り替えます' },
+  speaking: { name: '話す', tip: '押すと聞き取りに切り替えます' },
 };
 
+/** マイクの色は状態の色（待機 sky・聞いている emerald・考え中 violet・話し中 amber） */
 const MIC_CLASS: Record<MicKind, string> = {
-  idle: 'border-sky-400/60 bg-sky-400/10 text-sky-50 group-hover/mic:bg-sky-400/20',
-  listening: 'border-emerald-300 bg-emerald-400/20 text-emerald-50 ring-4 ring-emerald-400/40',
-  busy: 'border-slate-500/60 bg-slate-800/60 text-slate-300',
-  speaking: 'border-sky-300 bg-sky-400/25 text-sky-50 group-hover/mic:bg-sky-400/35',
+  idle: 'border-sky-400/70 bg-sky-400/10 text-sky-300 group-hover/mic:bg-sky-400/20',
+  listening: 'border-emerald-300 bg-emerald-400/20 text-emerald-300 ring-4 ring-emerald-400/30',
+  busy: 'border-violet-400/50 bg-violet-400/10 text-violet-300',
+  speaking: 'border-amber-300/70 bg-amber-300/10 text-amber-300 group-hover/mic:bg-amber-300/20',
 };
 
 function micKindOf(voiceState: VoiceState, busy: boolean): MicKind {
@@ -72,8 +73,8 @@ function useElapsed(active: boolean, clock: () => number): number {
 const Icon = ({ kind }: { kind: 'mic' | 'stop' | 'send' }) => (
   <svg
     aria-hidden="true"
-    width={kind === 'send' ? 18 : 24}
-    height={kind === 'send' ? 18 : 24}
+    width={kind === 'send' ? 16 : 20}
+    height={kind === 'send' ? 16 : 20}
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
@@ -125,15 +126,15 @@ export function Composer({
   };
 
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div className="mx-auto flex w-full max-w-160 flex-col gap-1">
       {partial !== '' && (
         <p className="px-4 text-meta text-slate-300">
           <span className="mr-2 text-emerald-300">聞き取り中</span>
           {partial}
         </p>
       )}
-      <div className="flex items-start gap-4">
-        <div className="flex min-h-16 grow items-center gap-2 rounded-3xl border border-sky-300/20 bg-slate-900/70 py-2 pr-2 pl-5 shadow-lg shadow-black/40 focus-within:border-sky-300/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+      <div className="flex items-center gap-2">
+        <div className="flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/20 bg-surface/90 py-1 pr-1 pl-4 shadow-lg shadow-black/40 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <textarea
             ref={inputRef}
             aria-label="メッセージ"
@@ -141,41 +142,42 @@ export function Composer({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="JARVIS に話しかける（Enter で送信・Shift+Enter で改行）"
-            className="field-sizing-content max-h-48 min-w-0 grow resize-none bg-transparent py-2 text-body text-slate-100 placeholder:text-slate-400 focus-visible:outline-none"
+            placeholder="JARVIS に話しかける"
+            className="field-sizing-content max-h-40 min-w-0 grow resize-none bg-transparent py-1 text-body text-slate-100 placeholder:text-slate-400 focus-visible:outline-none"
           />
           <Tooltip label="送信（Enter）">
             {(tip) => (
+              // 見た目は 36px、押せる範囲は余白で 44px
               <button
                 {...tip}
                 type="button"
                 aria-label="送信"
                 onClick={send}
                 disabled={!canSend}
-                className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-sky-300/15 px-3 text-meta text-sky-50 transition-colors duration-(--motion-fast) ease-standard hover:bg-sky-300/25 disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:px-4"
+                className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Icon kind="send" />
-                <span className="hidden pointer-coarse:inline">送信</span>
+                <span className="flex size-9 items-center justify-center rounded-full bg-linear-to-br from-sky-400 to-violet-400 text-ink transition-opacity duration-(--motion-fast) ease-standard group-hover/send:opacity-90">
+                  <Icon kind="send" />
+                </span>
               </button>
             )}
           </Tooltip>
         </div>
         <Tooltip label={mic.tip}>
           {(tip) => (
-            // 丸と下の文字をまとめて 1 つのボタンにする（押せる範囲を広くし、見える文字を名前に含める）
             <button
               {...tip}
               type="button"
-              aria-label={mic.text}
+              aria-label={mic.name}
               aria-disabled={micLocked || undefined}
               onClick={() => {
                 if (!micLocked) onMic();
               }}
               disabled={kind === 'busy'}
-              className="group/mic flex w-20 shrink-0 flex-col items-center gap-1 rounded-2xl disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait"
+              className="group/mic relative flex shrink-0 flex-col items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait"
             >
               <span
-                className={`relative flex size-16 items-center justify-center rounded-full border transition-colors duration-(--motion-base) ease-standard ${MIC_CLASS[kind]}`}
+                className={`relative flex size-13 items-center justify-center rounded-full border transition-colors duration-(--motion-base) ease-standard ${MIC_CLASS[kind]}`}
               >
                 {kind === 'listening' && (
                   <span
@@ -185,11 +187,12 @@ export function Composer({
                 )}
                 <Icon kind={kind === 'listening' || kind === 'speaking' ? 'stop' : 'mic'} />
               </span>
-              <span
-                className={`text-caption ${kind === 'listening' ? 'text-emerald-200' : 'text-slate-300'}`}
-              >
-                {kind === 'listening' ? `${mic.text} ${formatElapsed(elapsed)}` : mic.text}
-              </span>
+              {kind === 'listening' && (
+                // 録音中だけ、経過時間を小さく出す（等幅）
+                <span className="absolute top-full mt-1 font-mono text-caption text-emerald-300">
+                  {formatElapsed(elapsed)}
+                </span>
+              )}
             </button>
           )}
         </Tooltip>

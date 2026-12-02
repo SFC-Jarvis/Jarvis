@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { type Conversation, formatUpdatedAt, groupByDay } from '@/lib/chat';
+import { Tooltip } from '../ui/Tooltip';
 
 type Props = {
   conversations: Conversation[];
@@ -10,8 +11,10 @@ type Props = {
   onNew: () => void;
   /** 今の時刻（今日・昨日の分け方を決める） */
   now: Date;
-  /** 縦長の画面（幅 768px 未満）で、上に重ねて開いているか */
+  /** 記録を開いているか（どの幅でも、ヘッダーの左のアイコンで開閉する） */
   open: boolean;
+  /** 狭い画面（幅 768px 未満）か。狭い画面では上に重ねて開き（dialog）、広い画面では本体を押し出す */
+  overlay: boolean;
   /**
    * 重ねて開いた記録を取りやめで閉じる（Esc・外側のクリック）。
    * 閉じたあとのフォーカスの移し先は呼ぶ側が決める（取りやめは ☰、会話を選んだら会話の一覧）
@@ -39,8 +42,8 @@ function trapTab(panel: HTMLElement, e: KeyboardEvent): void {
 }
 
 /**
- * 会話の記録。幅 768px 以上は右の列、それ未満は ☰ で上に重ねて開く（U-7）。
- * 重ねて開いている間は、ほかを操作できない窓（dialog）にする（R-E4）。
+ * 会話の記録。どの幅でもヘッダーの左のアイコンで開閉する（初期は閉じる。オーナーの確認 2）。
+ * 広い画面では左の列として本体を押し出し、狭い画面では重ねて開く窓（dialog）にする（R-E4）。
  * 発言のある会話を「今日・昨日・それより前」に分けて新しい順に並べる（U-15）
  */
 export function HistoryPanel({
@@ -50,6 +53,7 @@ export function HistoryPanel({
   onNew,
   now,
   open,
+  overlay,
   onClose,
 }: Props) {
   const groups = groupByDay(
@@ -59,10 +63,11 @@ export function HistoryPanel({
   const panelRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const modal = open && overlay;
 
   // 重ねて開いている間は、Esc で閉じ、Tab を中で回す。開いたら中へフォーカスを移す
   useEffect(() => {
-    if (!open) return;
+    if (!modal) return;
     const panel = panelRef.current;
     panel?.querySelector<HTMLElement>('button')?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -71,17 +76,23 @@ export function HistoryPanel({
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [modal]);
+
+  const place = !open
+    ? 'hidden'
+    : overlay
+      ? 'fixed inset-y-0 left-0 z-30 flex w-80 max-w-[85vw] shadow-2xl shadow-black/60'
+      : 'flex h-dvh';
 
   return (
     <>
-      {open && (
+      {modal && (
         // 外側（暗くした部分）のクリックで閉じる。キーボードでは Esc で閉じる
         <div
           aria-hidden="true"
           data-testid="history-backdrop"
           onClick={onClose}
-          className="fixed inset-0 z-20 bg-black/60 md:hidden"
+          className="fixed inset-0 z-20 bg-black/60"
         />
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: 重ねて開いている間だけ role="dialog" になり、aria-modal もそのときだけ付ける */}
@@ -89,53 +100,69 @@ export function HistoryPanel({
         ref={panelRef}
         id="history-panel"
         aria-label="会話の記録"
-        role={open ? 'dialog' : undefined}
-        aria-modal={open ? 'true' : undefined}
-        className={`flex-col gap-4 bg-slate-950/95 px-4 py-4 md:static md:z-auto md:flex md:h-dvh md:max-h-none md:rounded-none md:border-0 md:border-l md:border-sky-300/10 md:bg-slate-950/80 md:shadow-none ${
-          open
-            ? 'fixed inset-x-0 top-0 z-30 flex max-h-[80dvh] rounded-b-2xl border-b border-sky-300/20 shadow-2xl'
-            : 'hidden'
-        }`}
+        role={modal ? 'dialog' : undefined}
+        aria-modal={modal ? 'true' : undefined}
+        className={`flex-col gap-2 border-r border-sky-400/15 bg-panel py-2 ${place}`}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>
-          <button
-            type="button"
-            onClick={onNew}
-            className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-300/20 px-3 text-meta text-sky-50 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/50"
-          >
-            <span aria-hidden="true">＋</span>
-            <span>新しい会話</span>
-          </button>
+          <Tooltip label="新しい会話" side="bottom">
+            {(tip) => (
+              <button
+                {...tip}
+                type="button"
+                aria-label="新しい会話"
+                onClick={onNew}
+                className="group/new flex size-11 items-center justify-center rounded-full"
+              >
+                <span className="flex size-9 items-center justify-center rounded-full text-sky-300 ring-1 ring-sky-400/30 transition-colors duration-(--motion-fast) ease-standard group-hover/new:bg-sky-400/10">
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </span>
+              </button>
+            )}
+          </Tooltip>
         </div>
         <nav aria-label="会話の一覧" className="flex grow flex-col gap-4 overflow-y-auto">
           {groups.length === 0 && (
-            <p className="px-3 text-meta text-slate-400">まだ会話はありません</p>
+            <p className="px-4 text-meta text-slate-400">まだ会話はありません</p>
           )}
           {groups.map((g) => (
-            <section key={g.label} aria-label={g.label} className="flex flex-col gap-1">
-              <h3 className="px-3 text-caption text-slate-400">{g.label}</h3>
-              {g.conversations.map((c) => {
-                const active = c.id === activeId;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-current={active ? 'true' : undefined}
-                    onClick={() => onSelect(c.id)}
-                    className={`flex min-h-11 flex-col rounded-lg px-3 py-2 text-left transition-colors duration-(--motion-fast) ease-standard ${
-                      active
-                        ? 'bg-sky-300/10 text-slate-100 ring-1 ring-sky-300/25 ring-inset'
-                        : 'text-slate-300 hover:bg-white/5'
-                    }`}
-                  >
-                    <span className="truncate text-meta">{c.title}</span>
-                    <span className="text-caption text-slate-400">
-                      {formatUpdatedAt(c.updatedAt, now)}
-                    </span>
-                  </button>
-                );
-              })}
+            <section key={g.label} aria-label={g.label} className="flex flex-col">
+              <h3 className="px-4 pb-1 text-caption text-slate-400">{g.label}</h3>
+              <div className="flex flex-col divide-y divide-white/10 border-y border-white/10">
+                {g.conversations.map((c) => {
+                  const active = c.id === activeId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => onSelect(c.id)}
+                      className={`flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left transition-colors duration-(--motion-fast) ease-standard ${
+                        active
+                          ? 'border-l-sky-400 bg-sky-400/10 text-slate-100'
+                          : 'border-l-transparent text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      <span className="truncate text-meta">{c.title}</span>
+                      <span className="text-caption text-slate-400">
+                        {formatUpdatedAt(c.updatedAt, now)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </section>
           ))}
         </nav>

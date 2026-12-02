@@ -11,28 +11,31 @@
  * 文字の大きさ・状態の色・動きの時間はここだけで決め、部品ではクラス（text-caption など）で使う。
  */
 @theme {
-  /* 文字は 5 段階（大きさ / 行の高さ） */
-  --text-caption: 12px;
+  /* 文字は 5 段階（大きさ / 行の高さ）。球体とつり合うよう小さめ（オーナーの確認 2） */
+  --text-caption: 11px;
   --text-caption--line-height: 16px;
-  --text-meta: 14px;
+  --text-meta: 13px;
   --text-meta--line-height: 20px;
-  --text-body: 16px;
-  --text-body--line-height: 28px;
-  --text-lead: 20px;
-  --text-lead--line-height: 32px;
-  --text-display: 28px;
-  --text-display--line-height: 40px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-lead: 17px;
+  --text-lead--line-height: 28px;
+  --text-display: 22px;
+  --text-display--line-height: 32px;
 
   /* 英字の字間は 2 種類だけ（日本語には使わない） */
   --tracking-caps: 0.16em;
   --tracking-logo: 0.24em;
 
-  /* 背景と、状態の色（lib/core.ts の STATE_COLORS と同じ値）。聞いている間は緑 */
+  /* 背景と面。面（記録の列・入力欄・自分の発言）には紺〜藍の色味を入れる */
   --color-ink: #04060a;
-  --color-state-idle: #94a3b8;
+  --color-panel: #0a1020;
+  --color-surface: #0f1a33;
+  /* 状態の色（lib/core.ts の STATE_COLORS と同じ値）。待機は JARVIS の水色、話し中は琥珀 */
+  --color-state-idle: #38bdf8;
   --color-state-listening: #34d399;
   --color-state-thinking: #a78bfa;
-  --color-state-speaking: #38bdf8;
+  --color-state-speaking: #fcd34d;
   --color-focus: #7dd3fc;
 
   /* 動きは 3 つの時間と 1 つの加減速にそろえる */
@@ -75,7 +78,7 @@
 @property --state {
   syntax: "<color>";
   inherits: true;
-  initial-value: #94a3b8;
+  initial-value: #38bdf8;
 }
 
 [data-state] {
@@ -107,10 +110,10 @@
  */
 .jv-backdrop {
   /* 縦長: 球体は上に小さく */
-  --core-size: clamp(144px, min(30vh, 60vw), 320px);
+  --core-size: clamp(120px, min(24vh, 50vw), 240px);
   --glow-x: 50%;
-  /* ヘッダー 64px と球体の上の余白 8px の下、球体の中心 */
-  --glow-y: calc(72px + var(--core-size) / 2);
+  /* ヘッダー 56px と球体の上の余白 8px の下、球体の中心 */
+  --glow-y: calc(64px + var(--core-size) / 2);
   background-color: var(--color-ink);
   background-image:
     radial-gradient(
@@ -127,8 +130,11 @@
 }
 @media (min-width: 768px) {
   .jv-backdrop {
-    --core-size: clamp(200px, min(36vh, 34vw), 480px);
-    --glow-x: calc((100% - 320px) / 2);
+    --core-size: clamp(160px, min(30vh, 28vw), 360px);
+  }
+  /* 左の記録の列を開いているときは、本体（列を除いた部分）の中央 */
+  .jv-backdrop[data-sidebar] {
+    --glow-x: calc(320px + (100% - 320px) / 2);
   }
 }
 /* 高さが低い画面（横にしたスマートフォンなど）では球体を小さくする */
@@ -144,8 +150,11 @@
 /* 2 列のときは球体の列（本体の 45%）の中央。縦は球体と状態の文字のかたまりの中心 */
 @media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
   .jv-backdrop {
-    --glow-x: calc((100% - 320px) * 0.225);
-    --glow-y: calc(50% + 12px);
+    --glow-x: 22.5%;
+    --glow-y: calc(50% + 8px);
+  }
+  .jv-backdrop[data-sidebar] {
+    --glow-x: calc(320px + (100% - 320px) * 0.225);
   }
 }
 

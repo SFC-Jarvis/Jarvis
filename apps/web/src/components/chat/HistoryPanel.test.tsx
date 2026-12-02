@@ -29,6 +29,7 @@ const setup = (props: Partial<Parameters<typeof HistoryPanel>[0]> = {}) => {
       activeId="a"
       now={NOW}
       open={false}
+      overlay
       {...handlers}
       {...props}
     />,
@@ -51,6 +52,41 @@ describe('HistoryPanel', () => {
       }),
     ).toHaveTextContent('11/9 21:30');
     expect(within(nav).getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('「新しい会話」は ＋ のアイコンだけで、名前と説明は aria-label とツールチップ', () => {
+    setup();
+    const button = screen.getByRole('button', { name: '新しい会話' });
+    expect(button).toHaveTextContent('');
+    expect(button).toHaveAccessibleDescription('新しい会話');
+  });
+
+  it('選んでいる会話は、JARVIS の色（sky）の左の線と薄い面で示す', () => {
+    setup();
+    expect(screen.getByRole('button', { name: /今日の予定/ })).toHaveClass(
+      'border-l-sky-400',
+      'bg-sky-400/10',
+    );
+    expect(screen.getByRole('button', { name: /買い物リスト/ })).toHaveClass(
+      'border-l-transparent',
+    );
+  });
+
+  it('閉じている間は見えない印（hidden）が付く', () => {
+    setup({ open: false });
+    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass('hidden');
+  });
+
+  describe('広い画面で開いたとき（本体を押し出す）', () => {
+    it('窓（dialog）にせず列として出し、Esc でも閉じず、外側の幕も出さない', async () => {
+      const h = setup({ open: true, overlay: false });
+      const panel = screen.getByRole('complementary', { name: '会話の記録' });
+      expect(panel).not.toHaveClass('hidden');
+      expect(panel).not.toHaveAttribute('aria-modal');
+      await userEvent.keyboard('{Escape}');
+      expect(h.onClose).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('history-backdrop')).not.toBeInTheDocument();
+    });
   });
 
   it('見出しは日本語で、「＋ 新しい会話」を押すと onNew が呼ばれる', async () => {

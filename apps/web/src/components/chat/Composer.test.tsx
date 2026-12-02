@@ -58,6 +58,11 @@ describe('Composer', () => {
     expect(onSend).toHaveBeenCalledWith('予定は？');
   });
 
+  it('送信ボタンはアイコンだけで、タッチの端末でも文字を出さない', () => {
+    render(<Harness onSend={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '送信' })).toHaveTextContent('');
+  });
+
   it('送信ボタンには「送信（Enter）」の説明が付く', () => {
     render(<Harness onSend={vi.fn()} />);
     expect(screen.getByRole('button', { name: '送信' })).toHaveAccessibleDescription(
@@ -99,22 +104,22 @@ describe('Composer', () => {
   });
 
   describe('マイクボタン', () => {
-    it('待機中はマイクの形で「話す」と出し、名前も「話す」。押すと onMic が呼ばれる', async () => {
+    it('待機中はマイクの形で、名前は「話す」（見える文字は置かない）。押すと onMic が呼ばれる', async () => {
       const onMic = vi.fn();
       render(<Harness onSend={vi.fn()} onMic={onMic} />);
       const mic = screen.getByRole('button', { name: '話す' });
       expect(mic).not.toHaveAttribute('aria-pressed');
       expect(mic).toHaveAccessibleDescription('押して話しかける');
-      expect(within(mic).getByText('話す')).toBeInTheDocument();
+      expect(mic).toHaveTextContent('');
       await userEvent.click(mic);
       expect(onMic).toHaveBeenCalledTimes(1);
     });
 
-    it('録音中は ■ と「送る 0:00」を出し、名前は「送る」。説明で押すと送ることを伝える', () => {
+    it('録音中は ■ と経過時間「0:00」だけを出し、名前は「送る」。説明で押すと送ることを伝える', () => {
       render(<Harness onSend={vi.fn()} voiceState="listening" />);
       const mic = screen.getByRole('button', { name: '送る' });
       expect(mic.querySelector('rect[fill="currentColor"]')).not.toBeNull();
-      expect(within(mic).getByText('送る 0:00')).toBeInTheDocument();
+      expect(within(mic).getByText('0:00')).toHaveClass('font-mono', 'text-caption');
       expect(mic).toHaveAccessibleDescription(/話し終えたら押すと送ります/);
     });
 
@@ -127,7 +132,7 @@ describe('Composer', () => {
           t += 5_000;
           vi.advanceTimersByTime(5_000);
         });
-        expect(screen.getByText('送る 0:05')).toBeInTheDocument();
+        expect(screen.getByText('0:05')).toBeInTheDocument();
       } finally {
         vi.useRealTimers();
       }

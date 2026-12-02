@@ -7,7 +7,10 @@ type Props = {
   voiceProblem: string | null;
 };
 
-/** 入力欄のすぐ上に出す知らせ（U-11）。字幕と全文のどちらの形でも同じ場所に出す */
+/**
+ * 入力欄のすぐ上に出す知らせ（U-11）。字幕と全文のどちらの形でも同じ場所に出す。
+ * 声の問題は rose（琥珀は「話しています」の色なので使わない）
+ */
 export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
   return (
     <>
@@ -35,7 +38,7 @@ export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
       {voiceProblem && (
         <p
           role="alert"
-          className="w-full max-w-3xl rounded-xl border border-amber-300/60 bg-amber-950/40 px-4 py-2 text-center text-meta text-amber-100"
+          className="w-full max-w-3xl rounded-xl border border-rose-400/60 bg-rose-950/40 px-4 py-2 text-center text-meta text-rose-100"
         >
           {voiceProblem}
         </p>

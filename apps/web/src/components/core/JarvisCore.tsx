@@ -232,7 +232,7 @@ export function JarvisCore({ mode, compact = false }: Props) {
         />
       </div>
       {/* 狭い列（2 列の幅 1024〜1150px など）では、記号と日本語は 1 行のまま、英語の添え字を 2 行目に回す（R-D11） */}
-      <p className="jv-core-label flex flex-wrap items-baseline justify-center gap-x-2 text-center text-lead text-state">
+      <p className="jv-core-label flex flex-wrap items-baseline justify-center gap-x-2 text-center text-meta text-state">
         <span className="whitespace-nowrap">
           <span aria-hidden="true">{label.symbol}</span>
           <span className="ml-2">{label.ja}</span>

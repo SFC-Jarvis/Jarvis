@@ -2,7 +2,8 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Conversation } from '@/lib/chat';
 import type { HistoryStore } from '@/lib/history';
-import { SHORT_QUERY, WIDE_QUERY } from '@/lib/layout';
+import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
+import { SIDEBAR_KEY } from '@/lib/prefs';
 import type { VoiceClient, VoiceEvent } from '@/lib/voice';
 import { ChatView } from './ChatView';
 
@@ -126,11 +127,11 @@ describe('ChatView', () => {
     expect(screen.getByText('STANDBY')).toBeInTheDocument();
   });
 
-  it('状態は記号と日本語で出る（待機は「話しかけてください」）', async () => {
+  it('状態は記号と短い日本語で出る（待機は「待機中」）', async () => {
     const s = deferredSender();
     setup(s.send);
-    expect(screen.getByText('話しかけてください', { selector: '.jv-core-label *' })).toBeVisible();
-    expect(screen.getByTestId('state-badge')).toHaveTextContent('○話しかけてください');
+    expect(screen.getByText('待機中', { selector: '.jv-core-label *' })).toBeVisible();
+    expect(screen.getByTestId('state-badge')).toHaveTextContent('○待機中');
     await userEvent.type(box(), '予定は？{Enter}');
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
     expect(core()).toHaveAccessibleName('JARVIS のコア（考えています）');
@@ -288,7 +289,7 @@ describe('ChatView', () => {
 
   it('縦長の画面では ☰ で会話の記録を窓として開き、Esc で閉じると ☰ にフォーカスが戻る', async () => {
     setup(vi.fn());
-    const toggle = screen.getByRole('button', { name: '会話の履歴を開く' });
+    const toggle = screen.getByRole('button', { name: '会話の記録' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -303,7 +304,7 @@ describe('ChatView', () => {
 
   it('重ねて開いた記録の外側を押して閉じると、☰ にフォーカスが戻る', async () => {
     setup(vi.fn());
-    const toggle = screen.getByRole('button', { name: '会話の履歴を開く' });
+    const toggle = screen.getByRole('button', { name: '会話の記録' });
     await userEvent.click(toggle);
     await userEvent.click(screen.getByTestId('history-backdrop'));
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -316,7 +317,7 @@ describe('ChatView', () => {
     await within(latest()).findByText('了解です');
     await userEvent.click(screen.getByRole('button', { name: '新しい会話' }));
 
-    const toggle = screen.getByRole('button', { name: '会話の履歴を開く' });
+    const toggle = screen.getByRole('button', { name: '会話の記録' });
     await userEvent.click(toggle);
     const dialog = screen.getByRole('dialog', { name: '会話の記録' });
     await userEvent.click(within(dialog).getByRole('button', { name: /買い物リストを作って/ }));
@@ -330,7 +331,7 @@ describe('ChatView', () => {
     setup(vi.fn().mockResolvedValue('了解です'));
     await userEvent.type(box(), '予定は？{Enter}');
     await within(latest()).findByText('了解です');
-    await userEvent.click(screen.getByRole('button', { name: '会話の履歴を開く' }));
+    await userEvent.click(screen.getByRole('button', { name: '会話の記録' }));
     await userEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: '新しい会話' }),
     );
@@ -344,6 +345,69 @@ describe('ChatView', () => {
     await userEvent.click(screen.getByRole('button', { name: '新しい会話' }));
     await userEvent.click(within(history()).getByRole('button', { name: /買い物リストを作って/ }));
     expect(box()).toHaveFocus();
+  });
+
+  describe('会話の記録の列（広い画面）', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      stubScreen(SIDEBAR_QUERY);
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
+
+    it('初期は閉じていて、左のアイコンで開くと本体を押し出す列になり、開閉を保存する', async () => {
+      const { container } = setup(vi.fn());
+      const toggle = screen.getByRole('button', { name: '会話の記録' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(history()).toHaveClass('hidden');
+
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(history()).not.toHaveClass('hidden');
+      expect(history()).not.toHaveAttribute('aria-modal');
+      expect(container.firstElementChild).toHaveAttribute('data-sidebar');
+      expect(localStorage.getItem(SIDEBAR_KEY)).toBe('open');
+
+      await userEvent.click(toggle);
+      expect(localStorage.getItem(SIDEBAR_KEY)).toBe('closed');
+    });
+
+    it('前に開いていたら、開き直したときも開いている', async () => {
+      localStorage.setItem(SIDEBAR_KEY, 'open');
+      setup(vi.fn());
+      expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+    });
+
+    it('列から会話を選んでも列は開いたままで、入力欄にフォーカスが移る', async () => {
+      localStorage.setItem(SIDEBAR_KEY, 'open');
+      setup(vi.fn().mockResolvedValue('了解です'));
+      await userEvent.type(box(), '買い物リストを作って{Enter}');
+      await within(latest()).findByText('了解です');
+      await userEvent.click(screen.getByRole('button', { name: '新しい会話' }));
+      await userEvent.click(
+        within(history()).getByRole('button', { name: /買い物リストを作って/ }),
+      );
+      expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+      expect(box()).toHaveFocus();
+    });
+  });
+
+  it('狭い画面では、前に開いていても閉じて始める', () => {
+    localStorage.setItem(SIDEBAR_KEY, 'open');
+    setup(vi.fn());
+    expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    localStorage.clear();
   });
 
   it('返答を受け取ると、会話が保存される', async () => {
@@ -420,7 +484,7 @@ describe('ChatView', () => {
 
       expect(v.client.start).toHaveBeenCalledWith('voice:id1');
       expect(screen.getByText('LISTENING')).toBeInTheDocument();
-      expect(screen.getByText('送る 0:00')).toBeInTheDocument();
+      expect(screen.getByText('0:00')).toBeInTheDocument();
       await userEvent.click(mic('送る'));
       expect(v.client.stop).toHaveBeenCalled();
     });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { isLongText, type Message } from '@/lib/chat';
+import type { Message } from '@/lib/chat';
 
 /**
  * 空の会話で押すと入力欄に入る例（R-S3）。今ちゃんと答えられるものだけにする。
@@ -25,24 +25,21 @@ type Props = {
 };
 
 /**
- * 発言 1 件の見た目。字幕の形（最新の 1 往復）と全文の形を class だけで切り替える。
- * 広い画面（wide:）ではいつも全文の形にする（開いた直後の 1 コマも CSS だけで正しく見えるように）
+ * 発言 1 件の見た目（普通のチャットに近い形。オーナーの確認 2）。
+ * 自分の発言はいつも右寄せの色付きの面、JARVIS の返答はいつも左寄せ。字幕の形では、最新の返答だけ少し大きく
+ * （広い画面 wide: ではいつも全文の形）。前の発言は上に薄く並べる。形は class だけで切り替える
  */
-function itemClass(message: Message, caption: boolean, dim: boolean) {
+function itemClass(message: Message, lead: boolean, dim: boolean) {
   const fade = dim ? 'opacity-60 wide:opacity-100' : '';
   if (message.role === 'user') {
-    const bubble = caption
-      ? 'self-center max-w-measure text-center text-meta text-slate-400 wide:self-end wide:max-w-4/5 wide:rounded-2xl wide:bg-slate-800 wide:px-4 wide:py-2 wide:text-left wide:text-body wide:text-slate-100'
-      : 'self-end max-w-4/5 rounded-2xl bg-slate-800 px-4 py-2 text-body text-slate-100';
-    return { item: `flex flex-col ${fade}`, label: 'hidden', text: bubble };
+    return {
+      item: `flex flex-col items-end ${fade}`,
+      text: 'max-w-4/5 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
+    };
   }
-  const align = isLongText(message.content) ? 'text-left' : 'text-center';
   return {
-    item: `flex flex-col gap-1 ${fade}`,
-    label: caption ? 'hidden wide:block' : 'block',
-    text: caption
-      ? `w-full max-w-measure self-center text-lead text-slate-100 ${align} wide:self-start wide:text-left wide:text-body`
-      : 'max-w-measure text-body text-slate-100',
+    item: `flex flex-col items-start gap-1 ${fade}`,
+    text: `max-w-measure text-slate-100 ${lead ? 'text-lead wide:text-body' : 'text-body'}`,
   };
 }
 
@@ -82,19 +79,18 @@ export function ConversationLog({ messages, full, onPick }: Props) {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
       }}
-      className="jv-fade-top flex min-h-0 grow flex-col overflow-y-auto px-4 pt-12 pb-4"
+      className="jv-fade-top flex min-h-0 grow flex-col overflow-y-auto px-4 pt-10 pb-2"
     >
       {messages.length === 0 ? (
         <div className="my-auto flex flex-col items-center gap-4 text-center">
           <p className="text-display font-light text-slate-100">何をしましょうか？</p>
-          <p className="text-meta text-slate-400">押すと入力欄に入ります</p>
           <div className="flex flex-wrap justify-center gap-2">
             {SUGGESTIONS.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => onPick(s)}
-                className="min-h-11 rounded-full border border-sky-300/30 bg-sky-300/5 px-4 text-body text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
+                className="min-h-11 rounded-full border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
               >
                 {s}
               </button>
@@ -102,16 +98,17 @@ export function ConversationLog({ messages, full, onPick }: Props) {
           </div>
         </div>
       ) : (
-        <ol className="mx-auto mt-auto flex w-full max-w-3xl flex-col gap-6">
+        <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col gap-4">
           {messages.map((m, i) => {
-            const c = itemClass(m, !full && i >= latestFrom, !full && i < latestFrom);
+            const caption = !full && i >= latestFrom;
+            const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
             return (
               // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
               <li key={m.id} className={`${c.item} motion-safe:animate-rise`}>
                 {m.role === 'assistant' && (
                   <span
                     aria-hidden="true"
-                    className={`font-mono text-caption tracking-caps text-sky-300 ${c.label}`}
+                    className="font-mono text-caption tracking-caps text-sky-300"
                   >
                     JARVIS
                   </span>

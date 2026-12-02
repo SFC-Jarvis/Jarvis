@@ -11,6 +11,7 @@ import {
 import { announcementFor, type CoreMode, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
+import { browserStorage, loadSidebarOpen, saveSidebarOpen } from '@/lib/prefs';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
 import { useMediaQuery } from '../ui/useMediaQuery';
@@ -18,6 +19,7 @@ import { ChatHeader } from './ChatHeader';
 import { ChatNotices } from './ChatNotices';
 import { Composer } from './Composer';
 import { ConversationLog } from './ConversationLog';
+import { FullToggle } from './FullToggle';
 import { HistoryPanel } from './HistoryPanel';
 import { MIC_GUARD_MS, useVoiceChat, VOICE_CORE_MODE } from './useVoiceChat';
 
@@ -87,10 +89,20 @@ export function ChatView({
     store?.save(conversations);
   }, [store, conversations]);
 
-  // 右の列に記録が出る幅になったら、重ねて開いた記録は閉じる
+  // 広い画面では、前に記録の列を開いていたら開いて始める（狭い画面ではいつも閉じて始める）
+  const restored = useRef(false);
   useEffect(() => {
-    if (sidebar) setHistoryOpen(false);
+    if (restored.current || !sidebar) return;
+    restored.current = true;
+    if (loadSidebarOpen(browserStorage())) setHistoryOpen(true);
   }, [sidebar]);
+
+  /** 記録の開閉ボタン。広い画面では開閉を保存する */
+  const toggleHistory = () => {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    if (sidebar) saveSidebarOpen(browserStorage(), next);
+  };
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const messages = active?.messages ?? [];
@@ -182,12 +194,13 @@ export function ChatView({
   };
 
   /**
-   * 会話を切り替えたあとのフォーカス。右に記録の列があるときは入力欄へ。
-   * 狭い画面で重ねて開いた記録から選んだときは会話の一覧へ（タッチ端末でキーボードが開いて画面が隠れないように）
+   * 会話を切り替えたあとのフォーカス。記録を列として開いている（広い画面）ときは入力欄へ、列は開いたまま。
+   * 狭い画面で重ねて開いた記録から選んだときは、記録を閉じて会話の一覧へ（キーボードが開いて画面が隠れないように）
    */
   const focusAfterSwitch = () => {
-    setFocusTarget({ to: historyOpen ? 'log' : 'input' });
-    setHistoryOpen(false);
+    const fromOverlay = historyOpen && !sidebar;
+    setFocusTarget({ to: fromOverlay ? 'log' : 'input' });
+    if (fromOverlay) setHistoryOpen(false);
   };
 
   const request = async (conv: Conversation) => {
@@ -250,28 +263,43 @@ export function ChatView({
   const full = showLog || wide;
   /** 球体を小さくするか（全文を開いたとき・高さが低い画面）。広い画面では全文でも小さくしない */
   const compact = (showLog && !wide) || short;
+  /** 記録を左の列として開いているか（広い画面。本体を押し出す） */
+  const pushed = historyOpen && sidebar;
 
   return (
     <div
       data-state={mode}
       data-compact={compact ? '' : undefined}
-      className="jv-backdrop grid h-dvh grid-cols-1 overflow-hidden text-slate-100 md:grid-cols-[minmax(0,1fr)_320px]"
+      data-sidebar={pushed ? '' : undefined}
+      className={`jv-backdrop grid h-dvh overflow-hidden text-slate-100 ${
+        pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
+      }`}
     >
       <p role="status" className="sr-only">
         {announce}
       </p>
+      <HistoryPanel
+        conversations={conversations}
+        activeId={activeId}
+        onSelect={select}
+        onNew={startNew}
+        now={now()}
+        open={historyOpen}
+        overlay={!sidebar}
+        onClose={closeHistory}
+      />
       <main className="flex min-h-0 min-w-0 flex-col">
         <ChatHeader
           mode={mode}
           historyOpen={historyOpen}
-          onToggleHistory={() => setHistoryOpen((v) => !v)}
+          onToggleHistory={toggleHistory}
           menuRef={menuRef}
         />
 
         <div className="flex min-h-0 grow flex-col wide:flex-row">
           <section
             aria-label="JARVIS の状態"
-            className="flex shrink-0 flex-col items-center justify-center px-4 py-2 wide:w-9/20 wide:py-8"
+            className="flex shrink-0 flex-col items-center justify-center px-4 py-2 wide:w-9/20 wide:py-6"
           >
             <JarvisCore mode={mode} compact={compact} />
           </section>
@@ -280,26 +308,16 @@ export function ChatView({
             <div ref={logBoxRef} className="relative flex min-h-0 grow flex-col">
               <ConversationLog key={active?.id} messages={messages} full={full} onPick={pick} />
               {messages.length > 0 && !wide && (
-                // 一覧の右上の小さなボタン。広い画面ではいつも全文なので出さない（R-D1）
-                <button
-                  type="button"
-                  aria-expanded={showLog}
-                  onClick={() => setShowLog((v) => !v)}
-                  className="group/full absolute top-0 right-2 flex min-h-11 items-center px-2 wide:hidden"
-                >
-                  <span className="rounded-full border border-sky-300/20 bg-slate-950/80 px-3 py-1 text-caption text-slate-300 transition-colors duration-(--motion-fast) ease-standard group-hover/full:text-slate-100">
-                    {showLog ? '字幕に戻る' : '会話の全文を見る'}
-                  </span>
-                </button>
+                <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
               )}
             </div>
-            <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-8 md:pb-8">
+            <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-1 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:pb-4">
               <ChatNotices
                 sendFailed={errorId === activeId}
                 onRetry={retry}
                 voiceProblem={voiceChat.problemText}
               />
-              <div className="w-full max-w-3xl">
+              <div className="w-full max-w-160">
                 <Composer
                   value={input}
                   onChange={setInput}
@@ -320,16 +338,6 @@ export function ChatView({
           </div>
         </div>
       </main>
-
-      <HistoryPanel
-        conversations={conversations}
-        activeId={activeId}
-        onSelect={select}
-        onNew={startNew}
-        now={now()}
-        open={historyOpen}
-        onClose={closeHistory}
-      />
     </div>
   );
 }

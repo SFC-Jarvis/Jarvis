@@ -109,11 +109,16 @@ describe('MODE_LABELS', () => {
     expect(MODE_LABELS.thinking).toEqual({ en: 'THINKING', ja: '考えています', symbol: '⋯' });
     expect(MODE_LABELS.speaking).toEqual({
       en: 'SPEAKING',
-      ja: 'JARVIS が話しています',
+      ja: '話しています',
       symbol: '▮▮▮',
     });
-    expect(MODE_LABELS.idle).toEqual({ en: 'STANDBY', ja: '話しかけてください', symbol: '○' });
+    expect(MODE_LABELS.idle).toEqual({ en: 'STANDBY', ja: '待機中', symbol: '○' });
     expect(MODE_LABELS.listening).toEqual({ en: 'LISTENING', ja: '聞いています', symbol: '●' });
+  });
+
+  it('待機は JARVIS の水色、話し中は琥珀（灰色にせず、待機と話し中を見分けられる）', () => {
+    expect(STATE_COLORS.idle).toBe('#38bdf8');
+    expect(STATE_COLORS.speaking).toBe('#fcd34d');
   });
 
   it('聞いている間の色は緑（赤はエラーに見えるので使わない）', () => {
@@ -173,14 +178,14 @@ describe('coreTargetSize', () => {
     expect(coreTargetSize(844, 390, false)).toBe(96);
   });
 
-  it('横長は高さの 36% と幅の 34% の小さい方（200〜480px）', () => {
-    expect(coreTargetSize(1366, 768, false)).toBeCloseTo(276.48);
-    expect(coreTargetSize(3840, 2160, false)).toBe(480);
+  it('横長は高さの 30% と幅の 28% の小さい方（160〜360px）', () => {
+    expect(coreTargetSize(1366, 768, false)).toBeCloseTo(230.4);
+    expect(coreTargetSize(3840, 2160, false)).toBe(360);
   });
 
-  it('縦長（幅 768px 未満）は高さの 30% と幅の 60% の小さい方（144〜320px）', () => {
-    expect(coreTargetSize(390, 844, false)).toBeCloseTo(234);
-    expect(coreTargetSize(200, 600, false)).toBe(144);
+  it('縦長（幅 768px 未満）は高さの 24% と幅の 50% の小さい方（120〜240px）', () => {
+    expect(coreTargetSize(390, 844, false)).toBeCloseTo(195);
+    expect(coreTargetSize(200, 600, false)).toBe(120);
   });
 });
 

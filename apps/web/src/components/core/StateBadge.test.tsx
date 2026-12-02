@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { SHORT_LABELS, StateBadge } from './StateBadge';
+import { MODE_LABELS } from '@/lib/core';
+import { StateBadge } from './StateBadge';
 
 describe('StateBadge', () => {
   it('状態の記号と日本語を出す', () => {
@@ -9,18 +10,14 @@ describe('StateBadge', () => {
 
   it('状態が変わると札も変わる', () => {
     const { rerender } = render(<StateBadge mode="idle" />);
-    expect(screen.getByTestId('state-badge')).toHaveTextContent('○話しかけてください');
-    rerender(<StateBadge mode="thinking" />);
-    expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
+    expect(screen.getByTestId('state-badge')).toHaveTextContent('○待機中');
+    rerender(<StateBadge mode="speaking" />);
+    expect(screen.getByTestId('state-badge')).toHaveTextContent('▮▮▮話しています');
   });
 
-  it('幅 640px 未満では短い文字にする（ヘッダーがあふれないように）', () => {
-    render(<StateBadge mode="speaking" />);
-    expect(screen.getByText('話しています')).toHaveClass('sm:hidden');
-    expect(screen.getByText('JARVIS が話しています')).toHaveClass('hidden', 'sm:inline');
-    // 短い文字はどれも 6 文字以内
-    for (const label of Object.values(SHORT_LABELS)) {
-      expect(Array.from(label).length).toBeLessThanOrEqual(6);
+  it('状態の文字は短い（6 文字以内）ので、狭い画面のヘッダーでもあふれない', () => {
+    for (const { ja } of Object.values(MODE_LABELS)) {
+      expect(Array.from(ja).length).toBeLessThanOrEqual(6);
     }
   });
 

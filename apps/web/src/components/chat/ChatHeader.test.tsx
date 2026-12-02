@@ -4,21 +4,30 @@ import { createRef } from 'react';
 import { ChatHeader } from './ChatHeader';
 
 describe('ChatHeader', () => {
-  it('ロゴは見出しで、幅 640px 未満では小さくする', () => {
+  it('ロゴだけを出し、説明の文は置かない。幅 640px 未満では小さくする', () => {
     render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
     const logo = screen.getByRole('heading', { level: 1, name: 'JARVIS' });
     expect(logo).toHaveClass('text-meta', 'sm:text-body', 'tracking-logo');
+    expect(screen.queryByText(/相棒/)).not.toBeInTheDocument();
   });
 
-  it('☰ を押すと記録の開閉を知らせ、開いているかを aria-expanded で伝える', async () => {
+  it('左のアイコンで記録を開閉し、開いているかを aria-expanded で伝える', async () => {
     const onToggle = vi.fn();
     const ref = createRef<HTMLButtonElement>();
     render(<ChatHeader mode="idle" historyOpen onToggleHistory={onToggle} menuRef={ref} />);
-    const menu = screen.getByRole('button', { name: '会話の履歴を開く' });
+    const menu = screen.getByRole('button', { name: '会話の記録' });
     expect(menu).toHaveAttribute('aria-expanded', 'true');
+    expect(menu).toHaveAccessibleDescription('会話の記録を閉じる');
     expect(ref.current).toBe(menu);
     await userEvent.click(menu);
     expect(onToggle).toHaveBeenCalled();
+  });
+
+  it('閉じているときの説明は「会話の記録を開く」', () => {
+    render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAccessibleDescription(
+      '会話の記録を開く',
+    );
   });
 
   it('状態の札を出す（見えるのは球体が小さいときだけ）', () => {

@@ -7,46 +7,62 @@ import { Tooltip } from '../ui/Tooltip';
 
 type Props = {
   mode: CoreMode;
-  /** 縦長の画面で、会話の記録を重ねて開いているか */
+  /** 会話の記録を開いているか */
   historyOpen: boolean;
   onToggleHistory: () => void;
-  /** ☰ ボタン（記録を閉じたらここにフォーカスを戻す） */
+  /** 記録の開閉ボタン（記録を取りやめで閉じたらここにフォーカスを戻す） */
   menuRef?: Ref<HTMLButtonElement>;
 };
 
 /**
- * 画面の上の帯。左にロゴ、右に状態の札（球体が小さいときだけ見える）と、縦長の画面の ☰。
- * ロゴは状態の文字・返答より控えめにし（R-D9）、幅 640px 未満ではさらに小さくする（R-D5）
+ * 画面の上の帯。左に記録の開閉ボタン（どの幅でも）とロゴ、右に状態の札（球体が小さいときだけ見える）。
+ * 説明の文は置かず、名前は aria-label とツールチップに任せる（オーナーの確認 2）
  */
 export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Props) {
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-2 px-4 md:px-8">
-      <div className="flex min-w-0 items-baseline gap-4">
-        <h1 className="font-mono text-meta font-medium tracking-logo sm:text-body">JARVIS</h1>
-        <span className="hidden text-caption text-slate-400 sm:inline">自分の PC で動く相棒</span>
-      </div>
+    <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
       <div className="flex min-w-0 items-center gap-2">
-        <StateBadge mode={mode} />
-        <div className="md:hidden">
-          <Tooltip label="会話の記録を開く（Esc で閉じる）" side="bottom">
-            {(tip) => (
-              <button
-                {...tip}
-                ref={menuRef}
-                type="button"
-                aria-label="会話の履歴を開く"
-                aria-expanded={historyOpen}
-                aria-controls="history-panel"
-                onClick={onToggleHistory}
-                className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-300/20 px-3 text-meta text-sky-50"
-              >
-                <span aria-hidden="true">☰</span>
-                <span aria-hidden="true">履歴</span>
-              </button>
-            )}
-          </Tooltip>
-        </div>
+        <Tooltip label={historyOpen ? '会話の記録を閉じる' : '会話の記録を開く'} side="bottom">
+          {(tip) => (
+            <button
+              {...tip}
+              ref={menuRef}
+              type="button"
+              aria-label="会話の記録"
+              aria-expanded={historyOpen}
+              aria-controls="history-panel"
+              onClick={onToggleHistory}
+              className="group/menu flex size-11 items-center justify-center rounded-full"
+            >
+              <span className="flex size-9 items-center justify-center rounded-full text-sky-300 transition-colors duration-(--motion-fast) ease-standard group-hover/menu:bg-sky-400/10">
+                {/* サイドバーのアイコン（左に細い列のある四角） */}
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="3" y="4" width="18" height="16" rx="3" />
+                  <path d="M9 4v16" />
+                </svg>
+              </span>
+            </button>
+          )}
+        </Tooltip>
+        <h1 className="font-mono text-meta font-medium tracking-logo text-slate-100 sm:text-body">
+          {/* 一文字目だけ sky→violet のグラデーション */}
+          <span className="bg-linear-to-r from-sky-400 to-violet-400 bg-clip-text text-transparent">
+            J
+          </span>
+          ARVIS
+        </h1>
       </div>
+      <StateBadge mode={mode} />
     </header>
   );
 }
