@@ -21,6 +21,12 @@
     },
   },
   telemetry: { enabled: false },
+  // 安全設定（INT-4-3）。初期値の profile "full" は、確認なしのコマンド実行とホームのファイルの読み取りができる
+  tools: {
+    exec: { mode: "deny" }, // コマンドを実行しない
+    fs: { workspaceOnly: true }, // ファイルの読み書きは workspace の中だけ
+    elevated: { enabled: false }, // 強い権限での実行を止める
+  },
   agents: {
     defaults: {
       // 基本は Gemini の API の Flash Lite（各自のキー。無料枠は 1 日 500 回。Flash 系は 20 回と少ない）。
@@ -29,7 +35,13 @@
     },
     // エージェントは jarvis の 1 つだけ（contracts/openclaw.md の openclaw/default がこれを指す）
     entries: {
-      jarvis: { name: "Jarvis" },
+      jarvis: {
+        name: "Jarvis",
+        // 考える途中の文を返事に出さない（INT-4-1。qwen3.5:9b で出ていた）
+        thinkingDefault: "off",
+        reasoningDefault: "off",
+        // 人格（SOUL.md など）は workspace に node scripts/openclaw-persona.mjs で入れる
+      },
     },
   },
 }

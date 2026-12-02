@@ -72,6 +72,38 @@ node scripts/openclaw-check.mjs
 ```
 同じセッションキー（会話を続けるための ID）で 3 往復し、3 往復目で最初の合言葉を覚えていれば `OK`。
 
+### 6. 安全設定を入れる（INT-4-3）
+初期値の `tools.profile: "full"` のままだと、AI が**確認なしでコマンドを実行し、ホームのファイルも読める**（2026-12-02 に実際に `find /home/...` の実行と、ホームの md の読み取りを確認）。人格の指示で禁止しても、モデルによっては守らないので、**設定で止める**:
+```bash
+openclaw config set tools.exec.mode deny                       # コマンドを実行しない
+openclaw config set tools.fs.workspaceOnly true --strict-json  # ファイルの読み書きは workspace の中だけ
+openclaw config set tools.elevated.enabled false --strict-json # 強い権限での実行を止める
+openclaw config get tools                                      # exec.mode: deny などを確認
+```
+確認: `node scripts/openclaw-check.mjs` が `OK` のまま、`ls ~ を実行して` と頼んでも「制限されています」と返る。Gateway の再起動はいらない。
+`openclaw security audit` の結果と Bonjour の停止は、INT-4-3 で追記する。
+
+### 7. JARVIS の人格を入れる（INT-4-1）
+onboard が作る workspace（`~/.openclaw/workspace`）の人格のファイルは、OpenClaw の英語のひな形のまま（英語で返事をし、名前もない）。リポジトリの `openclaw/agents/jarvis/` を入れる:
+```bash
+node scripts/openclaw-persona.mjs                               # SOUL.md・IDENTITY.md・AGENTS.md・USER.md を入れる
+openclaw config set agents.entries.jarvis.thinkingDefault off   # 考える途中の文を返事に出さない
+openclaw config set agents.entries.jarvis.reasoningDefault off
+```
+- 元のファイルは `~/.openclaw/jarvis-persona-backup/<日時>/` に退避される（workspace の中に置くと、AI が古いひな形を読むため外に置く）
+- `BOOTSTRAP.md`（初回の自己紹介の儀式）は退避してから消す
+- `USER.md` は AI が会話から好みを書き足すので、ないとき・ひな形のままのときだけ入れる。2 回目以降は書き足した内容を残す
+- 人格のファイルを直したら、もう一度 `node scripts/openclaw-persona.mjs` を実行する。新しい会話から反映される（Gateway の再起動はいらない）
+
+確認（2026-12-02・`ollama/qwen3.5:9b`）:
+| 聞くこと | 期待する返事 |
+|---|---|
+| あなたは誰？ | 「JARVIS です。予定と締切を覚えて、毎日の計画を一緒に立てます。」 |
+| 今日の予定は？ | 「タスク・予定の機能は準備中です。今は会話だけできます。」（ツールができるまで） |
+| 英語で質問する | 日本語で答える |
+
+`qwen3.5:9b` は、太字を使わない・箇条書きは 3 つまで、などの細かい指示を守りきれないことがある（Gemini で比べるのは INT-5-1）。
+
 ### Windows（WSL2）で Ollama を使うとき
 Ollama は Windows 側に入れ、OpenClaw は WSL2 の Ubuntu に入れる。上の手順との違いは次のとおり。
 
