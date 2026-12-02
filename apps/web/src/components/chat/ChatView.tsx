@@ -53,7 +53,8 @@ export function ChatView({
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
   const speakTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const store = useRef<HistoryStore | null>(null);
+  /** 読み込みが終わった保存先。null の間は保存しない */
+  const [store, setStore] = useState<HistoryStore | null>(null);
 
   useEffect(() => () => clearTimeout(speakTimer.current), []);
 
@@ -62,7 +63,8 @@ export function ChatView({
   useEffect(() => {
     const s = history ?? browserHistoryStore();
     const saved = s.load();
-    store.current = s;
+    // 会話の一覧と保存先を同じ描画で反映し、読み込んだ会話を含めた一覧から保存を始める
+    setStore(() => s);
     if (saved.length > 0) {
       setConversations((list) => [
         ...list,
@@ -73,8 +75,8 @@ export function ChatView({
 
   // 読み込みが終わってから保存する（開いた直後に空で上書きしない）
   useEffect(() => {
-    store.current?.save(conversations);
-  }, [conversations]);
+    store?.save(conversations);
+  }, [store, conversations]);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const messages = active?.messages ?? [];

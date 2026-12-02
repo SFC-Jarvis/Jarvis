@@ -237,6 +237,23 @@ describe('ChatView', () => {
     expect(h.saved().map((c) => c.id)).toEqual(['old']);
   });
 
+  it('開いた直後に、保存済みの会話を一度も消さない（途中でタブを閉じても残る）', () => {
+    const old: Conversation = {
+      id: 'old',
+      title: '前の会話',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+      messages: [
+        { id: 'm', role: 'user', content: '前の会話', createdAt: '2026-12-01T10:00:00.000Z' },
+      ],
+    };
+    const h = memoryHistory([old]);
+    const save = vi.spyOn(h.store, 'save');
+    setup(vi.fn(), h.store);
+    for (const [list] of save.mock.calls) {
+      expect(list.map((c) => c.id)).toContain('old');
+    }
+  });
+
   describe('声で話す', () => {
     const mic = (name: '録音を開始' | '録音を停止') => screen.getByRole('button', { name });
 
