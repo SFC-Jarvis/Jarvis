@@ -21,6 +21,8 @@ from jarvis_voice.tts import AivisSynthesizer, SaySynthesizer, Synthesizer
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
+# 確認用のページは常に最新を読む（古い見本が残らないように）
+NO_STORE = {"Cache-Control": "no-store"}
 
 
 def build_replier(s: Settings, client: httpx.Client) -> Replier:
@@ -50,10 +52,12 @@ def create_app(s: Settings, stt: Transcriber) -> Any:
         return JSONResponse({"ok": True, "llm": s.llm, "tts": s.tts, "stt": s.stt_model})
 
     async def page() -> Any:
-        return FileResponse(STATIC / "index.html")
+        return FileResponse(STATIC / "index.html", headers=NO_STORE)
 
     async def client_js() -> Any:
-        return FileResponse(STATIC / "voice-client.js", media_type="text/javascript")
+        return FileResponse(
+            STATIC / "voice-client.js", media_type="text/javascript", headers=NO_STORE
+        )
 
     async def ws(socket: WebSocket) -> None:
         if not is_allowed_origin(socket.headers.get("origin")):

@@ -65,7 +65,13 @@ export function createWsVoiceClient(url = 'ws://127.0.0.1:8710/ws') {
                   const src = out.createBufferSource();
                   src.buffer = buf;
                   src.connect(out.destination);
-                  src.onended = () => done();
+                  // 再生が許可されていない（AudioContext が止まっている）と onended が来ないので、
+                  // 音声の長さ + 1 秒たったら終わったことにする（画面が「話している」のまま止まらないように）
+                  const timer = setTimeout(done, (buf.duration + 1) * 1000);
+                  src.onended = () => {
+                    clearTimeout(timer);
+                    done();
+                  };
                   src.start();
                 }, done);
               }),
@@ -99,7 +105,8 @@ export function createWsVoiceClient(url = 'ws://127.0.0.1:8710/ws') {
 
   return {
     async start(sessionKey) {
-      await out.resume(); // ボタンを押した操作の中で再生を許可しておく
+      // ボタンを押した操作の中で再生を許可しておく（許可されなくても待たない）
+      out.resume();
       const s = await connect();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
@@ -125,7 +132,7 @@ export function createWsVoiceClient(url = 'ws://127.0.0.1:8710/ws') {
     },
     /** マイクの代わりに音声ファイルを送る（確認用） */
     async sendFile(arrayBuffer, sessionKey) {
-      await out.resume();
+      out.resume();
       const s = await connect();
       const decoded = await out.decodeAudioData(arrayBuffer);
       const frames = Math.ceil(decoded.duration * 16000);
