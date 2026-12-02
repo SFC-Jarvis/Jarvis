@@ -1,0 +1,45 @@
+type Props = {
+  /** 返答を受け取れなかったか */
+  sendFailed: boolean;
+  /** ［もう一度送る］を押したとき */
+  onRetry: () => void;
+  /** 声の問題の文（日本語）。なければ null */
+  voiceProblem: string | null;
+};
+
+/** 入力欄のすぐ上に出す知らせ（U-11）。字幕と全文のどちらの形でも同じ場所に出す */
+export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
+  return (
+    <>
+      {sendFailed && (
+        <div
+          role="alert"
+          className="flex w-full max-w-3xl flex-col items-center gap-4 rounded-xl border border-red-400/70 bg-red-950/40 px-4 py-4 text-center sm:flex-row sm:text-left"
+        >
+          <div className="flex grow flex-col gap-1">
+            <p className="text-body font-bold text-red-200">返答を受け取れませんでした。</p>
+            <p className="text-meta text-slate-300">
+              JARVIS
+              の頭脳（OpenClaw）につながりませんでした。少し待ってから、もう一度送ってください。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="min-h-11 shrink-0 rounded-lg bg-slate-100 px-4 text-meta font-medium text-slate-950 hover:bg-white"
+          >
+            もう一度送る
+          </button>
+        </div>
+      )}
+      {voiceProblem && (
+        <p
+          role="alert"
+          className="w-full max-w-3xl rounded-xl border border-amber-300/60 bg-amber-950/40 px-4 py-2 text-center text-meta text-amber-100"
+        >
+          {voiceProblem}
+        </p>
+      )}
+    </>
+  );
+}

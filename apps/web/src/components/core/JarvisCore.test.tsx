@@ -31,6 +31,13 @@ describe('JarvisCore', () => {
     expect(screen.getByText('▮▮▮')).toBeInTheDocument();
   });
 
+  it('狭い列では、記号と日本語は 1 行のまま、英語の添え字を次の行に回す', () => {
+    render(<JarvisCore mode="speaking" />);
+    const ja = screen.getByText('JARVIS が話しています');
+    expect(ja.parentElement).toHaveClass('whitespace-nowrap');
+    expect(ja.parentElement?.parentElement).toHaveClass('flex-wrap', 'justify-center');
+  });
+
   it('聞いている間だけ、外へ広がる波紋を出す', () => {
     const { container, rerender } = render(<JarvisCore mode="idle" />);
     expect(container.querySelector('.motion-safe\\:animate-ripple')).toBeNull();

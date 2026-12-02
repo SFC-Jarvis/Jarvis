@@ -231,9 +231,12 @@ export function JarvisCore({ mode, compact = false }: Props) {
           className="absolute inset-[8%] size-[84%]"
         />
       </div>
-      <p className="jv-core-label flex items-baseline gap-2 text-lead text-state">
-        <span aria-hidden="true">{label.symbol}</span>
-        <span>{label.ja}</span>
+      {/* 狭い列（2 列の幅 1024〜1150px など）では、記号と日本語は 1 行のまま、英語の添え字を 2 行目に回す（R-D11） */}
+      <p className="jv-core-label flex flex-wrap items-baseline justify-center gap-x-2 text-center text-lead text-state">
+        <span className="whitespace-nowrap">
+          <span aria-hidden="true">{label.symbol}</span>
+          <span className="ml-2">{label.ja}</span>
+        </span>
         <span className="font-mono text-caption tracking-caps text-slate-400">{label.en}</span>
       </p>
     </div>

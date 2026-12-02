@@ -105,6 +105,46 @@ describe('useVoiceChat', () => {
     expect(h.onPartial).toHaveBeenLastCalledWith('');
   });
 
+  it('取り消したあとに確定の文字起こし・返答・読み上げが届いても、会話に入れず考え中にもしない', async () => {
+    const v = fakeVoice();
+    const h = handlers();
+    const { result } = renderHook(() => useVoiceChat(v.client, h, 0));
+    await act(async () => {
+      const started = result.current.toggle('c1');
+      v.finishStart();
+      await started;
+    });
+    act(() => void result.current.cancel());
+    h.onPartial.mockClear();
+
+    v.emit({ type: 'transcript', text: '途中', final: false });
+    v.emit({ type: 'transcript', text: '取り消した発言', final: true });
+    v.emit({ type: 'reply', text: '返答' });
+    v.emit({ type: 'speaking', state: 'start' });
+    expect(h.onMessage).not.toHaveBeenCalled();
+    expect(h.onPartial).not.toHaveBeenCalled();
+    expect(result.current.state).toBe('off');
+  });
+
+  it('マイクが開く途中で取り消しても、そのあとの文字起こしは会話に入れない', async () => {
+    const v = fakeVoice();
+    const h = handlers();
+    const { result } = renderHook(() => useVoiceChat(v.client, h, 0));
+    let started: Promise<void> = Promise.resolve();
+    act(() => {
+      started = result.current.toggle('c1');
+    });
+    act(() => void result.current.cancel());
+    await act(async () => {
+      v.finishStart();
+      await started;
+    });
+
+    v.emit({ type: 'transcript', text: '取り消した発言', final: true });
+    expect(h.onMessage).not.toHaveBeenCalled();
+    expect(result.current.state).toBe('off');
+  });
+
   it('録音していないときの取り消しは何もしない', () => {
     const v = fakeVoice();
     const { result } = renderHook(() => useVoiceChat(v.client, handlers()));

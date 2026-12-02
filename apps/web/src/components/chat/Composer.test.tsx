@@ -148,10 +148,12 @@ describe('Composer', () => {
       expect(screen.getByRole('button', { name: '考え中' })).toBeDisabled();
     });
 
-    it('読み上げ中は ■「止めて話す」で聞き取りに切り替えられる', async () => {
+    it('読み上げ中は ■「話す」で聞き取りに切り替えられる（止める約束が決まるまで「止めて」と言わない）', async () => {
       const onMic = vi.fn();
       render(<Harness onSend={vi.fn()} voiceState="speaking" busy onMic={onMic} />);
-      const mic = screen.getByRole('button', { name: '止めて話す' });
+      const mic = screen.getByRole('button', { name: '話す' });
+      expect(mic).toHaveAccessibleDescription('押すと聞き取りに切り替えます');
+      expect(mic.querySelector('rect[fill="currentColor"]')).not.toBeNull();
       expect(mic).toBeEnabled();
       await userEvent.click(mic);
       expect(onMic).toHaveBeenCalledTimes(1);

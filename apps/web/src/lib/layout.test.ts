@@ -11,6 +11,12 @@ describe('画面の形の条件', () => {
     expect(css).toContain(`@media ${WIDE_QUERY} {`);
   });
 
+  it('会話の一覧にキーボードでフォーカスしたら、ぼかしを外して枠を内側に描く（枠が切れない）', () => {
+    expect(css).toMatch(
+      /\.jv-fade-top:focus-visible \{\s*mask-image: none;\s*outline-offset: -2px;\s*\}/,
+    );
+  });
+
   it('高さが低い画面と、右の列を出す幅も CSS と同じ値', () => {
     expect(css).toContain(`@media ${SHORT_QUERY} {`);
     expect(css).toContain(`@media ${SIDEBAR_QUERY} {`);

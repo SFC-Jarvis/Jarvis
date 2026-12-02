@@ -3,8 +3,15 @@
 import { useEffect, useRef } from 'react';
 import { isLongText, type Message } from '@/lib/chat';
 
-/** 空の会話で押すと入力欄に入る例（R-S3） */
-export const SUGGESTIONS = ['今日の予定は？', '締切が近いのは？', 'タスクを追加して'];
+/**
+ * 空の会話で押すと入力欄に入る例（R-S3）。今ちゃんと答えられるものだけにする。
+ * 予定・タスクの例は、タスクと予定の画面（WEB-5-1）とツールの登録（INT-5-1）ができたら戻す
+ */
+export const SUGGESTIONS = [
+  'JARVIS は何ができるの？',
+  'レポートの進め方を相談したい',
+  '忙しい週の乗り切り方は？',
+];
 
 /** 一番下からこの距離（px）より上を読んでいるときは、新しい発言が来ても動かさない */
 const STICK_PX = 48;

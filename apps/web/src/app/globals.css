@@ -186,6 +186,11 @@
 .jv-fade-top {
   mask-image: linear-gradient(to bottom, transparent, #000 48px);
 }
+/* キーボードで一覧にフォーカスしている間はぼかしを外し、枠を内側に描く（枠が切れないように。R-D12） */
+.jv-fade-top:focus-visible {
+  mask-image: none;
+  outline-offset: -2px;
+}
 
 /* 日本語は文節で改行する（U-14） */
 .jv-phrase {

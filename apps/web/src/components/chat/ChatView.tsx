@@ -15,6 +15,7 @@ import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { ChatHeader } from './ChatHeader';
+import { ChatNotices } from './ChatNotices';
 import { Composer } from './Composer';
 import { ConversationLog } from './ConversationLog';
 import { HistoryPanel } from './HistoryPanel';
@@ -142,19 +143,52 @@ export function ChatView({
     canceled.current = false;
   }, [mode]);
 
-  // 録音中は Esc で、話した内容を送らずに取り消す（R-E9）
-  const cancelVoice = useRef(voiceChat.cancel);
-  cancelVoice.current = voiceChat.cancel;
+  /** 録音中なら、話した内容を送らずに取り消し、取り消したことを状態の読み上げで知らせる */
+  const cancelRecording = () => {
+    canceled.current = true;
+    if (!voiceChat.cancel()) canceled.current = false;
+  };
+
+  // 録音中は Esc で取り消す（R-E9）
+  const cancelRef = useRef(cancelRecording);
+  cancelRef.current = cancelRecording;
   useEffect(() => {
     if (voiceChat.state !== 'listening') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      canceled.current = true;
-      if (!cancelVoice.current()) canceled.current = false;
+      if (e.key === 'Escape') cancelRef.current();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [voiceChat.state]);
+
+  // 記録を閉じたり会話を切り替えたりしたあとのフォーカスの移し先（描画が終わってから移す）
+  const [focusTarget, setFocusTarget] = useState<{ to: 'menu' | 'log' | 'input' } | null>(null);
+  const logBoxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusTarget) return;
+    const el =
+      focusTarget.to === 'menu'
+        ? menuRef.current
+        : focusTarget.to === 'input'
+          ? inputRef.current
+          : logBoxRef.current?.querySelector<HTMLElement>('[role="log"]');
+    el?.focus();
+  }, [focusTarget]);
+
+  /** 重ねて開いた記録を取りやめで閉じる（Esc・外側のクリック）。フォーカスは ☰ に戻す */
+  const closeHistory = () => {
+    setHistoryOpen(false);
+    setFocusTarget({ to: 'menu' });
+  };
+
+  /**
+   * 会話を切り替えたあとのフォーカス。右に記録の列があるときは入力欄へ。
+   * 狭い画面で重ねて開いた記録から選んだときは会話の一覧へ（タッチ端末でキーボードが開いて画面が隠れないように）
+   */
+  const focusAfterSwitch = () => {
+    setFocusTarget({ to: historyOpen ? 'log' : 'input' });
+    setHistoryOpen(false);
+  };
 
   const request = async (conv: Conversation) => {
     setPendingId(conv.id);
@@ -190,8 +224,10 @@ export function ChatView({
 
   const startNew = () => {
     setShowLog(false);
-    setHistoryOpen(false);
+    focusAfterSwitch();
     if (messages.length === 0) return;
+    // 録音中に別の会話へ移るときは、録音を取り消す（前の会話に声が入らないように）
+    cancelRecording();
     const conv = createConversation(newId(), now());
     setConversations((list) => [conv, ...list]);
     setActiveId(conv.id);
@@ -199,7 +235,8 @@ export function ChatView({
 
   const select = (id: string) => {
     setShowLog(false);
-    setHistoryOpen(false);
+    focusAfterSwitch();
+    if (id !== activeId) cancelRecording();
     setActiveId(id);
   };
 
@@ -240,7 +277,7 @@ export function ChatView({
           </section>
 
           <div className="flex min-h-0 grow flex-col">
-            <div className="relative flex min-h-0 grow flex-col">
+            <div ref={logBoxRef} className="relative flex min-h-0 grow flex-col">
               <ConversationLog key={active?.id} messages={messages} full={full} onPick={pick} />
               {messages.length > 0 && !wide && (
                 // 一覧の右上の小さなボタン。広い画面ではいつも全文なので出さない（R-D1）
@@ -257,35 +294,11 @@ export function ChatView({
               )}
             </div>
             <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-8 md:pb-8">
-              {errorId === activeId && (
-                <div
-                  role="alert"
-                  className="flex w-full max-w-3xl flex-col items-center gap-4 rounded-xl border border-red-400/70 bg-red-950/40 px-4 py-4 text-center sm:flex-row sm:text-left"
-                >
-                  <div className="flex grow flex-col gap-1">
-                    <p className="text-body font-bold text-red-200">返答を受け取れませんでした。</p>
-                    <p className="text-meta text-slate-300">
-                      JARVIS
-                      の頭脳（OpenClaw）につながりませんでした。少し待ってから、もう一度送ってください。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={retry}
-                    className="min-h-11 shrink-0 rounded-lg bg-slate-100 px-4 text-meta font-medium text-slate-950 hover:bg-white"
-                  >
-                    もう一度送る
-                  </button>
-                </div>
-              )}
-              {voiceChat.problemText && (
-                <p
-                  role="alert"
-                  className="w-full max-w-3xl rounded-xl border border-amber-300/60 bg-amber-950/40 px-4 py-2 text-center text-meta text-amber-100"
-                >
-                  {voiceChat.problemText}
-                </p>
-              )}
+              <ChatNotices
+                sendFailed={errorId === activeId}
+                onRetry={retry}
+                voiceProblem={voiceChat.problemText}
+              />
               <div className="w-full max-w-3xl">
                 <Composer
                   value={input}
@@ -315,8 +328,7 @@ export function ChatView({
         onNew={startNew}
         now={now()}
         open={historyOpen}
-        onClose={() => setHistoryOpen(false)}
-        returnFocusRef={menuRef}
+        onClose={closeHistory}
       />
     </div>
   );

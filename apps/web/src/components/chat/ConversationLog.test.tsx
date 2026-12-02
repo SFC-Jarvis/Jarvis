@@ -20,12 +20,16 @@ describe('ConversationLog', () => {
     const onPick = vi.fn();
     render(<ConversationLog messages={[]} full={false} onPick={onPick} />);
     expect(within(log()).getByText('何をしましょうか？')).toBeInTheDocument();
-    expect(SUGGESTIONS).toEqual(['今日の予定は？', '締切が近いのは？', 'タスクを追加して']);
+    expect(SUGGESTIONS).toEqual([
+      'JARVIS は何ができるの？',
+      'レポートの進め方を相談したい',
+      '忙しい週の乗り切り方は？',
+    ]);
     for (const s of SUGGESTIONS) {
       expect(screen.getByRole('button', { name: s })).toBeInTheDocument();
     }
-    await userEvent.click(screen.getByRole('button', { name: '締切が近いのは？' }));
-    expect(onPick).toHaveBeenCalledWith('締切が近いのは？');
+    await userEvent.click(screen.getByRole('button', { name: 'レポートの進め方を相談したい' }));
+    expect(onPick).toHaveBeenCalledWith('レポートの進め方を相談したい');
   });
 
   it('字幕の形でも、前の発言は同じ一覧の上に薄く残っている（上へスクロールすれば読める）', () => {

@@ -47,9 +47,11 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers, guardMs = M
         const h = latest.current;
         switch (e.type) {
           case 'transcript':
+            // 取り消した録音（会話の ID が空）の文字起こしは捨てる
+            if (!id) break;
             if (!e.final) {
               h.onPartial(e.text);
-            } else if (id) {
+            } else {
               h.onPartial('');
               h.onMessage(id, 'user', e.text);
               setState('waiting');
@@ -59,7 +61,9 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers, guardMs = M
             if (id) h.onMessage(id, 'assistant', e.text);
             break;
           case 'speaking':
-            // 読み上げの途中でマイクを押して聞き取りに移ったあとは、読み上げの終わりで戻さない
+            // 取り消した録音の読み上げは始めない。読み上げの途中でマイクを押して
+            // 聞き取りに移ったあとは、読み上げの終わりで戻さない
+            if (e.state === 'start' && !id) break;
             setState((s) => (e.state === 'start' ? 'speaking' : s === 'speaking' ? 'off' : s));
             break;
           case 'error':
@@ -98,7 +102,7 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers, guardMs = M
     const guarded = guard();
     setProblem(null);
     if (state === 'listening') {
-      // 止めたあとの返答・読み上げは待たない（読み上げ中に「止めて話す」を押せるように）
+      // 止めたあとの返答・読み上げは待たない（読み上げ中にマイクを押して聞き取りに移れるように）
       void guarded.then(unlock);
       setState('waiting');
       try {
@@ -127,6 +131,8 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers, guardMs = M
   /** 録音中なら、話した内容を送らずに取り消す（Esc。R-E9）。取り消したら true */
   const cancel = (): boolean => {
     if (state !== 'listening') return false;
+    // このあと届く文字起こし・返答は捨てる（マイクが開く途中で取り消したときも同じ）
+    convId.current = null;
     setState('off');
     latest.current.onPartial('');
     voice.cancel().catch((e: unknown) => {

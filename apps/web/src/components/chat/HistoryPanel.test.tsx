@@ -118,18 +118,5 @@ describe('HistoryPanel', () => {
       await userEvent.tab();
       expect(first).toHaveFocus();
     });
-
-    it('閉じたら、☰ ボタンにフォーカスを戻す', () => {
-      const opener = document.createElement('button');
-      document.body.append(opener);
-      const ref = { current: opener };
-      const handlers = { onSelect: vi.fn(), onNew: vi.fn(), onClose: vi.fn() };
-      const props = { conversations: LIST, activeId: 'a', now: NOW, returnFocusRef: ref };
-      const { rerender } = render(<HistoryPanel {...props} {...handlers} open />);
-      expect(opener).not.toHaveFocus();
-      rerender(<HistoryPanel {...props} {...handlers} open={false} />);
-      expect(opener).toHaveFocus();
-      opener.remove();
-    });
   });
 });

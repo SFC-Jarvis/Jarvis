@@ -1,6 +1,6 @@
 'use client';
 
-import { type RefObject, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { type Conversation, formatUpdatedAt, groupByDay } from '@/lib/chat';
 
 type Props = {
@@ -12,10 +12,11 @@ type Props = {
   now: Date;
   /** 縦長の画面（幅 768px 未満）で、上に重ねて開いているか */
   open: boolean;
-  /** 重ねて開いた記録を閉じる（Esc・外側のクリック） */
+  /**
+   * 重ねて開いた記録を取りやめで閉じる（Esc・外側のクリック）。
+   * 閉じたあとのフォーカスの移し先は呼ぶ側が決める（取りやめは ☰、会話を選んだら会話の一覧）
+   */
   onClose: () => void;
-  /** 閉じたときにフォーカスを戻す場所（☰ ボタン） */
-  returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
 /** Tab をパネルの中で回す（最後から先頭へ、先頭から最後へ） */
@@ -50,7 +51,6 @@ export function HistoryPanel({
   now,
   open,
   onClose,
-  returnFocusRef,
 }: Props) {
   const groups = groupByDay(
     conversations.filter((c) => c.messages.length > 0),
@@ -60,7 +60,7 @@ export function HistoryPanel({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // 重ねて開いている間は、Esc で閉じ、Tab を中で回す。開いたら中へ、閉じたら ☰ へフォーカスを移す
+  // 重ねて開いている間は、Esc で閉じ、Tab を中で回す。開いたら中へフォーカスを移す
   useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
@@ -70,11 +70,8 @@ export function HistoryPanel({
       else if (e.key === 'Tab' && panel) trapTab(panel, e);
     };
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      returnFocusRef?.current?.focus();
-    };
-  }, [open, returnFocusRef]);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
 
   return (
     <>

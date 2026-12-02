@@ -35,7 +35,8 @@ const MIC: Record<MicKind, { text: string; tip: string }> = {
   idle: { text: '話す', tip: '押して話しかける' },
   listening: { text: '送る', tip: '話し終えたら押すと送ります（Esc で取り消し）' },
   busy: { text: '考え中', tip: '返答を待っています' },
-  speaking: { text: '止めて話す', tip: '押すと聞き取りに切り替えます' },
+  // 読み上げを止める約束（contracts/voice-events.md）が A と決まるまでは「止めて」と言わない（R-E8）
+  speaking: { text: '話す', tip: '押すと聞き取りに切り替えます' },
 };
 
 const MIC_CLASS: Record<MicKind, string> = {
