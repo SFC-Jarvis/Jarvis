@@ -1,0 +1,53 @@
+'use client';
+
+import { type ReactNode, useId, useState } from 'react';
+
+type TriggerProps = { 'aria-describedby': string };
+
+type Props = {
+  /** 説明の文（日本語） */
+  label: string;
+  /** 説明を付けるボタン。受け取った props（aria-describedby）をボタンに渡す */
+  children: (props: TriggerProps) => ReactNode;
+  /** 出す向き。下に置くボタンは上（top）、上に置くボタンは下（bottom） */
+  side?: 'top' | 'bottom';
+};
+
+const SIDE_CLASS = {
+  top: 'bottom-full pb-2',
+  bottom: 'top-full pt-2',
+} as const;
+
+/**
+ * ボタンの説明（U-4）。表示は CSS だけで行う:
+ * マウスを乗せて 400ms 後、キーボードのフォーカスではすぐ出す。Esc で閉じる。
+ * タッチの端末（pointer: coarse）では出さない（主なボタンは文字のラベルを常に出す）
+ */
+export function Tooltip({ label, children, side = 'top' }: Props) {
+  const id = useId();
+  const [dismissed, setDismissed] = useState(false);
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc で説明を閉じるためだけに、中のボタンのキー操作を受け取る
+    <span
+      className="group/tip relative inline-flex"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setDismissed(true);
+      }}
+      onMouseLeave={() => setDismissed(false)}
+      onBlur={() => setDismissed(false)}
+    >
+      {children({ 'aria-describedby': id })}
+      <span
+        role="tooltip"
+        id={id}
+        data-dismissed={dismissed ? '' : undefined}
+        className={`pointer-events-none invisible absolute left-1/2 z-40 -translate-x-1/2 opacity-0 transition-opacity duration-(--motion-fast) ease-standard group-hover/tip:pointer-events-auto group-hover/tip:visible group-hover/tip:opacity-100 group-hover/tip:delay-(--motion-slow) group-has-focus-visible/tip:visible group-has-focus-visible/tip:opacity-100 group-has-focus-visible/tip:delay-0 data-dismissed:invisible! data-dismissed:opacity-0! pointer-coarse:hidden ${SIDE_CLASS[side]}`}
+      >
+        <span className="block rounded-lg bg-slate-800 px-2 py-1 text-caption whitespace-nowrap text-slate-100 shadow-lg ring-1 ring-white/10">
+          {label}
+        </span>
+      </span>
+    </span>
+  );
+}

@@ -56,7 +56,8 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers) {
             if (id) h.onMessage(id, 'assistant', e.text);
             break;
           case 'speaking':
-            setState(e.state === 'start' ? 'speaking' : 'off');
+            // 読み上げの途中でマイクを押して聞き取りに移ったあとは、読み上げの終わりで戻さない
+            setState((s) => (e.state === 'start' ? 'speaking' : s === 'speaking' ? 'off' : s));
             break;
           case 'error':
             console.error('音声サービスのエラー', e.message);
@@ -68,7 +69,10 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers) {
     [voice],
   );
 
-  /** 録音していなければ conversationId の会話で始め、録音中なら止める */
+  /**
+   * 録音していなければ conversationId の会話で始め、録音中なら止める。
+   * 読み上げ中に押したときは、読み上げを止めて聞き取りを始める（止めるのは VoiceClient の実装が受け持つ）
+   */
   const toggle = async (conversationId: string) => {
     setProblem(null);
     if (state === 'listening') {

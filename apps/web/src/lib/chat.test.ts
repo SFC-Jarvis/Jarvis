@@ -3,7 +3,11 @@ import {
   type Conversation,
   createConversation,
   createMessage,
+  formatElapsed,
   formatUpdatedAt,
+  groupByDay,
+  isLongText,
+  LINE_CHARS,
   makeTitle,
   sendChat,
   sessionKeyOf,
@@ -99,5 +103,67 @@ describe('formatUpdatedAt', () => {
     expect(formatUpdatedAt(new Date('2025-11-10T08:41:00').toISOString(), now)).toBe(
       '2025/11/10 08:41',
     );
+  });
+});
+
+describe('groupByDay', () => {
+  const now = new Date('2026-11-10T20:00:00');
+  const conv = (id: string, local: string): Conversation => ({
+    ...createConversation(id, new Date(local)),
+    title: id,
+  });
+
+  it('今日・昨日・それより前に分け、どの組も新しい順に並べる', () => {
+    const groups = groupByDay(
+      [
+        conv('朝', '2026-11-10T08:00:00'),
+        conv('おととい', '2026-11-08T12:00:00'),
+        conv('夜', '2026-11-10T19:00:00'),
+        conv('昨日の深夜', '2026-11-09T23:59:00'),
+        conv('昨日の朝', '2026-11-09T00:00:00'),
+      ],
+      now,
+    );
+    expect(groups.map((g) => [g.label, g.conversations.map((c) => c.title)])).toEqual([
+      ['今日', ['夜', '朝']],
+      ['昨日', ['昨日の深夜', '昨日の朝']],
+      ['それより前', ['おととい']],
+    ]);
+  });
+
+  it('会話のない組は出さない', () => {
+    const groups = groupByDay([conv('おととい', '2026-11-08T12:00:00')], now);
+    expect(groups.map((g) => g.label)).toEqual(['それより前']);
+  });
+
+  it('月をまたいでも「昨日」を正しく決める', () => {
+    const groups = groupByDay(
+      [conv('月末', '2026-11-30T21:00:00')],
+      new Date('2026-12-01T09:00:00'),
+    );
+    expect(groups.map((g) => g.label)).toEqual(['昨日']);
+  });
+});
+
+describe('isLongText', () => {
+  it('38 字までの 1 行は短い', () => {
+    expect(isLongText('あ'.repeat(LINE_CHARS))).toBe(false);
+  });
+
+  it('38 字を超えるか、改行を含むと長い', () => {
+    expect(isLongText('あ'.repeat(LINE_CHARS + 1))).toBe(true);
+    expect(isLongText('1 行目\n2 行目')).toBe(true);
+  });
+});
+
+describe('formatElapsed', () => {
+  it('経過時間を「分:秒」にする', () => {
+    expect(formatElapsed(0)).toBe('0:00');
+    expect(formatElapsed(5_400)).toBe('0:05');
+    expect(formatElapsed(65_000)).toBe('1:05');
+  });
+
+  it('負の時間は 0:00 にする', () => {
+    expect(formatElapsed(-1000)).toBe('0:00');
   });
 });
