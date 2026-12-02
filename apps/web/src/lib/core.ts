@@ -9,19 +9,19 @@ export type CoreMode = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 /** 状態ごとの名前と記号。色だけで伝えないように、記号と日本語の文字を必ず添える */
 export const MODE_LABELS: Record<CoreMode, { en: string; ja: string; symbol: string }> = {
-  idle: { en: 'STANDBY', ja: '待機中', symbol: '○' },
+  idle: { en: 'STANDBY', ja: '話しかけてください', symbol: '○' },
   listening: { en: 'LISTENING', ja: '聞いています', symbol: '●' },
   thinking: { en: 'THINKING', ja: '考えています', symbol: '⋯' },
-  speaking: { en: 'SPEAKING', ja: '話しています', symbol: '▮▮▮' },
+  speaking: { en: 'SPEAKING', ja: 'JARVIS が話しています', symbol: '▮▮▮' },
 };
 
 /**
  * 状態の色（背景 #04060a に対してどれも 4.5:1 以上）。
- * globals.css の --color-state-* と同じ値にする
+ * 聞いている間は緑（赤はエラーに見えて焦るため）。globals.css の --color-state-* と同じ値にする
  */
 export const STATE_COLORS: Record<CoreMode, string> = {
   idle: '#94a3b8',
-  listening: '#fb7185',
+  listening: '#34d399',
   thinking: '#a78bfa',
   speaking: '#38bdf8',
 };
@@ -31,6 +31,36 @@ export function tabTitle(mode: CoreMode): string {
   if (mode === 'idle') return 'JARVIS';
   const { symbol, ja } = MODE_LABELS[mode];
   return `${symbol} ${ja} — JARVIS`;
+}
+
+/**
+ * 状態が prev から next に変わったときに、スクリーンリーダーに知らせる文（U-13・R-E5）。
+ * 大事なときだけ知らせ、それ以外は空文字。canceled は録音を取り消したとき
+ */
+export function announcementFor(prev: CoreMode, next: CoreMode, canceled = false): string {
+  if (canceled) return '録音を取り消しました';
+  if (next === 'listening') return '聞いています';
+  if (next === 'thinking')
+    return prev === 'listening' ? '止めました。考えています' : '考えています';
+  return '';
+}
+
+/** 縦長とみなす幅（これ未満）と、球体を小さくする高さ（これ以下）。globals.css と同じ値 */
+const PORTRAIT_MAX_WIDTH = 768;
+const SHORT_MAX_HEIGHT = 560;
+const COMPACT_SIZE = 96;
+
+const clamp = (min: number, v: number, max: number) => Math.min(max, Math.max(min, v));
+
+/**
+ * 球体の目標の大きさ（CSS の px）。globals.css の --core-size と同じ計算。
+ * 点の数はこの大きさで決め、大きさが変わっている途中では変えない（R-D2）
+ */
+export function coreTargetSize(width: number, height: number, compact: boolean): number {
+  if (compact || height <= SHORT_MAX_HEIGHT) return COMPACT_SIZE;
+  return width < PORTRAIT_MAX_WIDTH
+    ? clamp(144, Math.min(0.3 * height, 0.6 * width), 320)
+    : clamp(200, Math.min(0.36 * height, 0.34 * width), 480);
 }
 
 export type Vec3 = { x: number; y: number; z: number };
@@ -112,20 +142,25 @@ const ORBIT_SPEED: Record<CoreMode, number> = {
   thinking: 1.6,
   speaking: 0.5,
 };
-/** 考えている間は少しだけ縮む（集中している感じ） */
-const SCALE: Record<CoreMode, number> = { idle: 1, listening: 1.03, thinking: 0.96, speaking: 1 };
+/** 待機中は少し小さく、聞いている間は少し大きく、考えている間は少しだけ縮む（集中している感じ） */
+const SCALE: Record<CoreMode, number> = {
+  idle: 0.92,
+  listening: 1.03,
+  thinking: 0.96,
+  speaking: 1,
+};
 /**
  * 次の状態に移りきるまでの速さ（時定数・秒）。
- * 考え始めはすばやく、話し始めはやや穏やかに、待機に戻るときはゆっくり落ち着く
+ * 札や文字の色の切り替え（400ms）とそろうよう、すばやく移る。待機に戻るときだけ少しゆっくり（R-D3）
  */
 const EASE_SEC: Record<CoreMode, number> = {
-  idle: 0.6,
-  listening: 0.3,
-  thinking: 0.25,
-  speaking: 0.45,
+  idle: 0.24,
+  listening: 0.13,
+  thinking: 0.13,
+  speaking: 0.13,
 };
 /** タブを離れていた後などに、1 コマで進める時間の上限（秒） */
-const MAX_STEP_SEC = 0.1;
+const MAX_STEP_SEC = 0.05;
 
 /** 切り替えの途中も含めた、今の動き。weights は各状態の混ざり具合（合計 1） */
 export type CoreMotion = {

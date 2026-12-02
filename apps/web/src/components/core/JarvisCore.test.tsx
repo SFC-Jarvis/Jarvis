@@ -17,12 +17,15 @@ describe('JarvisCore', () => {
 
   it('球体は状態を含む名前の画像として読める', () => {
     render(<JarvisCore mode="speaking" />);
-    expect(screen.getByRole('img', { name: 'JARVIS のコア（話しています）' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'JARVIS のコア（JARVIS が話しています）' }),
+    ).toBeInTheDocument();
   });
 
   it('状態が変わると表示も変わる', () => {
     const { rerender } = render(<JarvisCore mode="idle" />);
     expect(screen.getByText('STANDBY')).toBeInTheDocument();
+    expect(screen.getByText('話しかけてください')).toBeInTheDocument();
     rerender(<JarvisCore mode="speaking" />);
     expect(screen.getByText('SPEAKING')).toBeInTheDocument();
     expect(screen.getByText('▮▮▮')).toBeInTheDocument();
@@ -35,7 +38,7 @@ describe('JarvisCore', () => {
     expect(container.querySelector('.motion-safe\\:animate-ripple')).not.toBeNull();
   });
 
-  it('全文を開いている間は小さく表示する印が付く', () => {
+  it('小さく表示するときは印が付く', () => {
     const { rerender } = render(<JarvisCore mode="idle" />);
     const frame = () => screen.getByRole('img').parentElement;
     expect(frame()).not.toHaveAttribute('data-compact');
@@ -113,47 +116,76 @@ describe('JarvisCore の描画ループ', () => {
   it('動きを減らす設定でも、点は状態の色で塗る', () => {
     setMotionPref(true);
     render(<JarvisCore mode="listening" />);
-    // 聞いている間はローズ色（#fb7185）
-    expect(String(ctx.fillStyle)).toMatch(/^rgba\(251,113,133,/);
+    // 聞いている間は緑（#34d399）
+    expect(String(ctx.fillStyle)).toMatch(/^rgba\(52,211,153,/);
   });
 
-  it('表示の大きさに合わせて、画面の細かさ（devicePixelRatio）も考えて描き直す', () => {
-    setMotionPref(true);
-    vi.stubGlobal('devicePixelRatio', 2);
-    let width = 300;
-    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(
-      () => ({ width, height: width }) as DOMRect,
-    );
-    let notify: () => void = () => {};
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(cb: () => void) {
-          notify = cb;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
+  describe('大きさが変わったとき', () => {
+    let width: number;
+    let notify: () => void;
+    beforeEach(() => {
+      vi.stubGlobal('devicePixelRatio', 2);
+      width = 300;
+      vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(
+        () => ({ width, height: width }) as DOMRect,
+      );
+      notify = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            notify = cb;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+    });
 
-    render(<JarvisCore mode="idle" />);
-    const canvas = screen.getByRole('img') as HTMLCanvasElement;
-    expect(canvas.width).toBe(600);
-    expect(ctx.clearRect).toHaveBeenLastCalledWith(0, 0, 300, 300);
-    const bigArcs = ctx.arc.mock.calls.length;
+    it('画面の細かさ（devicePixelRatio）も考えて、次のコマを待たずにすぐ描き直す', () => {
+      setMotionPref(false);
+      vi.stubGlobal('requestAnimationFrame', vi.fn());
+      render(<JarvisCore mode="idle" />);
+      const canvas = screen.getByRole('img') as HTMLCanvasElement;
+      expect(canvas.width).toBe(600);
 
-    // 全文を開いて 96px に縮んだ
-    width = 96;
-    ctx.arc.mockClear();
-    notify();
-    expect(canvas.width).toBe(192);
-    expect(ctx.clearRect).toHaveBeenLastCalledWith(0, 0, 96, 96);
-    // 小さいときは点を減らす
-    expect(ctx.arc.mock.calls.length).toBeLessThan(bigArcs);
+      // 全文を開いて縮んでいる途中
+      width = 180;
+      notify();
+      expect(canvas.width).toBe(360);
+      expect(ctx.clearRect).toHaveBeenLastCalledWith(0, 0, 180, 180);
 
-    // 大きさが変わらなければ描き直さない
-    const calls = ctx.clearRect.mock.calls.length;
-    notify();
-    expect(ctx.clearRect).toHaveBeenCalledTimes(calls);
+      // 大きさが変わらなければ描き直さない
+      const calls = ctx.clearRect.mock.calls.length;
+      notify();
+      expect(ctx.clearRect).toHaveBeenCalledTimes(calls);
+    });
+
+    it('点の数は目標の大きさで決め、縮んでいる途中では変えない', () => {
+      setMotionPref(true);
+      const { rerender } = render(<JarvisCore mode="idle" />);
+      const big = ctx.arc.mock.calls.length;
+
+      // 縮んでいる途中（compact はまだ false）でも点の数は同じ
+      ctx.arc.mockClear();
+      width = 150;
+      notify();
+      expect(ctx.arc.mock.calls.length).toBe(big);
+
+      // 小さく（compact）すると、点を減らして描き直す
+      ctx.arc.mockClear();
+      rerender(<JarvisCore mode="idle" compact />);
+      expect(ctx.arc.mock.calls.length).toBeLessThan(big);
+    });
+
+    it('点の数が変わっても、揺れの種を作り直さない', () => {
+      setMotionPref(true);
+      const random = vi.spyOn(Math, 'random');
+      const { rerender } = render(<JarvisCore mode="idle" />);
+      const used = random.mock.calls.length;
+      rerender(<JarvisCore mode="idle" compact />);
+      rerender(<JarvisCore mode="idle" />);
+      expect(random.mock.calls.length).toBe(used);
+    });
   });
 });

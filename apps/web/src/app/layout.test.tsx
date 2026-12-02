@@ -6,14 +6,14 @@ describe('RootLayout', () => {
     expect(viewport.colorScheme).toBe('dark');
   });
 
-  it('本文を暗い背景と明るい文字で表示する', () => {
+  it('本文を画面の背景色（ink）と明るい文字で表示する', () => {
     const html = renderToStaticMarkup(
       <RootLayout>
         <p>本文</p>
       </RootLayout>,
     );
-    expect(html).toContain('bg-neutral-950');
-    expect(html).toContain('text-neutral-100');
+    expect(html).toContain('bg-ink');
+    expect(html).toContain('text-slate-100');
     expect(html).not.toContain('bg-neutral-50 ');
   });
 });

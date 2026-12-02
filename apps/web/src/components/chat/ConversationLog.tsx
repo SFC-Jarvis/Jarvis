@@ -3,71 +3,46 @@
 import { useEffect, useRef } from 'react';
 import { isLongText, type Message } from '@/lib/chat';
 
-export const SUGGESTIONS = ['今日の予定は？', 'タスクを追加して', '今週の締め切りは？'];
+/** 空の会話で押すと入力欄に入る例（R-S3） */
+export const SUGGESTIONS = ['今日の予定は？', '締切が近いのは？', 'タスクを追加して'];
 
 /** 一番下からこの距離（px）より上を読んでいるときは、新しい発言が来ても動かさない */
 const STICK_PX = 48;
 
 type Props = {
   messages: Message[];
-  /** 全文の形にする（「全文を見る」を開いたとき・幅 1280px 以上） */
+  /** 全文の形にする（「全文を見る」を開いたとき・広い画面） */
   full: boolean;
   /** 空の会話で、例の質問を押したとき（入力欄に入れる） */
   onPick: (text: string) => void;
 };
 
-/** 全文の形の 1 件（自分は右寄せの吹き出し、JARVIS は名前つきで左寄せ） */
-function FullItem({ message }: { message: Message }) {
+/**
+ * 発言 1 件の見た目。字幕の形（最新の 1 往復）と全文の形を class だけで切り替える。
+ * 広い画面（wide:）ではいつも全文の形にする（開いた直後の 1 コマも CSS だけで正しく見えるように）
+ */
+function itemClass(message: Message, caption: boolean, dim: boolean) {
+  const fade = dim ? 'opacity-60 wide:opacity-100' : '';
   if (message.role === 'user') {
-    return (
-      <div className="flex justify-end">
-        <p className="max-w-4/5 rounded-2xl bg-slate-800 px-4 py-2 text-body text-slate-100">
-          <span className="sr-only">あなた: </span>
-          <span className="jv-phrase whitespace-pre-wrap">{message.content}</span>
-        </p>
-      </div>
-    );
+    const bubble = caption
+      ? 'self-center max-w-measure text-center text-meta text-slate-400 wide:self-end wide:max-w-4/5 wide:rounded-2xl wide:bg-slate-800 wide:px-4 wide:py-2 wide:text-left wide:text-body wide:text-slate-100'
+      : 'self-end max-w-4/5 rounded-2xl bg-slate-800 px-4 py-2 text-body text-slate-100';
+    return { item: `flex flex-col ${fade}`, label: 'hidden', text: bubble };
   }
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="font-mono text-caption tracking-caps text-sky-300">JARVIS</span>
-      <p className="max-w-measure text-body text-slate-100">
-        <span className="sr-only">JARVIS: </span>
-        <span className="jv-phrase whitespace-pre-wrap">{message.content}</span>
-      </p>
-    </div>
-  );
-}
-
-/** 字幕の形の最新の 1 往復（自分は小さく灰色、返答は大きく。長い返答は左寄せ） */
-function CaptionExchange({ messages }: { messages: Message[] }) {
-  return (
-    <div className="flex flex-col items-center gap-2 motion-safe:animate-rise">
-      {messages.map((m) =>
-        m.role === 'user' ? (
-          <p key={m.id} className="max-w-measure text-center text-meta text-slate-400">
-            <span className="sr-only">あなた: </span>
-            <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
-          </p>
-        ) : (
-          <p
-            key={m.id}
-            className={`w-full max-w-measure text-lead text-slate-100 ${
-              isLongText(m.content) ? 'text-left' : 'text-center'
-            }`}
-          >
-            <span className="sr-only">JARVIS: </span>
-            <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
-          </p>
-        ),
-      )}
-    </div>
-  );
+  const align = isLongText(message.content) ? 'text-left' : 'text-center';
+  return {
+    item: `flex flex-col gap-1 ${fade}`,
+    label: caption ? 'hidden wide:block' : 'block',
+    text: caption
+      ? `w-full max-w-measure self-center text-lead text-slate-100 ${align} wide:self-start wide:text-left wide:text-body`
+      : 'max-w-measure text-body text-slate-100',
+  };
 }
 
 /**
  * 会話の一覧（U-5）。字幕と全文を 1 つにまとめ、スクロールする場所はここだけ。
- * 字幕の形では、最新の 1 往復を字幕にし、それより前は上に薄く並べる（上へスクロールすると読める）
+ * 発言は 1 つの一覧に並べて key を保ち、字幕の形かどうかは class だけで切り替える
+ * （新しい発言が来ても、前の発言をスクリーンリーダーに読み直させない。R-E3）
  */
 export function ConversationLog({ messages, full, onPick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -80,10 +55,11 @@ export function ConversationLog({ messages, full, onPick }: Props) {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   });
 
-  const lastUserIndex = messages.findLastIndex((m) => m.role === 'user');
-  const split = full ? messages.length : Math.max(lastUserIndex, 0);
-  const earlier = messages.slice(0, split);
-  const latest = messages.slice(split);
+  // 最新の 1 往復（最後の自分の発言から後ろ）は字幕の形、それより前は上に薄く並べる
+  const latestFrom = Math.max(
+    messages.findLastIndex((m) => m.role === 'user'),
+    0,
+  );
 
   return (
     <div
@@ -91,22 +67,27 @@ export function ConversationLog({ messages, full, onPick }: Props) {
       role="log"
       aria-live="polite"
       aria-label="会話"
+      // キーボードでもスクロールできるように、一覧にフォーカスを置けるようにする（R-E10）
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: スクロールする領域はキーボードで動かせる必要がある
+      tabIndex={0}
+      data-full={full ? '' : undefined}
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
       }}
-      className="jv-fade-top flex min-h-0 grow flex-col overflow-y-auto px-4 pt-8 pb-4"
+      className="jv-fade-top flex min-h-0 grow flex-col overflow-y-auto px-4 pt-12 pb-4"
     >
       {messages.length === 0 ? (
         <div className="my-auto flex flex-col items-center gap-4 text-center">
           <p className="text-display font-light text-slate-100">何をしましょうか？</p>
+          <p className="text-meta text-slate-400">押すと入力欄に入ります</p>
           <div className="flex flex-wrap justify-center gap-2">
             {SUGGESTIONS.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => onPick(s)}
-                className="min-h-11 rounded-full border border-sky-300/30 bg-sky-300/5 px-4 text-meta text-slate-300 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
+                className="min-h-11 rounded-full border border-sky-300/30 bg-sky-300/5 px-4 text-body text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
               >
                 {s}
               </button>
@@ -114,16 +95,28 @@ export function ConversationLog({ messages, full, onPick }: Props) {
           </div>
         </div>
       ) : (
-        <div className="mx-auto mt-auto flex w-full max-w-3xl flex-col gap-6">
-          {earlier.length > 0 && (
-            <div className={`flex flex-col gap-6 ${full ? '' : 'opacity-60'}`}>
-              {earlier.map((m) => (
-                <FullItem key={m.id} message={m} />
-              ))}
-            </div>
-          )}
-          {latest.length > 0 && <CaptionExchange key={latest[0]?.id} messages={latest} />}
-        </div>
+        <ol className="mx-auto mt-auto flex w-full max-w-3xl flex-col gap-6">
+          {messages.map((m, i) => {
+            const c = itemClass(m, !full && i >= latestFrom, !full && i < latestFrom);
+            return (
+              // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
+              <li key={m.id} className={`${c.item} motion-safe:animate-rise`}>
+                {m.role === 'assistant' && (
+                  <span
+                    aria-hidden="true"
+                    className={`font-mono text-caption tracking-caps text-sky-300 ${c.label}`}
+                  >
+                    JARVIS
+                  </span>
+                )}
+                <p className={c.text}>
+                  <span className="sr-only">{m.role === 'user' ? 'あなた: ' : 'JARVIS: '}</span>
+                  <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
+                </p>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </div>
   );

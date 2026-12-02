@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { type Conversation, formatUpdatedAt, groupByDay } from '@/lib/chat';
 
 type Props = {
@@ -14,10 +14,32 @@ type Props = {
   open: boolean;
   /** 重ねて開いた記録を閉じる（Esc・外側のクリック） */
   onClose: () => void;
+  /** 閉じたときにフォーカスを戻す場所（☰ ボタン） */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 };
+
+/** Tab をパネルの中で回す（最後から先頭へ、先頭から最後へ） */
+function trapTab(panel: HTMLElement, e: KeyboardEvent): void {
+  const items = Array.from(panel.querySelectorAll<HTMLElement>('button:not([disabled])'));
+  const first = items[0];
+  const last = items.at(-1);
+  if (!first || !last) return;
+  const active = document.activeElement;
+  if (!panel.contains(active)) {
+    e.preventDefault();
+    first.focus();
+  } else if (e.shiftKey && active === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
 
 /**
  * 会話の記録。幅 768px 以上は右の列、それ未満は ☰ で上に重ねて開く（U-7）。
+ * 重ねて開いている間は、ほかを操作できない窓（dialog）にする（R-E4）。
  * 発言のある会話を「今日・昨日・それより前」に分けて新しい順に並べる（U-15）
  */
 export function HistoryPanel({
@@ -28,6 +50,7 @@ export function HistoryPanel({
   now,
   open,
   onClose,
+  returnFocusRef,
 }: Props) {
   const groups = groupByDay(
     conversations.filter((c) => c.messages.length > 0),
@@ -37,16 +60,21 @@ export function HistoryPanel({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  // 重ねて開いている間は Esc で閉じ、開いたら記録の中にフォーカスを移す
+  // 重ねて開いている間は、Esc で閉じ、Tab を中で回す。開いたら中へ、閉じたら ☰ へフォーカスを移す
   useEffect(() => {
     if (!open) return;
-    panelRef.current?.querySelector<HTMLElement>('button')?.focus();
+    const panel = panelRef.current;
+    panel?.querySelector<HTMLElement>('button')?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current();
+      else if (e.key === 'Tab' && panel) trapTab(panel, e);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      returnFocusRef?.current?.focus();
+    };
+  }, [open, returnFocusRef]);
 
   return (
     <>
@@ -59,10 +87,13 @@ export function HistoryPanel({
           className="fixed inset-0 z-20 bg-black/60 md:hidden"
         />
       )}
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: 重ねて開いている間だけ role="dialog" になり、aria-modal もそのときだけ付ける */}
       <aside
         ref={panelRef}
         id="history-panel"
         aria-label="会話の記録"
+        role={open ? 'dialog' : undefined}
+        aria-modal={open ? 'true' : undefined}
         className={`flex-col gap-4 bg-slate-950/95 px-4 py-4 md:static md:z-auto md:flex md:h-dvh md:max-h-none md:rounded-none md:border-0 md:border-l md:border-sky-300/10 md:bg-slate-950/80 md:shadow-none ${
           open
             ? 'fixed inset-x-0 top-0 z-30 flex max-h-[80dvh] rounded-b-2xl border-b border-sky-300/20 shadow-2xl'

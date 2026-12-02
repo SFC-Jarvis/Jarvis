@@ -1,7 +1,9 @@
 import {
+  announcementFor,
   blendStateColor,
   type CoreCanvas,
   type CoreMode,
+  coreTargetSize,
   displacement,
   drawCore,
   hexToRgb,
@@ -105,9 +107,17 @@ describe('displacement', () => {
 describe('MODE_LABELS', () => {
   it('状態ごとに英語と日本語の名前と記号がある', () => {
     expect(MODE_LABELS.thinking).toEqual({ en: 'THINKING', ja: '考えています', symbol: '⋯' });
-    expect(MODE_LABELS.speaking).toEqual({ en: 'SPEAKING', ja: '話しています', symbol: '▮▮▮' });
-    expect(MODE_LABELS.idle).toEqual({ en: 'STANDBY', ja: '待機中', symbol: '○' });
+    expect(MODE_LABELS.speaking).toEqual({
+      en: 'SPEAKING',
+      ja: 'JARVIS が話しています',
+      symbol: '▮▮▮',
+    });
+    expect(MODE_LABELS.idle).toEqual({ en: 'STANDBY', ja: '話しかけてください', symbol: '○' });
     expect(MODE_LABELS.listening).toEqual({ en: 'LISTENING', ja: '聞いています', symbol: '●' });
+  });
+
+  it('聞いている間の色は緑（赤はエラーに見えるので使わない）', () => {
+    expect(STATE_COLORS.listening).toBe('#34d399');
   });
 
   it('記号は状態ごとにすべて違う（色だけで区別しない）', () => {
@@ -134,6 +144,43 @@ describe('tabTitle', () => {
   it('それ以外は記号と状態を前に出す', () => {
     expect(tabTitle('listening')).toBe('● 聞いています — JARVIS');
     expect(tabTitle('thinking')).toBe('⋯ 考えています — JARVIS');
+  });
+});
+
+describe('announcementFor', () => {
+  it('聞き始めと考え始めを知らせる', () => {
+    expect(announcementFor('idle', 'listening')).toBe('聞いています');
+    expect(announcementFor('idle', 'thinking')).toBe('考えています');
+  });
+
+  it('録音を止めて考え始めたときは「止めました」も知らせる', () => {
+    expect(announcementFor('listening', 'thinking')).toBe('止めました。考えています');
+  });
+
+  it('録音を取り消したときは、そのことを知らせる', () => {
+    expect(announcementFor('listening', 'idle', true)).toBe('録音を取り消しました');
+  });
+
+  it('待機に戻ったときと話し始めたときは知らせない（読み上げの声が聞こえるため）', () => {
+    expect(announcementFor('thinking', 'idle')).toBe('');
+    expect(announcementFor('thinking', 'speaking')).toBe('');
+  });
+});
+
+describe('coreTargetSize', () => {
+  it('全文を開いたときと、高さが 560px 以下のときは 96px', () => {
+    expect(coreTargetSize(1366, 768, true)).toBe(96);
+    expect(coreTargetSize(844, 390, false)).toBe(96);
+  });
+
+  it('横長は高さの 36% と幅の 34% の小さい方（200〜480px）', () => {
+    expect(coreTargetSize(1366, 768, false)).toBeCloseTo(276.48);
+    expect(coreTargetSize(3840, 2160, false)).toBe(480);
+  });
+
+  it('縦長（幅 768px 未満）は高さの 30% と幅の 60% の小さい方（144〜320px）', () => {
+    expect(coreTargetSize(390, 844, false)).toBeCloseTo(234);
+    expect(coreTargetSize(200, 600, false)).toBe(144);
   });
 });
 
@@ -261,9 +308,14 @@ describe('stepMotion（状態の切り替わりを滑らかにする）', () => 
     }
   });
 
+  it('状態の文字の色の切り替え（0.4 秒）とそろって、0.4 秒でほぼ移りきる', () => {
+    expect(run('idle', 'thinking', 0.4).weights.thinking).toBeGreaterThan(0.9);
+    expect(run('thinking', 'listening', 0.4).weights.listening).toBeGreaterThan(0.9);
+  });
+
   it('待機に戻るときは、考え始めるときよりゆっくり落ち着く', () => {
-    const toThinking = run('idle', 'thinking', 0.3).weights.thinking;
-    const toIdle = run('speaking', 'idle', 0.3).weights.idle;
+    const toThinking = run('idle', 'thinking', 0.15).weights.thinking;
+    const toIdle = run('speaking', 'idle', 0.15).weights.idle;
     expect(toThinking).toBeGreaterThan(0.5);
     expect(toIdle).toBeLessThan(0.5);
   });

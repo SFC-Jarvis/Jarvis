@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   type Conversation,
   createConversation,
@@ -8,20 +8,17 @@ import {
   makeTitle,
   sendChat,
 } from '@/lib/chat';
-import { type CoreMode, tabTitle } from '@/lib/core';
+import { announcementFor, type CoreMode, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
+import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
-import { StateBadge } from '../core/StateBadge';
-import { Tooltip } from '../ui/Tooltip';
 import { useMediaQuery } from '../ui/useMediaQuery';
+import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { ConversationLog } from './ConversationLog';
 import { HistoryPanel } from './HistoryPanel';
-import { useVoiceChat, VOICE_CORE_MODE } from './useVoiceChat';
-
-/** これより広い画面では、球体の列と会話の列の 2 列にし、会話はいつも全文にする */
-const WIDE_QUERY = '(min-width: 1280px)';
+import { MIC_GUARD_MS, useVoiceChat, VOICE_CORE_MODE } from './useVoiceChat';
 
 type Props = {
   /** 会話を送り、返答を返す。テストではモックを渡す */
@@ -32,13 +29,12 @@ type Props = {
   history?: HistoryStore;
   /** 音声サービスとのやりとり。音声サービスができるまではモック */
   voice?: VoiceClient;
+  /** マイクを押してから次の押下を受け付けるまで（ミリ秒）。テストでは 0 にする */
+  micGuardMs?: number;
 };
 
 /** モックの音声クライアントは画面ごとに 1 つ */
 const defaultVoice = createMockVoiceClient();
-
-/** スクリーンリーダーに知らせる状態の変化（大事なときだけ。U-13） */
-const ANNOUNCE: Partial<Record<CoreMode, string>> = { listening: '聞いています' };
 
 /** 案 2（コア）の画面全体。会話の一覧・選択中の会話・送信の状態を持つ */
 export function ChatView({
@@ -47,6 +43,7 @@ export function ChatView({
   now = () => new Date(),
   history,
   voice = defaultVoice,
+  micGuardMs = MIC_GUARD_MS,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),
@@ -59,7 +56,13 @@ export function ChatView({
   const [errorId, setErrorId] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** スクリーンリーダーに知らせる状態の変化（U-13・R-E5） */
+  const [announce, setAnnounce] = useState('');
   const wide = useMediaQuery(WIDE_QUERY);
+  const short = useMediaQuery(SHORT_QUERY);
+  const sidebar = useMediaQuery(SIDEBAR_QUERY);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   /** 読み込みが終わった保存先。null の間は保存しない */
   const [store, setStore] = useState<HistoryStore | null>(null);
 
@@ -83,6 +86,11 @@ export function ChatView({
     store?.save(conversations);
   }, [store, conversations]);
 
+  // 右の列に記録が出る幅になったら、重ねて開いた記録は閉じる
+  useEffect(() => {
+    if (sidebar) setHistoryOpen(false);
+  }, [sidebar]);
+
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const messages = active?.messages ?? [];
   const replace = (next: Conversation) =>
@@ -105,7 +113,7 @@ export function ChatView({
     );
   };
 
-  const voiceChat = useVoiceChat(voice, { onPartial: setPartial, onMessage: appendTo });
+  const voiceChat = useVoiceChat(voice, { onPartial: setPartial, onMessage: appendTo }, micGuardMs);
 
   const toggleMic = () => {
     if (!active) return;
@@ -121,6 +129,32 @@ export function ChatView({
   useEffect(() => {
     document.title = tabTitle(mode);
   }, [mode]);
+
+  // 状態が変わったら、大事なときだけスクリーンリーダーに知らせる（R-E5）
+  const prevMode = useRef(mode);
+  /** 次の状態の変化が「録音の取り消し」によるものか */
+  const canceled = useRef(false);
+  useEffect(() => {
+    const prev = prevMode.current;
+    prevMode.current = mode;
+    if (prev === mode) return;
+    setAnnounce(announcementFor(prev, mode, canceled.current));
+    canceled.current = false;
+  }, [mode]);
+
+  // 録音中は Esc で、話した内容を送らずに取り消す（R-E9）
+  const cancelVoice = useRef(voiceChat.cancel);
+  cancelVoice.current = voiceChat.cancel;
+  useEffect(() => {
+    if (voiceChat.state !== 'listening') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      canceled.current = true;
+      if (!cancelVoice.current()) canceled.current = false;
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [voiceChat.state]);
 
   const request = async (conv: Conversation) => {
     setPendingId(conv.id);
@@ -169,69 +203,60 @@ export function ChatView({
     setActiveId(id);
   };
 
+  /** 例を押したら入力欄に入れ、そのまま送ったり直したりできるようにフォーカスを移す */
+  const pick = (text: string) => {
+    setInput(text);
+    inputRef.current?.focus();
+  };
+
   /** 会話を全文の形で出すか（全文を開いたとき・広い画面ではいつも） */
   const full = showLog || wide;
+  /** 球体を小さくするか（全文を開いたとき・高さが低い画面）。広い画面では全文でも小さくしない */
+  const compact = (showLog && !wide) || short;
 
   return (
     <div
       data-state={mode}
+      data-compact={compact ? '' : undefined}
       className="jv-backdrop grid h-dvh grid-cols-1 overflow-hidden text-slate-100 md:grid-cols-[minmax(0,1fr)_320px]"
     >
       <p role="status" className="sr-only">
-        {ANNOUNCE[mode] ?? ''}
+        {announce}
       </p>
       <main className="flex min-h-0 min-w-0 flex-col">
-        <header className="flex h-16 shrink-0 items-center justify-between gap-4 px-4 md:px-8">
-          <div className="flex items-baseline gap-4">
-            <h1 className="font-mono text-lead font-medium tracking-logo">JARVIS</h1>
-            <span className="hidden text-caption text-slate-400 sm:inline">
-              自分の PC で動く相棒
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <StateBadge mode={mode} />
-            <div className="md:hidden">
-              <Tooltip label="会話の記録を開く（Esc で閉じる）" side="bottom">
-                {(tip) => (
-                  <button
-                    {...tip}
-                    type="button"
-                    aria-label="会話の履歴を開く"
-                    aria-expanded={historyOpen}
-                    aria-controls="history-panel"
-                    onClick={() => setHistoryOpen((v) => !v)}
-                    className="flex min-h-11 items-center gap-2 rounded-xl border border-sky-300/20 px-3 text-meta text-sky-50"
-                  >
-                    <span aria-hidden="true">☰</span>
-                    <span aria-hidden="true">履歴</span>
-                  </button>
-                )}
-              </Tooltip>
-            </div>
-          </div>
-        </header>
+        <ChatHeader
+          mode={mode}
+          historyOpen={historyOpen}
+          onToggleHistory={() => setHistoryOpen((v) => !v)}
+          menuRef={menuRef}
+        />
 
-        <div className="flex min-h-0 grow flex-col xl:flex-row">
+        <div className="flex min-h-0 grow flex-col wide:flex-row">
           <section
             aria-label="JARVIS の状態"
-            className="flex shrink-0 flex-col items-center justify-center px-4 py-2 xl:w-2/5 xl:py-8"
+            className="flex shrink-0 flex-col items-center justify-center px-4 py-2 wide:w-9/20 wide:py-8"
           >
-            <JarvisCore mode={mode} compact={full && !wide} />
+            <JarvisCore mode={mode} compact={compact} />
           </section>
 
           <div className="flex min-h-0 grow flex-col">
-            <ConversationLog key={active?.id} messages={messages} full={full} onPick={setInput} />
-            <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-8 md:pb-8">
+            <div className="relative flex min-h-0 grow flex-col">
+              <ConversationLog key={active?.id} messages={messages} full={full} onPick={pick} />
               {messages.length > 0 && !wide && (
+                // 一覧の右上の小さなボタン。広い画面ではいつも全文なので出さない（R-D1）
                 <button
                   type="button"
                   aria-expanded={showLog}
                   onClick={() => setShowLog((v) => !v)}
-                  className="min-h-11 px-4 text-meta text-slate-300 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-100"
+                  className="group/full absolute top-0 right-2 flex min-h-11 items-center px-2 wide:hidden"
                 >
-                  {showLog ? '字幕に戻る' : '会話の全文を見る'}
+                  <span className="rounded-full border border-sky-300/20 bg-slate-950/80 px-3 py-1 text-caption text-slate-300 transition-colors duration-(--motion-fast) ease-standard group-hover/full:text-slate-100">
+                    {showLog ? '字幕に戻る' : '会話の全文を見る'}
+                  </span>
                 </button>
               )}
+            </div>
+            <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:px-8 md:pb-8">
               {errorId === activeId && (
                 <div
                   role="alert"
@@ -272,8 +297,10 @@ export function ChatView({
                     voiceChat.state === 'speaking'
                   }
                   voiceState={voiceChat.state}
+                  micLocked={voiceChat.locked}
                   partial={partial}
                   onMic={toggleMic}
+                  inputRef={inputRef}
                 />
               </div>
             </div>
@@ -289,6 +316,7 @@ export function ChatView({
         now={now()}
         open={historyOpen}
         onClose={() => setHistoryOpen(false)}
+        returnFocusRef={menuRef}
       />
     </div>
   );

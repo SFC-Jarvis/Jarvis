@@ -4,36 +4,45 @@ import { useEffect, useRef } from 'react';
 import {
   blendStateColor,
   type CoreMode,
+  type CoreMotion,
   type CorePoint,
+  coreTargetSize,
   drawCore,
-  hexToRgb,
   initialMotion,
+  MAX_POINTS,
   MODE_LABELS,
   pointCountFor,
-  STATE_COLORS,
   spherePoints,
   stepMotion,
 } from '@/lib/core';
 
 /** 大きさを測れないとき（テストの環境など）に使う大きさ */
 const FALLBACK_SIZE = 320;
+/** 動きを減らす設定で描く 1 枚の時刻（秒） */
+const STILL_T = 4;
 
 type Props = {
   mode: CoreMode;
-  /** 全文を開いている間は小さく（96px）する */
+  /** 球体を小さく（96px）する（全文を開いたとき・高さが低い画面） */
   compact?: boolean;
 };
 
 const prefersReducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-/** canvas の描く大きさと、その大きさに合った点 */
-type View = { size: number; points: CorePoint[] };
+/** 描画の状態。最後に描いた動きと時刻を持ち、大きさが変わったらすぐ同じ絵を描き直す */
+type View = {
+  size: number;
+  compact: boolean;
+  points: CorePoint[];
+  motion: CoreMotion;
+  t: number;
+};
 
-/**
- * canvas を表示の大きさ（CSS の px × devicePixelRatio）に合わせる。
- * 大きさが変わったときだけ true。点の数が変わるときだけ点を作り直す
- */
+/** 描画の操作（effect の外から、状態や大きさが変わったときに呼ぶ） */
+type CoreApi = { setMode: (m: CoreMode) => void; setCompact: (c: boolean) => void };
+
+/** canvas を表示の大きさ（CSS の px × devicePixelRatio）に合わせる。大きさが変わったときだけ true */
 function fitCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, view: View): boolean {
   const size = Math.round(canvas.getBoundingClientRect().width) || FALLBACK_SIZE;
   if (size === view.size) return false;
@@ -41,8 +50,6 @@ function fitCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, vie
   canvas.width = Math.round(size * dpr);
   canvas.height = Math.round(size * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const count = pointCountFor(size);
-  if (view.points.length !== count) view.points = spherePoints(count);
   view.size = size;
   return true;
 }
@@ -51,65 +58,103 @@ function fitCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, vie
 export function JarvisCore({ mode, compact = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef(mode);
-  /** 動きを減らす設定のときだけ入る、今の状態で 1 枚描く関数 */
-  const drawStillRef = useRef<((m: CoreMode) => void) | null>(null);
+  const compactRef = useRef(compact);
+  const apiRef = useRef<CoreApi | null>(null);
   const label = MODE_LABELS[mode];
   modeRef.current = mode;
+  compactRef.current = compact;
 
   // 描画は 1 つだけ動かし続ける。状態が変わっても作り直さず、動きと色を少しずつ寄せる。
-  // 表示の大きさが変わったら（画面の大きさ・全文の開閉）、その大きさで描き直す
+  // 表示の大きさが変わったら（画面の大きさ・全文の開閉）、最後の動きのまますぐ描き直す（ちらつかない）
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
-    const view: View = { size: 0, points: [] };
     const reduced = prefersReducedMotion();
-    fitCanvas(canvas, ctx, view);
-
-    const drawStill = (m: CoreMode) => {
-      drawCore(ctx, view.points, initialMotion(m), 4, hexToRgb(STATE_COLORS[m]), view.size);
+    // 点ごとの揺れの種は最初に 1 回だけ作り、点の数が変わっても同じ種を使う
+    const seeds = Array.from({ length: MAX_POINTS }, () => Math.random());
+    const view: View = {
+      size: 0,
+      compact: compactRef.current,
+      points: [],
+      motion: initialMotion(modeRef.current),
+      t: STILL_T,
     };
+
+    /** 点の数は「目標の大きさ」で決める。大きさが変わっている途中では変えない */
+    const updatePoints = () => {
+      const target = coreTargetSize(window.innerWidth, window.innerHeight, view.compact);
+      const count = pointCountFor(target);
+      if (view.points.length === count) return;
+      let i = 0;
+      view.points = spherePoints(count, () => seeds[i++] ?? 0.5);
+    };
+    const paint = () =>
+      drawCore(
+        ctx,
+        view.points,
+        view.motion,
+        view.t,
+        blendStateColor(view.motion.weights),
+        view.size,
+      );
+
+    fitCanvas(canvas, ctx, view);
+    updatePoints();
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(() => {
-            if (fitCanvas(canvas, ctx, view) && reduced) drawStill(modeRef.current);
+            if (!fitCanvas(canvas, ctx, view)) return;
+            updatePoints();
+            paint();
           });
     observer?.observe(canvas);
 
-    // 動きを減らす設定の PC では、ループを回さず状態ごとに 1 枚だけ描く（下の effect が描く）
-    if (reduced) {
-      drawStillRef.current = drawStill;
-      return () => {
-        drawStillRef.current = null;
-        observer?.disconnect();
-      };
-    }
-
-    let motion = initialMotion(modeRef.current);
-    let start: number | null = null;
-    let last: number | null = null;
-    let raf = 0;
-    const frame = (now: number) => {
-      start ??= now;
-      const dt = last === null ? 0 : (now - last) / 1000;
-      last = now;
-      motion = stepMotion(motion, modeRef.current, dt);
-      const rgb = blendStateColor(motion.weights);
-      drawCore(ctx, view.points, motion, (now - start) / 1000, rgb, view.size);
-      raf = requestAnimationFrame(frame);
+    apiRef.current = {
+      // 動きを減らす設定では、状態が変わるたびに 1 枚だけ描く（ループは回さない）
+      setMode: (m) => {
+        if (!reduced) return;
+        view.motion = initialMotion(m);
+        paint();
+      },
+      setCompact: (c) => {
+        if (c === view.compact) return;
+        view.compact = c;
+        updatePoints();
+        paint();
+      },
     };
-    raf = requestAnimationFrame(frame);
+
+    let raf = 0;
+    if (!reduced) {
+      let start: number | null = null;
+      let last: number | null = null;
+      const frame = (now: number) => {
+        start ??= now;
+        const dt = last === null ? 0 : (now - last) / 1000;
+        last = now;
+        view.motion = stepMotion(view.motion, modeRef.current, dt);
+        view.t = (now - start) / 1000;
+        paint();
+        raf = requestAnimationFrame(frame);
+      };
+      raf = requestAnimationFrame(frame);
+    }
     return () => {
+      apiRef.current = null;
       cancelAnimationFrame(raf);
       observer?.disconnect();
     };
   }, []);
 
   useEffect(() => {
-    // mode が変わるたびに 1 枚描く（動きを減らす設定のときだけ）
-    drawStillRef.current?.(mode);
+    apiRef.current?.setMode(mode);
   }, [mode]);
+
+  useEffect(() => {
+    apiRef.current?.setCompact(compact);
+  }, [compact]);
 
   return (
     <div data-mode={mode} className="flex flex-col items-center gap-2">
@@ -186,7 +231,7 @@ export function JarvisCore({ mode, compact = false }: Props) {
           className="absolute inset-[8%] size-[84%]"
         />
       </div>
-      <p className="flex items-baseline gap-2 text-lead text-state">
+      <p className="jv-core-label flex items-baseline gap-2 text-lead text-state">
         <span aria-hidden="true">{label.symbol}</span>
         <span>{label.ja}</span>
         <span className="font-mono text-caption tracking-caps text-slate-400">{label.en}</span>

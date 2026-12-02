@@ -2,8 +2,20 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Conversation } from '@/lib/chat';
 import type { HistoryStore } from '@/lib/history';
+import { SHORT_QUERY, WIDE_QUERY } from '@/lib/layout';
 import type { VoiceClient, VoiceEvent } from '@/lib/voice';
 import { ChatView } from './ChatView';
+
+/** 画面の条件のうち、matching だけに合う画面にする */
+const stubScreen = (matching: string) =>
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((q: string) => ({
+      matches: q === matching,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })),
+  );
 
 /** 保存先の代わり（メモリに持つ） */
 function memoryHistory(initial: Conversation[] = []) {
@@ -37,6 +49,7 @@ function fakeVoice() {
   const client: VoiceClient = {
     start: vi.fn(() => Promise.resolve()),
     stop: vi.fn(() => Promise.resolve()),
+    cancel: vi.fn(() => Promise.resolve()),
     onEvent: (fn) => {
       listener = fn;
       return () => {
@@ -59,6 +72,7 @@ const setup = (
       sendMessage={sendMessage}
       history={history}
       voice={voice}
+      micGuardMs={0}
       newId={() => `${idPrefix}${++n}`}
       now={() => new Date('2026-11-10T08:41:00')}
     />,
@@ -82,11 +96,12 @@ describe('ChatView', () => {
     expect(within(latest()).getByText('何をしましょうか？')).toBeInTheDocument();
   });
 
-  it('例の質問を押すと入力欄に入る（すぐには送らない）', async () => {
+  it('例を押すと入力欄に入り、入力欄にフォーカスが移る（すぐには送らない）', async () => {
     const send = vi.fn();
     setup(send);
-    await userEvent.click(screen.getByRole('button', { name: '今日の予定は？' }));
-    expect(box()).toHaveValue('今日の予定は？');
+    await userEvent.click(screen.getByRole('button', { name: '締切が近いのは？' }));
+    expect(box()).toHaveValue('締切が近いのは？');
+    expect(box()).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -111,13 +126,25 @@ describe('ChatView', () => {
     expect(screen.getByText('STANDBY')).toBeInTheDocument();
   });
 
-  it('状態は球体の下とヘッダーの札の両方に、記号と日本語で出る', async () => {
+  it('状態は記号と日本語で出る（待機は「話しかけてください」）', async () => {
     const s = deferredSender();
     setup(s.send);
-    expect(screen.getByTestId('state-badge')).toHaveTextContent('○待機中');
+    expect(screen.getByText('話しかけてください', { selector: '.jv-core-label *' })).toBeVisible();
+    expect(screen.getByTestId('state-badge')).toHaveTextContent('○話しかけてください');
     await userEvent.type(box(), '予定は？{Enter}');
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
     expect(core()).toHaveAccessibleName('JARVIS のコア（考えています）');
+  });
+
+  it('高さが低い画面では、球体を小さくする（状態はヘッダーの札に出る）', () => {
+    stubScreen(SHORT_QUERY);
+    try {
+      const { container } = setup(vi.fn());
+      expect(container.firstElementChild).toHaveAttribute('data-compact');
+      expect(core().parentElement).toHaveAttribute('data-compact');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('状態は画面全体の data-state に入り、色がそろって切り替わる', async () => {
@@ -226,38 +253,32 @@ describe('ChatView', () => {
   });
 
   it('「会話の全文を見る」で全文の形になり、球体が小さくなる。「字幕に戻る」で戻る', async () => {
-    setup(vi.fn().mockResolvedValueOnce('はい'));
+    const { container } = setup(vi.fn().mockResolvedValueOnce('はい'));
     await userEvent.type(box(), '1 つ目{Enter}');
     await within(latest()).findByText('はい');
-    expect(within(latest()).queryByText('JARVIS')).not.toBeInTheDocument();
-    expect(core().parentElement).not.toHaveAttribute('data-compact');
+    expect(latest()).not.toHaveAttribute('data-full');
+    expect(container.firstElementChild).not.toHaveAttribute('data-compact');
 
     await userEvent.click(screen.getByRole('button', { name: '会話の全文を見る' }));
     expect(screen.getByRole('button', { name: '字幕に戻る' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(within(latest()).getByText('JARVIS')).toBeInTheDocument();
+    expect(latest()).toHaveAttribute('data-full');
+    expect(container.firstElementChild).toHaveAttribute('data-compact');
     expect(core().parentElement).toHaveAttribute('data-compact');
 
     await userEvent.click(screen.getByRole('button', { name: '字幕に戻る' }));
     expect(core().parentElement).not.toHaveAttribute('data-compact');
   });
 
-  it('幅 1280px 以上では、会話はいつも全文で、球体は小さくしない', async () => {
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn((q: string) => ({
-        matches: q === '(min-width: 1280px)',
-        addEventListener: () => {},
-        removeEventListener: () => {},
-      })),
-    );
+  it('広い画面（幅 1024px 以上で 4:3 より横長）では、会話はいつも全文で、球体は小さくしない', async () => {
+    stubScreen(WIDE_QUERY);
     try {
       setup(vi.fn().mockResolvedValueOnce('はい'));
       await userEvent.type(box(), '1 つ目{Enter}');
       await within(latest()).findByText('はい');
-      expect(within(latest()).getByText('JARVIS')).toBeInTheDocument();
+      expect(latest()).toHaveAttribute('data-full');
       expect(screen.queryByRole('button', { name: '会話の全文を見る' })).not.toBeInTheDocument();
       expect(core().parentElement).not.toHaveAttribute('data-compact');
     } finally {
@@ -265,14 +286,19 @@ describe('ChatView', () => {
     }
   });
 
-  it('縦長の画面では ☰ で会話の記録を開き、Esc で閉じる', async () => {
+  it('縦長の画面では ☰ で会話の記録を窓として開き、Esc で閉じると ☰ にフォーカスが戻る', async () => {
     setup(vi.fn());
     const toggle = screen.getByRole('button', { name: '会話の履歴を開く' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('dialog', { name: '会話の記録' })).toHaveAttribute(
+      'aria-modal',
+      'true',
+    );
     await userEvent.keyboard('{Escape}');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
   });
 
   it('重ねて開いた記録から会話を選ぶと、記録は閉じる', async () => {
@@ -283,7 +309,8 @@ describe('ChatView', () => {
 
     const toggle = screen.getByRole('button', { name: '会話の履歴を開く' });
     await userEvent.click(toggle);
-    await userEvent.click(within(history()).getByRole('button', { name: /買い物リストを作って/ }));
+    const dialog = screen.getByRole('dialog', { name: '会話の記録' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /買い物リストを作って/ }));
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(within(latest()).getByText('了解です')).toBeInTheDocument();
   });
@@ -350,7 +377,7 @@ describe('ChatView', () => {
   });
 
   describe('声で話す', () => {
-    const mic = (name: '録音を開始' | '録音を停止') => screen.getByRole('button', { name });
+    const mic = (name: '話す' | '送る') => screen.getByRole('button', { name });
     beforeEach(() => {
       document.title = 'JARVIS';
     });
@@ -358,28 +385,70 @@ describe('ChatView', () => {
     it('マイクを押すと聞いている状態になり、もう一度押すと止まる', async () => {
       const v = fakeVoice();
       setup(vi.fn(), undefined, 'id', v.client);
-      await userEvent.click(mic('録音を開始'));
+      await userEvent.click(mic('話す'));
 
       expect(v.client.start).toHaveBeenCalledWith('voice:id1');
       expect(screen.getByText('LISTENING')).toBeInTheDocument();
-      expect(screen.getByText('止める 0:00')).toBeInTheDocument();
-      await userEvent.click(mic('録音を停止'));
+      expect(screen.getByText('送る 0:00')).toBeInTheDocument();
+      await userEvent.click(mic('送る'));
       expect(v.client.stop).toHaveBeenCalled();
     });
 
-    it('聞き始めたことをスクリーンリーダーに知らせる', async () => {
+    it('聞き始め・止めたこと・考え始めをスクリーンリーダーに知らせる', async () => {
       setup(vi.fn());
       expect(screen.getByRole('status')).toHaveTextContent('');
-      await userEvent.click(mic('録音を開始'));
+      await userEvent.click(mic('話す'));
       expect(screen.getByRole('status')).toHaveTextContent('聞いています');
       expect(document.title).toBe('● 聞いています — JARVIS');
+      await userEvent.click(mic('送る'));
+      expect(screen.getByRole('status')).toHaveTextContent('止めました。考えています');
+    });
+
+    it('録音中に Esc を押すと、送らずに取り消し、取り消したことを知らせる', async () => {
+      const v = fakeVoice();
+      setup(vi.fn(), undefined, 'id', v.client);
+      await userEvent.click(mic('話す'));
+      v.emit({ type: 'transcript', text: '今日の', final: false });
+
+      await userEvent.keyboard('{Escape}');
+      expect(v.client.cancel).toHaveBeenCalled();
+      expect(v.client.stop).not.toHaveBeenCalled();
+      expect(screen.getByText('STANDBY')).toBeInTheDocument();
+      expect(screen.queryByText('今日の')).not.toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('録音を取り消しました');
+    });
+
+    it('録音していないときの Esc では何も取り消さない', async () => {
+      const v = fakeVoice();
+      setup(vi.fn(), undefined, 'id', v.client);
+      await userEvent.keyboard('{Escape}');
+      expect(v.client.cancel).not.toHaveBeenCalled();
+    });
+
+    it('押した直後の 2 回目の押下は無視する（押しすぎで録音が止まらない）', async () => {
+      const v = fakeVoice();
+      let n = 0;
+      render(
+        <ChatView
+          sendMessage={vi.fn()}
+          history={memoryHistory().store}
+          voice={v.client}
+          newId={() => `id${++n}`}
+        />,
+      );
+      await userEvent.click(mic('話す'));
+      const send = mic('送る');
+      expect(send).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(send);
+      expect(v.client.stop).not.toHaveBeenCalled();
+      expect(screen.getByText('LISTENING')).toBeInTheDocument();
     });
 
     it('文字起こしの途中経過は、打ちかけの文を上書きしない', async () => {
       const v = fakeVoice();
       setup(vi.fn(), undefined, 'id', v.client);
       await userEvent.type(box(), 'メモ');
-      await userEvent.click(mic('録音を開始'));
+      await userEvent.click(mic('話す'));
 
       v.emit({ type: 'transcript', text: '今日の', final: false });
       expect(box()).toHaveValue('メモ');
@@ -392,13 +461,13 @@ describe('ChatView', () => {
     it('読み上げ中にマイクを押すと聞き取りに移り、読み上げの終わりで待機に戻らない', async () => {
       const v = fakeVoice();
       setup(vi.fn(), undefined, 'id', v.client);
-      await userEvent.click(mic('録音を開始'));
-      await userEvent.click(mic('録音を停止'));
+      await userEvent.click(mic('話す'));
+      await userEvent.click(mic('送る'));
       v.emit({ type: 'transcript', text: '予定は？', final: true });
       v.emit({ type: 'reply', text: '10 時から会議です' });
       v.emit({ type: 'speaking', state: 'start' });
 
-      await userEvent.click(screen.getByRole('button', { name: '読み上げを止めて話す' }));
+      await userEvent.click(screen.getByRole('button', { name: '止めて話す' }));
       expect(v.client.start).toHaveBeenCalledTimes(2);
       expect(screen.getByText('LISTENING')).toBeInTheDocument();
       v.emit({ type: 'speaking', state: 'end' });
@@ -410,7 +479,7 @@ describe('ChatView', () => {
       const send = vi.fn();
       const h = memoryHistory();
       setup(send, h.store, 'id', v.client);
-      await userEvent.click(mic('録音を開始'));
+      await userEvent.click(mic('話す'));
 
       v.emit({ type: 'transcript', text: '今日の', final: false });
       expect(screen.getByText('今日の')).toBeInTheDocument();
@@ -438,11 +507,11 @@ describe('ChatView', () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const v = fakeVoice();
       setup(vi.fn(), undefined, 'id', v.client);
-      await userEvent.click(mic('録音を開始'));
+      await userEvent.click(mic('話す'));
       v.emit({ type: 'error', message: 'STT が落ちました' });
 
       expect(screen.getByRole('alert')).toHaveTextContent('声をうまく聞き取れませんでした');
-      expect(mic('録音を開始')).toBeInTheDocument();
+      expect(mic('話す')).toBeInTheDocument();
     });
 
     it('マイクが使えない（許可されない）ときも日本語で知らせる', async () => {
@@ -450,10 +519,10 @@ describe('ChatView', () => {
       const v = fakeVoice();
       v.client.start = vi.fn(() => Promise.reject(new Error('NotAllowedError')));
       setup(vi.fn(), undefined, 'id', v.client);
-      await userEvent.click(mic('録音を開始'));
+      await userEvent.click(mic('話す'));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('マイクを使えませんでした');
-      expect(mic('録音を開始')).toBeInTheDocument();
+      expect(mic('話す')).toBeInTheDocument();
     });
   });
 });

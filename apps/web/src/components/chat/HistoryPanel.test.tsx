@@ -98,6 +98,38 @@ describe('HistoryPanel', () => {
       await userEvent.keyboard('{Escape}');
       expect(h.onClose).not.toHaveBeenCalled();
       expect(screen.queryByTestId('history-backdrop')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('開いている間は、ほかを操作できない窓（dialog）になる', () => {
+      setup({ open: true });
+      const dialog = screen.getByRole('dialog', { name: '会話の記録' });
+      expect(dialog).toHaveAttribute('aria-modal', 'true');
+    });
+
+    it('Tab は記録の中で回り、外へ出ない', async () => {
+      setup({ open: true });
+      const buttons = within(screen.getByRole('dialog')).getAllByRole('button');
+      const first = buttons[0];
+      const last = buttons.at(-1);
+      expect(first).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      expect(last).toHaveFocus();
+      await userEvent.tab();
+      expect(first).toHaveFocus();
+    });
+
+    it('閉じたら、☰ ボタンにフォーカスを戻す', () => {
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      const ref = { current: opener };
+      const handlers = { onSelect: vi.fn(), onNew: vi.fn(), onClose: vi.fn() };
+      const props = { conversations: LIST, activeId: 'a', now: NOW, returnFocusRef: ref };
+      const { rerender } = render(<HistoryPanel {...props} {...handlers} open />);
+      expect(opener).not.toHaveFocus();
+      rerender(<HistoryPanel {...props} {...handlers} open={false} />);
+      expect(opener).toHaveFocus();
+      opener.remove();
     });
   });
 });

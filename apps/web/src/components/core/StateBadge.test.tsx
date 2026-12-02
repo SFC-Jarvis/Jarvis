@@ -9,9 +9,14 @@ describe('StateBadge', () => {
 
   it('状態が変わると札も変わる', () => {
     const { rerender } = render(<StateBadge mode="idle" />);
-    expect(screen.getByTestId('state-badge')).toHaveTextContent('○待機中');
+    expect(screen.getByTestId('state-badge')).toHaveTextContent('○話しかけてください');
     rerender(<StateBadge mode="thinking" />);
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
+  });
+
+  it('球体が小さいときだけ見える札の印（jv-state-badge）が付く', () => {
+    render(<StateBadge mode="idle" />);
+    expect(screen.getByTestId('state-badge')).toHaveClass('jv-state-badge');
   });
 
   it('球体の下と同じ内容なので、スクリーンリーダーには読ませない', () => {

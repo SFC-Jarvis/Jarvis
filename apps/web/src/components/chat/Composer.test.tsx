@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { Composer } from './Composer';
@@ -11,6 +11,7 @@ type HarnessProps = {
   partial?: string;
   onMic?: () => void;
   clock?: () => number;
+  micLocked?: boolean;
 };
 
 function Harness({
@@ -20,6 +21,7 @@ function Harness({
   partial,
   onMic = () => {},
   clock,
+  micLocked,
 }: HarnessProps) {
   const [value, setValue] = useState('');
   return (
@@ -32,6 +34,7 @@ function Harness({
       partial={partial}
       onMic={onMic}
       clock={clock}
+      micLocked={micLocked}
     />
   );
 }
@@ -96,23 +99,23 @@ describe('Composer', () => {
   });
 
   describe('マイクボタン', () => {
-    it('待機中はマイクの形で「話す」と出し、押すと onMic が呼ばれる', async () => {
+    it('待機中はマイクの形で「話す」と出し、名前も「話す」。押すと onMic が呼ばれる', async () => {
       const onMic = vi.fn();
       render(<Harness onSend={vi.fn()} onMic={onMic} />);
-      const mic = screen.getByRole('button', { name: '録音を開始' });
-      expect(mic).toHaveAttribute('aria-pressed', 'false');
+      const mic = screen.getByRole('button', { name: '話す' });
+      expect(mic).not.toHaveAttribute('aria-pressed');
       expect(mic).toHaveAccessibleDescription('押して話しかける');
-      expect(screen.getByText('話す')).toBeInTheDocument();
+      expect(within(mic).getByText('話す')).toBeInTheDocument();
       await userEvent.click(mic);
       expect(onMic).toHaveBeenCalledTimes(1);
     });
 
-    it('録音中は「録音を停止」になり、押された状態で ■ と「止める 0:00」を出す', () => {
+    it('録音中は ■ と「送る 0:00」を出し、名前は「送る」。説明で押すと送ることを伝える', () => {
       render(<Harness onSend={vi.fn()} voiceState="listening" />);
-      const mic = screen.getByRole('button', { name: '録音を停止' });
-      expect(mic).toHaveAttribute('aria-pressed', 'true');
+      const mic = screen.getByRole('button', { name: '送る' });
       expect(mic.querySelector('rect[fill="currentColor"]')).not.toBeNull();
-      expect(screen.getByText('止める 0:00')).toBeInTheDocument();
+      expect(within(mic).getByText('送る 0:00')).toBeInTheDocument();
+      expect(mic).toHaveAccessibleDescription(/話し終えたら押すと送ります/);
     });
 
     it('録音中の経過時間は、録音を始めた時刻から 1 秒ごとに進む', () => {
@@ -124,36 +127,43 @@ describe('Composer', () => {
           t += 5_000;
           vi.advanceTimersByTime(5_000);
         });
-        expect(screen.getByText('止める 0:05')).toBeInTheDocument();
+        expect(screen.getByText('送る 0:05')).toBeInTheDocument();
       } finally {
         vi.useRealTimers();
       }
     });
 
     it('マイクのアイコンが点滅しない（animate-pulse を使わない）', () => {
-      render(<Harness onSend={vi.fn()} voiceState="listening" />);
-      expect(screen.getByRole('button', { name: '録音を停止' })).not.toHaveClass('animate-pulse');
+      const { container } = render(<Harness onSend={vi.fn()} voiceState="listening" />);
+      expect(container.querySelector('.animate-pulse')).toBeNull();
     });
 
     it('返答を待つ間はマイクも押せず、「考え中」と出す', () => {
       render(<Harness onSend={vi.fn()} busy />);
-      expect(screen.getByRole('button', { name: '録音を開始' })).toBeDisabled();
-      expect(screen.getByText('考え中')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '考え中' })).toBeDisabled();
     });
 
     it('声の返答を待つ間もマイクを押せない', () => {
       render(<Harness onSend={vi.fn()} voiceState="waiting" />);
-      expect(screen.getByRole('button', { name: '録音を開始' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '考え中' })).toBeDisabled();
     });
 
-    it('読み上げ中は ■ で止めて聞き取りに切り替えられる', async () => {
+    it('読み上げ中は ■「止めて話す」で聞き取りに切り替えられる', async () => {
       const onMic = vi.fn();
       render(<Harness onSend={vi.fn()} voiceState="speaking" busy onMic={onMic} />);
-      const mic = screen.getByRole('button', { name: '読み上げを止めて話す' });
+      const mic = screen.getByRole('button', { name: '止めて話す' });
       expect(mic).toBeEnabled();
-      expect(screen.getByText('止めて話す')).toBeInTheDocument();
       await userEvent.click(mic);
       expect(onMic).toHaveBeenCalledTimes(1);
+    });
+
+    it('押した直後で受け付けない間は aria-disabled にし、押しても onMic を呼ばない', async () => {
+      const onMic = vi.fn();
+      render(<Harness onSend={vi.fn()} voiceState="listening" micLocked onMic={onMic} />);
+      const mic = screen.getByRole('button', { name: '送る' });
+      expect(mic).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(mic);
+      expect(onMic).not.toHaveBeenCalled();
     });
   });
 

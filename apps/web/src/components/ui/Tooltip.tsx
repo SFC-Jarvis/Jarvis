@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 
 type TriggerProps = { 'aria-describedby': string };
 
@@ -26,6 +26,17 @@ const SIDE_CLASS = {
 export function Tooltip({ label, children, side = 'top' }: Props) {
   const id = useId();
   const [dismissed, setDismissed] = useState(false);
+  const [hovered, setHovered] = useState(false);
+
+  // マウスを乗せているだけ（フォーカスは別の場所）のときも、Esc で閉じられるようにする（R-E6）
+  useEffect(() => {
+    if (!hovered) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDismissed(true);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [hovered]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Esc で説明を閉じるためだけに、中のボタンのキー操作を受け取る
@@ -34,7 +45,11 @@ export function Tooltip({ label, children, side = 'top' }: Props) {
       onKeyDown={(e) => {
         if (e.key === 'Escape') setDismissed(true);
       }}
-      onMouseLeave={() => setDismissed(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => {
+        setHovered(false);
+        setDismissed(false);
+      }}
       onBlur={() => setDismissed(false)}
     >
       {children({ 'aria-describedby': id })}

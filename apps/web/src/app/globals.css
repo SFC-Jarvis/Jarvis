@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 /*
+ * 広い画面（球体の列と会話の列の 2 列）。部品では wide:〜 のクラスで使う。
+ * lib/layout.ts の WIDE_QUERY と同じ条件にする（テストで確かめる）
+ */
+@custom-variant wide (@media (min-width: 1024px) and (min-aspect-ratio: 4 / 3));
+
+/*
  * 画面の決まり（docs/design/chat-screen-review.md U-1・U-2・U-8）。
  * 文字の大きさ・状態の色・動きの時間はここだけで決め、部品ではクラス（text-caption など）で使う。
  */
@@ -19,12 +25,12 @@
 
   /* 英字の字間は 2 種類だけ（日本語には使わない） */
   --tracking-caps: 0.16em;
-  --tracking-logo: 0.4em;
+  --tracking-logo: 0.24em;
 
-  /* 背景と、状態の色（lib/core.ts の STATE_COLORS と同じ値） */
+  /* 背景と、状態の色（lib/core.ts の STATE_COLORS と同じ値）。聞いている間は緑 */
   --color-ink: #04060a;
   --color-state-idle: #94a3b8;
-  --color-state-listening: #fb7185;
+  --color-state-listening: #34d399;
   --color-state-thinking: #a78bfa;
   --color-state-speaking: #38bdf8;
   --color-focus: #7dd3fc;
@@ -39,7 +45,7 @@
   --container-measure: 38em;
 
   --animate-ripple: jv-ripple 1.6s var(--ease-standard) infinite;
-  --animate-rise: jv-rise var(--motion-slow) var(--ease-standard) both;
+  --animate-rise: jv-rise var(--motion-base) var(--ease-standard) both;
 
   @keyframes jv-ripple {
     from {
@@ -95,17 +101,21 @@
 }
 
 /*
- * 背景: ほぼ黒に方眼と、球体の位置に合わせた光（U-16）。光は状態の色で薄く染める。
- * 光の位置は画面の形ごとに球体のおおよその中心に置く
+ * 背景: ほぼ黒に方眼と、球体の中心に合わせた光（U-16・R-D4）。光は状態の色で薄く染める。
+ * 球体の大きさ（--core-size）もここで決め、光の位置と球体の大きさが同じ値から決まるようにする。
+ * 値は lib/core.ts の coreTargetSize と同じ計算
  */
 .jv-backdrop {
+  /* 縦長: 球体は上に小さく */
+  --core-size: clamp(144px, min(30vh, 60vw), 320px);
   --glow-x: 50%;
-  --glow-y: 24%;
+  /* ヘッダー 64px と球体の上の余白 8px の下、球体の中心 */
+  --glow-y: calc(72px + var(--core-size) / 2);
   background-color: var(--color-ink);
   background-image:
     radial-gradient(
       circle at var(--glow-x) var(--glow-y),
-      color-mix(in srgb, var(--state) 14%, transparent),
+      color-mix(in srgb, var(--state) 10%, transparent),
       transparent 55%
     ),
     linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
@@ -117,33 +127,59 @@
 }
 @media (min-width: 768px) {
   .jv-backdrop {
+    --core-size: clamp(200px, min(36vh, 34vw), 480px);
     --glow-x: calc((100% - 320px) / 2);
-    --glow-y: 36%;
   }
 }
-@media (min-width: 1280px) {
+/* 高さが低い画面（横にしたスマートフォンなど）では球体を小さくする */
+@media (max-height: 560px) {
   .jv-backdrop {
-    --glow-x: calc((100% - 320px) * 0.2);
-    --glow-y: 44%;
+    --core-size: 96px;
+  }
+}
+/* 全文を開いたときは球体を 96px にする */
+.jv-backdrop[data-compact] {
+  --core-size: 96px;
+}
+/* 2 列のときは球体の列（本体の 45%）の中央。縦は球体と状態の文字のかたまりの中心 */
+@media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
+  .jv-backdrop {
+    --glow-x: calc((100% - 320px) * 0.225);
+    --glow-y: calc(50% + 12px);
   }
 }
 
-/* 球体の大きさは画面に合わせる（U-6）。全文を開いたときは 96px */
 .jv-core-size {
-  --core-size: clamp(144px, min(30vh, 60vw), 320px);
-  width: var(--core-size);
-  height: var(--core-size);
+  width: var(--core-size, 320px);
+  height: var(--core-size, 320px);
   transition:
     width var(--motion-slow) var(--ease-standard),
     height var(--motion-slow) var(--ease-standard);
 }
-@media (min-width: 768px) {
-  .jv-core-size {
-    --core-size: clamp(200px, min(44vh, 34vw), 480px);
-  }
-}
 .jv-core-size[data-compact] {
   --core-size: 96px;
+}
+
+/*
+ * 状態の表示は画面の中で 1 か所（R-D8）。ふだんは球体の下だけ。
+ * 球体が小さいとき（全文を開いた・縦長・高さが低い）だけヘッダーの札を出し、球体の下の文字は隠す
+ */
+.jv-state-badge {
+  display: none;
+}
+[data-compact] .jv-state-badge {
+  display: inline-flex;
+}
+[data-compact] .jv-core-label {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 560px) {
+  .jv-state-badge {
+    display: inline-flex;
+  }
+  .jv-core-label {
+    display: none;
+  }
 }
 
 /* 会話の一覧の上端をぼかす（前の会話が上に薄く続いていると分かるように） */
