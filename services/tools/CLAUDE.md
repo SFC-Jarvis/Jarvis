@@ -8,5 +8,6 @@
 - **追加・変更・削除のツールは直接実行しない。** 「承認待ち」を返し、承認 API で実行する（p5 で実装）
 - ツールの docstring は OpenClaw の AI が読む。日本語で「何をするか・いつ使うか・引数の意味」を書く
 - API を変えたら `pnpm gen:contracts` を実行し、contracts/tools-api.json の差分も一緒にコミット（CI が差分を検査）
+- テスト用データ: `uv run python -m jarvis_tools.seed`（多忙な大学生のタスク 5 件・予定 5 件。DB が空のときだけ入れる。保存先は `JARVIS_DATA_DIR`）
 - テストは `tests/` に。DB は `tmp_path` を使い、本物のデータ保存先に触れない
 - 確認: `uv run ruff check . && uv run ruff format --check . && uv run mypy src && uv run pytest`
