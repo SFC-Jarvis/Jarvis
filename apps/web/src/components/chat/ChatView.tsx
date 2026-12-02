@@ -15,7 +15,7 @@ import { ConversationLog } from './ConversationLog';
 import { HistoryPanel } from './HistoryPanel';
 import { Subtitle } from './Subtitle';
 
-/** 返答を受け取ってから「話している」を続ける時間（読み上げは WEB-4-3 でつなぐ） */
+/** 返答を受け取ってから「話している」を続ける時間（読み上げは WEB-4-2 でつなぐ） */
 const SPEAKING_MS = 6000;
 
 type Props = {
@@ -155,6 +155,7 @@ export function ChatView({
         activeId={activeId}
         onSelect={select}
         onNew={startNew}
+        now={now()}
       />
     </div>
   );

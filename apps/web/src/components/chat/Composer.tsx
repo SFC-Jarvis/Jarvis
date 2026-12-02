@@ -10,7 +10,7 @@ type Props = {
   busy: boolean;
 };
 
-/** 下の中央の入力欄。Enter で送信、Shift+Enter で改行。マイクは WEB-4-3 で使えるようにする */
+/** 下の中央の入力欄。Enter で送信、Shift+Enter で改行。マイクは WEB-4-2 で使えるようにする */
 export function Composer({ value, onChange, onSend, busy }: Props) {
   const text = value.trim();
   const canSend = text !== '' && !busy;

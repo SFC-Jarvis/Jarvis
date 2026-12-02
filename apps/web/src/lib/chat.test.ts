@@ -3,6 +3,7 @@ import {
   type Conversation,
   createConversation,
   createMessage,
+  formatUpdatedAt,
   makeTitle,
   sendChat,
   sessionKeyOf,
@@ -82,6 +83,21 @@ describe('sendChat', () => {
     const fetchFn = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(sendChat(conversationWith('こんにちは'), fetchFn)).rejects.toThrow(
       ChatRequestError,
+    );
+  });
+});
+
+describe('formatUpdatedAt', () => {
+  const now = new Date('2026-11-10T20:00:00');
+  it('今日の会話は時刻だけ', () => {
+    expect(formatUpdatedAt(new Date('2026-11-10T08:41:00').toISOString(), now)).toBe('08:41');
+  });
+  it('今日以外の会話は日付も出す', () => {
+    expect(formatUpdatedAt(new Date('2026-11-09T23:05:00').toISOString(), now)).toBe('11/9 23:05');
+  });
+  it('去年の会話は年も出す', () => {
+    expect(formatUpdatedAt(new Date('2025-11-10T08:41:00').toISOString(), now)).toBe(
+      '2025/11/10 08:41',
     );
   });
 });

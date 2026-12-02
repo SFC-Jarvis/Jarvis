@@ -102,6 +102,31 @@ describe('ChatView', () => {
     expect(retried.messages.map((m) => m.content)).toEqual(['テスト']);
   });
 
+  it('会話の記録には、今日の会話は時刻だけ、前の日の会話は日付も出す', async () => {
+    let day = new Date('2026-11-09T21:30:00');
+    let n = 0;
+    render(
+      <ChatView
+        sendMessage={vi.fn().mockResolvedValue('はい')}
+        newId={() => `id${++n}`}
+        now={() => day}
+      />,
+    );
+    await userEvent.type(box(), '昨日の会話{Enter}');
+    await within(latest()).findByText('はい');
+    day = new Date('2026-11-10T08:41:00');
+    await userEvent.click(screen.getByRole('button', { name: '新しい会話' }));
+    await userEvent.type(box(), '今日の会話{Enter}');
+    await within(latest()).findAllByText('はい');
+
+    expect(within(history()).getByRole('button', { name: /昨日の会話/ })).toHaveTextContent(
+      '11/9 21:30',
+    );
+    expect(within(history()).getByRole('button', { name: /今日の会話/ })).toHaveTextContent(
+      /今日の会話08:41$/,
+    );
+  });
+
   it('「新しい会話」で待機中に戻り、前の会話は右の列に残る。押すと戻れる', async () => {
     setup(vi.fn().mockResolvedValue('了解です'));
     await userEvent.type(box(), '買い物リストを作って{Enter}');

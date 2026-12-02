@@ -4,7 +4,7 @@
  * 設計: docs/design/chat-screen.md「案 2」
  */
 
-/** コアの状態。listening（聞いている）は WEB-4-3 で足す */
+/** コアの状態。listening（聞いている）は WEB-4-2 で足す */
 export type CoreMode = 'idle' | 'thinking' | 'speaking';
 
 export const MODE_LABELS: Record<CoreMode, { en: string; ja: string }> = {
