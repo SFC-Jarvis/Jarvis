@@ -63,6 +63,41 @@ describe('Tooltip', () => {
     expect(tip).not.toHaveAttribute('data-dismissed');
   });
 
+  it('横の位置は既定で中央。画面の端のボタンは start（左そろえ）・end（右そろえ）にできる', () => {
+    const { rerender } = render(
+      <Tooltip label="説明">
+        {(p) => (
+          <button type="button" {...p}>
+            a
+          </button>
+        )}
+      </Tooltip>,
+    );
+    const tip = () => screen.getByRole('tooltip', { hidden: true });
+    expect(tip()).toHaveClass('left-1/2', '-translate-x-1/2');
+    rerender(
+      <Tooltip label="説明" align="start">
+        {(p) => (
+          <button type="button" {...p}>
+            a
+          </button>
+        )}
+      </Tooltip>,
+    );
+    expect(tip()).toHaveClass('left-0');
+    expect(tip()).not.toHaveClass('left-1/2');
+    rerender(
+      <Tooltip label="説明" align="end">
+        {(p) => (
+          <button type="button" {...p}>
+            a
+          </button>
+        )}
+      </Tooltip>,
+    );
+    expect(tip()).toHaveClass('right-0');
+  });
+
   it('Esc 以外のキーでは閉じない', async () => {
     setup();
     screen.getByRole('button', { name: '録音を開始' }).focus();

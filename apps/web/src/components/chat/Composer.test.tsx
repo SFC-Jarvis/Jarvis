@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { Composer } from './Composer';
@@ -119,7 +119,9 @@ describe('Composer', () => {
       render(<Harness onSend={vi.fn()} voiceState="listening" />);
       const mic = screen.getByRole('button', { name: '送る' });
       expect(mic.querySelector('rect[fill="currentColor"]')).not.toBeNull();
-      expect(within(mic).getByText('0:00')).toHaveClass('font-mono', 'text-caption');
+      expect(screen.getByText('0:00')).toHaveClass('font-mono', 'text-caption');
+      // 時間はマイクの外（左）に横並び。ボタンの下にはみ出さない
+      expect(mic).not.toContainElement(screen.getByText('0:00'));
       expect(mic).toHaveAccessibleDescription(/話し終えたら押すと送ります/);
     });
 
@@ -136,6 +138,15 @@ describe('Composer', () => {
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('経過時間の場所は録音していないときも確保し、入力欄が動かない', () => {
+      const { rerender } = render(<Harness onSend={vi.fn()} />);
+      const slot = screen.getByTestId('mic-elapsed');
+      expect(slot).toHaveTextContent('');
+      expect(slot).toHaveClass('w-9', 'shrink-0');
+      rerender(<Harness onSend={vi.fn()} voiceState="listening" />);
+      expect(screen.getByTestId('mic-elapsed')).toHaveTextContent('0:00');
     });
 
     it('マイクのアイコンが点滅しない（animate-pulse を使わない）', () => {

@@ -163,7 +163,14 @@ export function Composer({
             )}
           </Tooltip>
         </div>
-        <Tooltip label={mic.tip}>
+        {/* 録音の経過時間はマイクの左に横並び。幅をいつも確保し、出し入れで入力欄が動かないようにする */}
+        <span
+          data-testid="mic-elapsed"
+          className="w-9 shrink-0 text-right font-mono text-caption text-emerald-300"
+        >
+          {kind === 'listening' ? formatElapsed(elapsed) : ''}
+        </span>
+        <Tooltip label={mic.tip} align="end">
           {(tip) => (
             <button
               {...tip}
@@ -187,12 +194,6 @@ export function Composer({
                 )}
                 <Icon kind={kind === 'listening' || kind === 'speaking' ? 'stop' : 'mic'} />
               </span>
-              {kind === 'listening' && (
-                // 録音中だけ、経過時間を小さく出す（等幅）
-                <span className="absolute top-full mt-1 font-mono text-caption text-emerald-300">
-                  {formatElapsed(elapsed)}
-                </span>
-              )}
             </button>
           )}
         </Tooltip>

@@ -16,7 +16,7 @@ export function FullToggle({ open, onToggle }: Props) {
   const label = open ? '字幕に戻る' : '会話の全文を見る';
   return (
     <div className="absolute top-0 right-1 wide:hidden">
-      <Tooltip label={label} side="bottom">
+      <Tooltip label={label} side="bottom" align="end">
         {(tip) => (
           <button
             {...tip}

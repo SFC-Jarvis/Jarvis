@@ -22,7 +22,11 @@ export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Prop
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
       <div className="flex min-w-0 items-center gap-2">
-        <Tooltip label={historyOpen ? '会話の記録を閉じる' : '会話の記録を開く'} side="bottom">
+        <Tooltip
+          label={historyOpen ? '会話の記録を閉じる' : '会話の記録を開く'}
+          side="bottom"
+          align="start"
+        >
           {(tip) => (
             <button
               {...tip}

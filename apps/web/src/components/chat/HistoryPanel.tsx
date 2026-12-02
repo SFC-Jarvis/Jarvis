@@ -106,7 +106,7 @@ export function HistoryPanel({
       >
         <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>
-          <Tooltip label="新しい会話" side="bottom">
+          <Tooltip label="新しい会話" side="bottom" align="end">
             {(tip) => (
               <button
                 {...tip}
