@@ -9,7 +9,8 @@ from typing import Protocol
 
 import httpx
 
-TIMEOUT = httpx.Timeout(60.0, connect=5.0)
+# 最初の 1 回は声のモデルの読み込みで 1 分ほどかかることがある（起動時に慣らし運転をする）
+TIMEOUT = httpx.Timeout(120.0, connect=5.0)
 
 
 class TtsError(RuntimeError):

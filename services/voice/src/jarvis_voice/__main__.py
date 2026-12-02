@@ -1,8 +1,23 @@
 """起動: uv run --extra runtime python -m jarvis_voice（127.0.0.1:8710 だけで待ち受ける）"""
 
 import logging
+import threading
 
 from jarvis_voice.config import load_settings
+from jarvis_voice.session import Transcriber
+from jarvis_voice.tts import Synthesizer
+
+log = logging.getLogger("jarvis_voice")
+
+
+def warm_up(stt: Transcriber, tts: Synthesizer) -> None:
+    """慣らし運転: 最初の 1 往復が遅くならないように、文字起こしと読み上げを 1 回ずつ動かしておく"""
+    try:
+        stt.transcribe(b"\0\0" * 16000)
+        tts.synthesize("準備ができました。")
+        log.info("慣らし運転が終わりました")
+    except Exception as e:
+        log.warning("慣らし運転に失敗（読み上げのサービスが起動していないかもしれない）: %s", e)
 
 
 def main() -> None:
@@ -15,7 +30,6 @@ def main() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = load_settings()
-    log = logging.getLogger("jarvis_voice")
     log.info("音声認識モデル %s を読み込み中…", settings.stt_model)
     stt = WhisperTranscriber(settings.stt_model, settings.stt_device)
     log.info(
@@ -24,7 +38,9 @@ def main() -> None:
         settings.tts,
         settings.port,
     )
-    uvicorn.run(create_app(settings, stt), host="127.0.0.1", port=settings.port, log_level="info")
+    app = create_app(settings, stt)
+    threading.Thread(target=warm_up, args=(stt, app.state.tts), daemon=True).start()
+    uvicorn.run(app, host="127.0.0.1", port=settings.port, log_level="info")
 
 
 if __name__ == "__main__":

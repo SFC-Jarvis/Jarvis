@@ -47,6 +47,7 @@ def create_app(s: Settings, stt: Transcriber) -> Any:
     llm = build_replier(s, client)
     tts = build_synthesizer(s, client)
     app = FastAPI(title="JARVIS voice")
+    app.state.tts = tts  # 起動時の慣らし運転で使う
 
     async def health() -> Any:
         return JSONResponse({"ok": True, "llm": s.llm, "tts": s.tts, "stt": s.stt_model})
