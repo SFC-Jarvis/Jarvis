@@ -145,12 +145,22 @@ PC の中の AI を使いたい人だけ（GPU のメモリ 8GB 以上が目安�
 4. Gemini と両方つないだときは `openclaw models set ollama/qwen3.5:9b`（または `google/gemini-3.5-flash-lite`）で使う方を選ぶ
 
 ### AivisSpeech（音声: A が記入）
-（ダウンロード先・起動方法・使う声のモデルを記入）
+読み上げのエンジン。GUI のアプリは不要で、エンジンだけを入れる（Mac・2026-12-02 確認）。
+1. https://github.com/Aivis-Project/AivisSpeech-Engine/releases から自分の OS のファイルを取る
+   （Mac の Apple Silicon は `AivisSpeech-Engine-macOS-arm64-<版>.7z.001`、約 210MB。Windows の人は WSL ではなく Windows 版を入れてよい）
+2. 展開する: `brew install sevenzip` → `7zz x AivisSpeech-Engine-macOS-arm64-<版>.7z.001 -o ~/AivisSpeech-Engine`（リポジトリの中に置かない）
+3. 起動する: `~/AivisSpeech-Engine/macOS-arm64/run --host 127.0.0.1 --port 10101`
+   - 初回は言語モデルなどを取ってくるので数分かかる。`curl http://127.0.0.1:10101/version` で版が出れば起動済み
+4. 声: 最初から入っている「まお（ノーマル）」を使う（`.env.local` の `AIVIS_SPEAKER=888753760`）。一覧は `curl http://127.0.0.1:10101/speakers`
 
 ### 音声サービスの依存（音声: A が記入）
 ```bash
-cd services/voice && uv sync --extra runtime
+cd services/voice && uv sync --extra runtime   # faster-whisper・FastAPI など
+uv run --extra runtime python -m jarvis_voice  # または ./scripts/dev.sh --voice
 ```
+- 文字起こしのモデル（Whisper `small`、約 500MB）は初回に Hugging Face から自動で取ってくる
+- 起動したら http://127.0.0.1:8710/ で、マイクで 1 往復話せるか確かめる（詳しくは services/voice/README.md）
+- OpenClaw をまだ入れていないときは `.env.local` に `VOICE_LLM=ollama` を書くと、PC 内の Ollama で返答する
 
 ## うまくいかないとき
 - `./scripts/dev.sh status` で周辺サービスの状態を見る
