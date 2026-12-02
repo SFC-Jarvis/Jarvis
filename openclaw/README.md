@@ -65,12 +65,20 @@ openclaw agents list        # jarvis (default) と Model: google/gemini-3.5-flas
 openclaw gateway auth-token --show   # 本物のトークン（config get の大文字の値は伏せ字で、トークンではない）
 ```
 表示された値を `.env.local` の `OPENCLAW_GATEWAY_TOKEN=` に貼り、`JARVIS_MOCK=0` にする。
+**このコマンドは自分のターミナルで実行する。** Claude Code などから実行すると `Refusing to print the Gateway token outside an interactive terminal.` と出て表示されない（トークンを AI に見せないための作り）。
 
 ### 5. 会話が続くか確かめる
 ```bash
 node scripts/openclaw-check.mjs
 ```
 同じセッションキー（会話を続けるための ID）で 3 往復し、3 往復目で最初の合言葉を覚えていれば `OK`。
+
+### 6・7 をまとめて入れる（自動）
+手順 6（安全設定）と 7（人格）は、`node scripts/openclaw-setup.mjs` が足りない分だけまとめて入れる。**`/start` と `/sync` のたびに自動で実行される**ので、ふだんは何もしなくてよい。
+- 何度実行しても同じ結果になる。そろっていれば「安全設定はそろっています」と出るだけ
+- 変える前に確かめたいときは `node scripts/openclaw-setup.mjs --check`（書き込まない）
+- OpenClaw が入っていない PC では何もしない。jarvis エージェントがない（onboard で `--agent-name jarvis` を付け忘れた）ときは注意を出し、エージェントの設定だけ飛ばす
+- 下の 6・7 は、スクリプトが行っていることの説明と、手で入れるときの手順
 
 ### 6. 安全設定を入れる（INT-4-3）
 初期値の `tools.profile: "full"` のままだと、AI が**確認なしでコマンドを実行し、ホームのファイルも読める**（2026-12-02 に実際に `find /home/...` の実行と、ホームの md の読み取りを確認）。人格の指示で禁止しても、モデルによっては守らないので、**設定で止める**:
@@ -136,9 +144,14 @@ openclaw config set agents.entries.jarvis.reasoningDefault off
 ### Windows（WSL2）で Ollama を使うとき
 Ollama は Windows 側に入れ、OpenClaw は WSL2 の Ubuntu に入れる。上の手順との違いは次のとおり。
 
-1. Windows に Ollama を入れて起動し、モデルを取ってくる（6.6GB。GPU のメモリは 8GB 以上が目安。未検証で、確かめたのは 12GB のみ）: `ollama pull qwen3.5:9b`
+1. Windows に Ollama を入れて起動し、モデルを取ってくる（6.6GB。GPU のメモリは 8GB 以上が目安。未検証で、確かめたのは 12GB のみ）
+   - WSL2 から取るときは、API を使う（WSL2 から `ollama.exe` を実行すると、アプリの自動更新が始まることがあるため）:
+     `curl -X POST http://127.0.0.1:11434/api/pull -d '{"model":"qwen3.5:9b"}'`
+   - Windows の PowerShell なら `ollama pull qwen3.5:9b` でもよい
 2. Windows の `%USERPROFILE%\.wslconfig` に `networkingMode=mirrored`（`[wsl2]` の下）があることを確かめる。WSL2 から `curl http://127.0.0.1:11434/api/version` で返事があれば OK
-3. onboard は `--auth-choice gemini-api-key` を `--auth-choice ollama` に替えて実行する:
+3. **モデルを取り終えたことを確かめてから onboard する。** `curl http://127.0.0.1:11434/api/tags` に `qwen3.5:9b` が出ていること
+   - モデルがない（`{"models":[]}`）まま onboard すると、Ollama に入っていない別のモデル（例: `gemma4`）が設定されてしまう（B の PC・OpenClaw 2026.11.13 で確認）
+4. onboard は `--auth-choice gemini-api-key` を `--auth-choice ollama` に替えて実行する。`--agent-name jarvis` を忘れると、エージェントが `main` になる:
    ```bash
    openclaw onboard --flow manual --mode local --agent-name jarvis \
      --auth-choice ollama \
@@ -146,18 +159,30 @@ Ollama は Windows 側に入れ、OpenClaw は WSL2 の Ubuntu に入れる。�
      --tailscale off \
      --skip-channels --skip-search --skip-skills --skip-hooks
    ```
-4. onboard の答えは上の表に加えて次のとおり（Mac では聞かれなかったものを含む）:
+5. onboard の答えは上の表に加えて次のとおり（Mac では聞かれなかったものを含む。OpenClaw 2026.11.13 で増えた質問は B の PC で確認）:
 
    | 聞かれること | 答え |
    |---|---|
-   | Ollama の URL（画面で聞かれるかは未確認。できた設定の値） | `http://127.0.0.1:11434`（`/v1` は付けない） |
+   | 個人用の前提の確認（`personal-by-default ... Continue?`） | Yes |
+   | **Ollama mode**（Cloud + Local / Local only） | **Local only**（既定は Cloud + Local。そのまま Enter するとクラウドの AI の経路が有効になる） |
+   | Ollama base URL | 既定の `http://127.0.0.1:11434` のまま Enter（`/v1` は付けない） |
    | モデル（画面で聞かれるかは未確認。できた設定の値） | `qwen3.5:9b` |
    | Gateway の bind address | ループバック（`127.0.0.1`） |
    | Tailscale exposure | Off |
    | Test AI access（試しの会話） | Yes（送り先は PC 内の Ollama） |
+   | `Set up memory embeddings?`（Yes / No の 2 択の版） | No |
+   | `Install optional plugins` | 「Skip for now」を**スペースで選んでから** Enter（何も選ばずに Enter すると `Please select at least one option.`） |
+   | 2 回目の onboard の `Gateway service already installed` | Restart |
 
-5. 手順 3 の `openclaw models set` は不要。`openclaw config set gateway.http.endpoints.chatCompletions.enabled true` だけ行い、`openclaw agents list` で `Model: ollama/qwen3.5:9b` を確認する
-6. 手順 4・5 は同じ
+6. 手順 3 の `openclaw models set` は不要。`openclaw config set gateway.http.endpoints.chatCompletions.enabled true` だけ行い、`openclaw agents list` で `jarvis (default)` と `Model: ollama/qwen3.5:9b` を確認する
+7. 手順 4・5 は同じ
+
+**onboard をやり直すとき**（モデルやエージェント名を間違えたとき）:
+```bash
+openclaw gateway stop --force   # 先に止める（動いたままだと --reset が「Cannot remove OpenClaw state ...」で失敗する）
+openclaw onboard ...（上と同じオプション） --reset --reset-scope config+creds+sessions   # 前の設定を残さない
+```
+トークンは作り直しになるので、手順 4 をもう一度行う。
 
 ### 起動・停止・状態
 | やること | コマンド |
@@ -165,7 +190,7 @@ Ollama は Windows 側に入れ、OpenClaw は WSL2 の Ubuntu に入れる。�
 | 状態を見る | `openclaw gateway status` |
 | 止める | `openclaw gateway stop --force`（バックグラウンドのサービスを止めるときは `--force` が必要） |
 | 動かす | `openclaw gateway start` |
-| ログ | `/tmp/openclaw/openclaw-<日付>.log` |
+| ログ | `/tmp/openclaw/openclaw-<日付>.log`（2026.11.13 以降は `~/.openclaw/logs/openclaw-<日付>.log`） |
 | ターミナルで話す | `openclaw tui` |
 
 サインイン情報の一覧・削除（`openclaw models auth list` / `logout <ID>`）と `models status --probe` は、Gateway を止めているときしか使えない。
@@ -181,6 +206,9 @@ Ollama は Windows 側に入れ、OpenClaw は WSL2 の Ubuntu に入れる。�
 | 確認スクリプトで「トークンが空」 | `.env.local` を保存したか確かめる |
 | 再起動後に Gateway が動かない | サービスは fnm の Node 24.22.2 を直接使う。その版を消したら `openclaw gateway install` で入れ直す |
 | WSL2 から `127.0.0.1:11434` につながらない | Windows の Ollama が動いていないか、`.wslconfig` が `mirrored` でない。Ollama を起動し、設定を直したら Windows 側で `wsl --shutdown`（この対処は未検証） |
+| `curl http://127.0.0.1:11434/api/tags` が `{"models":[]}` | つながってはいる（`/api/version` が返る）。モデルがないだけ。手順「Windows（WSL2）で Ollama を使うとき」の 1 でモデルを取る |
+| onboard の途中で `Ollama could not be reached at Ollama base URL.` と出て終わった | 原因不明（B の PC・2026.11.13。直後の curl は成功し、Ollama に問い合わせが届いていなかった）。`--reset` を付けずに onboard をもう一度実行する |
+| エージェントが `main` になっている（`openclaw agents list`） | onboard で `--agent-name jarvis` を付け忘れた。上の「onboard をやり直すとき」 |
 | WSL2 で `ollama.exe list` を実行したら更新が始まった | Ollama のアプリが起動し、新しい版があると自動で更新する。終わるまで API につながらない（数分で戻る）。状態を見るだけなら `curl http://127.0.0.1:11434/api/tags` を使う |
 
 ## 無料 AI の上限の実測（INT-3-2）
