@@ -1,17 +1,16 @@
-import type { Conversation } from '@/lib/chat';
+import { type Conversation, formatUpdatedAt } from '@/lib/chat';
 
 type Props = {
   conversations: Conversation[];
   activeId: string;
   onSelect: (id: string) => void;
   onNew: () => void;
+  /** 今の時刻（今日の会話かどうかを決める） */
+  now: Date;
 };
 
-const timeOf = (iso: string) =>
-  new Date(iso).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
-
 /** 右の列。発言のある会話を新しい順に並べる */
-export function HistoryPanel({ conversations, activeId, onSelect, onNew }: Props) {
+export function HistoryPanel({ conversations, activeId, onSelect, onNew, now }: Props) {
   const items = conversations
     .filter((c) => c.messages.length > 0)
     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -62,7 +61,9 @@ export function HistoryPanel({ conversations, activeId, onSelect, onNew }: Props
               }`}
             >
               <span className="truncate text-sm">{c.title}</span>
-              <span className="font-mono text-[11px] text-slate-400">{timeOf(c.updatedAt)}</span>
+              <span className="font-mono text-[11px] text-slate-400">
+                {formatUpdatedAt(c.updatedAt, now)}
+              </span>
             </button>
           );
         })}

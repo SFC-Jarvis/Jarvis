@@ -28,6 +28,19 @@ export function sessionKeyOf(conversationId: string): string {
   return `web:${conversationId}`;
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** 会話の記録に出す時刻。今日なら「08:41」、今年なら「11/9 08:41」、それより前は年も付ける */
+export function formatUpdatedAt(iso: string, now: Date): string {
+  const d = new Date(iso);
+  const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  if (d.toDateString() === now.toDateString()) return time;
+  const day = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === now.getFullYear()
+    ? `${day} ${time}`
+    : `${d.getFullYear()}/${day} ${time}`;
+}
+
 export function createConversation(id: string, now: Date): Conversation {
   return { id, title: UNTITLED, messages: [], updatedAt: now.toISOString() };
 }

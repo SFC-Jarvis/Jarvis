@@ -224,6 +224,7 @@ export function ChatView({
         activeId={activeId}
         onSelect={select}
         onNew={startNew}
+        now={now()}
       />
     </div>
   );
