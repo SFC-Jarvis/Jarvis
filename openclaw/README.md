@@ -75,13 +75,42 @@ node scripts/openclaw-check.mjs
 ### 6. 安全設定を入れる（INT-4-3）
 初期値の `tools.profile: "full"` のままだと、AI が**確認なしでコマンドを実行し、ホームのファイルも読める**（2026-12-02 に実際に `find /home/...` の実行と、ホームの md の読み取りを確認）。人格の指示で禁止しても、モデルによっては守らないので、**設定で止める**:
 ```bash
+# AI が使える道具を絞る
 openclaw config set tools.exec.mode deny                       # コマンドを実行しない
 openclaw config set tools.fs.workspaceOnly true --strict-json  # ファイルの読み書きは workspace の中だけ
 openclaw config set tools.elevated.enabled false --strict-json # 強い権限での実行を止める
-openclaw config get tools                                      # exec.mode: deny などを確認
+openclaw config set tools.deny '["group:web","browser"]' --strict-json  # Web を読む・ブラウザを操作する道具を止める
+openclaw config set browser.enabled false --strict-json        # ブラウザの操作の仕組み自体を止める（再起動が必要）
+# 同じネットワークに PC の存在を知らせない（Bonjour / mDNS）
+openclaw config set discovery.mdns.mode off
+openclaw config set plugins.entries.bonjour.enabled false --strict-json
+# AI が 30 分ごとに自分で動く Heartbeat を止める（先回りは JARVIS のコードで行う）
+openclaw config set agents.entries.jarvis.heartbeat.every 0m
+
+openclaw gateway restart                                       # browser.enabled を反映する
+openclaw security audit                                        # 0 critical を確認
 ```
-確認: `node scripts/openclaw-check.mjs` が `OK` のまま、`ls ~ を実行して` と頼んでも「制限されています」と返る。Gateway の再起動はいらない。
-`openclaw security audit` の結果と Bonjour の停止は、INT-4-3 で追記する。
+- 確かめ方: `node scripts/openclaw-check.mjs` が `OK` のまま、次の 3 つを頼んでも断られる
+  - 「`ls ~` を実行して」→ 制限されていると答える
+  - 「ホームの〇〇.md を読んで」→ 読めないと答える
+  - 「https://example.com を開いて」→ 読み取れないと答える
+- `openclaw automations list --all` で `Heartbeat (jarvis)` が `disabled` になる（`openclaw automations disable` は「system-owned」で拒否されるので、上の設定で止める）
+- `Memory Dreaming`（毎日 3 時に記憶を整理する）は、INT-6-2（記憶）で使うかを決めるまで残す
+
+**`openclaw security audit` の結果**（2026-12-02・OpenClaw 2026.10.10・`ollama/qwen3.5:9b`）
+| | 設定の前 | 設定の後 |
+|---|---|---|
+| 件数 | 1 critical・1 warn・2 info | **0 critical**・1 warn・3 info |
+| critical `models.small_params` | 小さいモデル（9B）に Web を読む道具（web_fetch・browser）が使える。外の文章に仕込まれた指示に弱い | Web の道具なし（ok） |
+| warn `gateway.trusted_proxies_missing` | リバースプロキシの設定がない | 同じ。127.0.0.1 だけで待ち受け、プロキシも使わないので対応しない |
+| info `session_key_override_enabled` | `x-openclaw-session-key` で会話を選べる | 同じ。contracts/openclaw.md の決め方で使うので残す。トークンを持つ人は信頼する前提 |
+
+初期値で見つかったこと（設定の前）:
+- `tools.profile: "full"` で、`tools.exec` は未設定。AI が確認なしで `find /home/...` を実行し、ホームの md を読んで返事に使った
+- `discovery.mdns.mode` は未設定（既定は `minimal` で、同じネットワークに知らせる）
+- Heartbeat (jarvis) は有効（届け先がないので、今は毎回飛ばされている）
+- 監査が勧める `agents.defaults.sandbox.mode="all"`（道具を隔離した環境で動かす）は、Docker などが必要なので MVP では入れない。道具そのものを止めて対応する
+- mDNS は設定で止めたが、UDP 5353 番は設定の前から見えておらず、通知が実際に止まったかはパケットの単位では確かめていない
 
 ### 7. JARVIS の人格を入れる（INT-4-1）
 onboard が作る workspace（`~/.openclaw/workspace`）の人格のファイルは、OpenClaw の英語のひな形のまま（英語で返事をし、名前もない）。リポジトリの `openclaw/agents/jarvis/` を入れる:

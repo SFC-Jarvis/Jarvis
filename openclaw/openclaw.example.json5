@@ -26,7 +26,12 @@
     exec: { mode: "deny" }, // コマンドを実行しない
     fs: { workspaceOnly: true }, // ファイルの読み書きは workspace の中だけ
     elevated: { enabled: false }, // 強い権限での実行を止める
+    deny: ["group:web", "browser"], // Web を読む・ブラウザを操作する道具を止める（security audit の critical）
   },
+  browser: { enabled: false },
+  // 同じネットワークに PC の存在を知らせない（Bonjour / mDNS。既定は minimal）
+  discovery: { mdns: { mode: "off" } },
+  plugins: { entries: { bonjour: { enabled: false } } },
   agents: {
     defaults: {
       // 基本は Gemini の API の Flash Lite（各自のキー。無料枠は 1 日 500 回。Flash 系は 20 回と少ない）。
@@ -40,6 +45,8 @@
         // 考える途中の文を返事に出さない（INT-4-1。qwen3.5:9b で出ていた）
         thinkingDefault: "off",
         reasoningDefault: "off",
+        // AI が 30 分ごとに自分で動く Heartbeat を止める（先回りは JARVIS のコードで行う。INT-4-3）
+        heartbeat: { every: "0m" },
         // 人格（SOUL.md など）は workspace に node scripts/openclaw-persona.mjs で入れる
       },
     },
