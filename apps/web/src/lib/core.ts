@@ -1,24 +1,60 @@
 /**
  * JARVIS のコア（粒子の球体）の計算と描画。
  * 計算は純粋な関数に分け、描画は canvas 2D の一部だけを使う（テストで偽物を渡せるように）。
- * 設計: docs/design/chat-screen.md「案 2」
+ * 設計: docs/design/chat-screen.md「案 2」・docs/design/chat-screen-review.md（U-2・U-6・U-17）
  */
 
 /** コアの状態 */
 export type CoreMode = 'idle' | 'listening' | 'thinking' | 'speaking';
 
-export const MODE_LABELS: Record<CoreMode, { en: string; ja: string }> = {
-  idle: { en: 'STANDBY', ja: '待機中' },
-  listening: { en: 'LISTENING', ja: '聞いています' },
-  thinking: { en: 'THINKING', ja: '考えています' },
-  speaking: { en: 'SPEAKING', ja: '話しています' },
+/** 状態ごとの名前と記号。色だけで伝えないように、記号と日本語の文字を必ず添える */
+export const MODE_LABELS: Record<CoreMode, { en: string; ja: string; symbol: string }> = {
+  idle: { en: 'STANDBY', ja: '待機中', symbol: '○' },
+  listening: { en: 'LISTENING', ja: '聞いています', symbol: '●' },
+  thinking: { en: 'THINKING', ja: '考えています', symbol: '⋯' },
+  speaking: { en: 'SPEAKING', ja: '話しています', symbol: '▮▮▮' },
 };
+
+/**
+ * 状態の色（背景 #04060a に対してどれも 4.5:1 以上）。
+ * globals.css の --color-state-* と同じ値にする
+ */
+export const STATE_COLORS: Record<CoreMode, string> = {
+  idle: '#94a3b8',
+  listening: '#fb7185',
+  thinking: '#a78bfa',
+  speaking: '#38bdf8',
+};
+
+/** タブの題名。待機中は名前だけ、それ以外は状態を前に出す（例: 「● 聞いています — JARVIS」） */
+export function tabTitle(mode: CoreMode): string {
+  if (mode === 'idle') return 'JARVIS';
+  const { symbol, ja } = MODE_LABELS[mode];
+  return `${symbol} ${ja} — JARVIS`;
+}
 
 export type Vec3 = { x: number; y: number; z: number };
 export type CorePoint = Vec3 & { seed: number };
+export type Rgb = [number, number, number];
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
-const DEFAULT_RGB: [number, number, number] = [0x38, 0xbd, 0xf8];
+const DEFAULT_RGB: Rgb = [0x38, 0xbd, 0xf8];
+
+/** 点の数の下限と上限。小さい球体は少なく、大きい球体は多く描く */
+export const MIN_POINTS = 400;
+export const MAX_POINTS = 1100;
+const MIN_POINTS_SIZE = 144;
+const MAX_POINTS_SIZE = 400;
+
+/**
+ * 描く大きさ（CSS の px）に合わせた点の数（400〜1100）。
+ * 大きさが少し変わるたびに点を作り直さないよう、100 個きざみにする
+ */
+export function pointCountFor(size: number): number {
+  const t = (size - MIN_POINTS_SIZE) / (MAX_POINTS_SIZE - MIN_POINTS_SIZE);
+  const raw = MIN_POINTS + Math.min(1, Math.max(0, t)) * (MAX_POINTS - MIN_POINTS);
+  return Math.round(raw / 100) * 100;
+}
 
 /** 半径 1 の球面に、点をむらなく並べる（フィボナッチ球） */
 export function spherePoints(count: number, random: () => number = Math.random): CorePoint[] {
@@ -127,12 +163,35 @@ export function orbitLevel(motion: CoreMotion): number {
   return Math.min(1, motion.weights.thinking + 0.6 * motion.weights.speaking);
 }
 
-export function hexToRgb(hex: string): [number, number, number] {
+export function hexToRgb(hex: string): Rgb {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
   if (!m?.[1]) return DEFAULT_RGB;
   const h = m[1].length === 3 ? Array.from(m[1], (c) => c + c).join('') : m[1];
   const n = Number.parseInt(h, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/**
+ * 状態の色を、混ざり具合（weights）に合わせて混ぜる。
+ * 状態が切り替わる途中も、点の色が前の状態の色から次の状態の色へ滑らかに移る
+ */
+export function blendStateColor(
+  weights: Record<CoreMode, number>,
+  colors: Record<CoreMode, string> = STATE_COLORS,
+): Rgb {
+  const total = MODES.reduce((acc, m) => acc + Math.max(0, weights[m]), 0);
+  if (total <= 0) return hexToRgb(colors.idle);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (const m of MODES) {
+    const w = Math.max(0, weights[m]) / total;
+    const [cr, cg, cb] = hexToRgb(colors[m]);
+    r += cr * w;
+    g += cg * w;
+    b += cb * w;
+  }
+  return [Math.round(r), Math.round(g), Math.round(b)];
 }
 
 /** 描画に使う canvas 2D の一部 */
@@ -152,21 +211,26 @@ export type CoreCanvas = Pick<
 
 const ORBIT_COUNT = 140;
 
-/** 時刻 t（秒）・動き motion のコアを、size × size の正方形に描く */
+/** 点の大きさを決めるときの基準の大きさ（この大きさで点の半径が 1 倍） */
+const DOT_BASE_SIZE = 420;
+
+/** 時刻 t（秒）・動き motion のコアを、色 rgb で size × size の正方形に描く */
 export function drawCore(
   ctx: CoreCanvas,
   points: CorePoint[],
   motion: CoreMotion,
   t: number,
-  accent: string,
+  rgb: Rgb,
   size: number,
 ): void {
-  const [r, g, b] = hexToRgb(accent);
+  const [r, g, b] = rgb;
   const color = (a: number) => `rgba(${r},${g},${b},${a.toFixed(3)})`;
   const w = motion.weights;
   const active = 1 - w.idle;
   const c = size / 2;
   const radius = size * 0.31 * mix(w, SCALE);
+  // 小さい球体では点も小さくし、つぶれて見えないようにする
+  const dot = Math.min(1.2, Math.max(0.5, size / DOT_BASE_SIZE));
 
   ctx.clearRect(0, 0, size, size);
   const glow = ctx.createRadialGradient(c, c, 0, c, c, radius * 1.25);
@@ -186,7 +250,7 @@ export function drawCore(
     ctx.arc(
       c + q.x * radius * d * persp * 1.6,
       c + q.y * radius * d * persp * 1.6,
-      0.5 + 1.3 * depth,
+      (0.5 + 1.3 * depth) * dot,
       0,
       Math.PI * 2,
     );
@@ -203,7 +267,7 @@ export function drawCore(
     const front = (Math.sin(a) + 1) / 2;
     ctx.fillStyle = color((0.15 + 0.4 * front) * level);
     ctx.beginPath();
-    ctx.arc(c + Math.cos(a) * rx, c + Math.sin(a) * ry, 0.9, 0, Math.PI * 2);
+    ctx.arc(c + Math.cos(a) * rx, c + Math.sin(a) * ry, 0.9 * dot, 0, Math.PI * 2);
     ctx.fill();
   }
 }

@@ -1,10 +1,113 @@
 @import "tailwindcss";
 
-/* 案 2（コア）の背景: ほぼ黒に、薄い光と方眼 */
+/*
+ * 画面の決まり（docs/design/chat-screen-review.md U-1・U-2・U-8）。
+ * 文字の大きさ・状態の色・動きの時間はここだけで決め、部品ではクラス（text-caption など）で使う。
+ */
+@theme {
+  /* 文字は 5 段階（大きさ / 行の高さ） */
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-meta: 14px;
+  --text-meta--line-height: 20px;
+  --text-body: 16px;
+  --text-body--line-height: 28px;
+  --text-lead: 20px;
+  --text-lead--line-height: 32px;
+  --text-display: 28px;
+  --text-display--line-height: 40px;
+
+  /* 英字の字間は 2 種類だけ（日本語には使わない） */
+  --tracking-caps: 0.16em;
+  --tracking-logo: 0.4em;
+
+  /* 背景と、状態の色（lib/core.ts の STATE_COLORS と同じ値） */
+  --color-ink: #04060a;
+  --color-state-idle: #94a3b8;
+  --color-state-listening: #fb7185;
+  --color-state-thinking: #a78bfa;
+  --color-state-speaking: #38bdf8;
+  --color-focus: #7dd3fc;
+
+  /* 動きは 3 つの時間と 1 つの加減速にそろえる */
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --motion-slow: 400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* 長い文の 1 行の目安（38 字くらい） */
+  --container-measure: 38em;
+
+  --animate-ripple: jv-ripple 1.6s var(--ease-standard) infinite;
+  --animate-rise: jv-rise var(--motion-slow) var(--ease-standard) both;
+
+  @keyframes jv-ripple {
+    from {
+      opacity: 0.6;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.5);
+    }
+  }
+
+  @keyframes jv-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* 今の状態の色。部品では text-state・bg-state/10・ring-state などで使う */
+@theme inline {
+  --color-state: var(--state);
+}
+
+/* 状態の色を変数にして、切り替えるときは札・文字・背景の光・リングが一緒に滑らかに変わる */
+@property --state {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #94a3b8;
+}
+
+[data-state] {
+  --state: var(--color-state-idle);
+  transition: --state var(--motion-slow) var(--ease-standard);
+}
+[data-state="listening"] {
+  --state: var(--color-state-listening);
+}
+[data-state="thinking"] {
+  --state: var(--color-state-thinking);
+}
+[data-state="speaking"] {
+  --state: var(--color-state-speaking);
+}
+
+/* フォーカスの枠は全体で同じにする（U-12） */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * 背景: ほぼ黒に方眼と、球体の位置に合わせた光（U-16）。光は状態の色で薄く染める。
+ * 光の位置は画面の形ごとに球体のおおよその中心に置く
+ */
 .jv-backdrop {
-  background-color: #04060a;
+  --glow-x: 50%;
+  --glow-y: 24%;
+  background-color: var(--color-ink);
   background-image:
-    radial-gradient(circle at 42% 40%, rgb(56 189 248 / 0.1), transparent 55%),
+    radial-gradient(
+      circle at var(--glow-x) var(--glow-y),
+      color-mix(in srgb, var(--state) 14%, transparent),
+      transparent 55%
+    ),
     linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgb(148 163 184 / 0.04) 1px, transparent 1px);
   background-size:
@@ -12,8 +115,48 @@
     48px 48px,
     48px 48px;
 }
+@media (min-width: 768px) {
+  .jv-backdrop {
+    --glow-x: calc((100% - 320px) / 2);
+    --glow-y: 36%;
+  }
+}
+@media (min-width: 1280px) {
+  .jv-backdrop {
+    --glow-x: calc((100% - 320px) * 0.2);
+    --glow-y: 44%;
+  }
+}
 
-/* コアの周りのリングをゆっくり回す */
+/* 球体の大きさは画面に合わせる（U-6）。全文を開いたときは 96px */
+.jv-core-size {
+  --core-size: clamp(144px, min(30vh, 60vw), 320px);
+  width: var(--core-size);
+  height: var(--core-size);
+  transition:
+    width var(--motion-slow) var(--ease-standard),
+    height var(--motion-slow) var(--ease-standard);
+}
+@media (min-width: 768px) {
+  .jv-core-size {
+    --core-size: clamp(200px, min(44vh, 34vw), 480px);
+  }
+}
+.jv-core-size[data-compact] {
+  --core-size: 96px;
+}
+
+/* 会話の一覧の上端をぼかす（前の会話が上に薄く続いていると分かるように） */
+.jv-fade-top {
+  mask-image: linear-gradient(to bottom, transparent, #000 48px);
+}
+
+/* 日本語は文節で改行する（U-14） */
+.jv-phrase {
+  word-break: auto-phrase;
+}
+
+/* コアの周りのリング。考えている間だけ、速く回る輪を重ねる（U-8） */
 @keyframes jv-spin {
   to {
     transform: rotate(360deg);
@@ -21,20 +164,37 @@
 }
 
 .jv-spin-slow,
-.jv-spin-reverse {
+.jv-spin-reverse,
+.jv-spin-fast {
   transform-box: fill-box;
   transform-origin: center;
-  animation: jv-spin 80s linear infinite;
 }
 
-.jv-spin-reverse {
-  animation-duration: 40s;
-  animation-direction: reverse;
+.jv-ring-fast {
+  opacity: 0;
+  transition: opacity var(--motion-slow) var(--ease-standard);
+}
+[data-mode="thinking"] .jv-ring-fast {
+  opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .jv-spin-slow,
+@media (prefers-reduced-motion: no-preference) {
+  .jv-spin-slow {
+    animation: jv-spin 80s linear infinite;
+  }
   .jv-spin-reverse {
-    animation: none;
+    animation: jv-spin 40s linear infinite reverse;
+  }
+  .jv-spin-fast {
+    animation: jv-spin 6s linear infinite;
+  }
+}
+
+/* 動きを減らす設定では、色の切り替えも一瞬にする */
+@media (prefers-reduced-motion: reduce) {
+  [data-state],
+  .jv-core-size,
+  .jv-ring-fast {
+    transition: none;
   }
 }

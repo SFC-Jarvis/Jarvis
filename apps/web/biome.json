@@ -1,0 +1,16 @@
+{
+  "$schema": "../../node_modules/@biomejs/biome/configuration_schema.json",
+  "root": false,
+  "extends": "//",
+  "files": {
+    "includes": [
+      "**",
+      "!**/.next",
+      "!**/node_modules",
+      "!**/coverage",
+      "!**/generated",
+      "!**/next-env.d.ts"
+    ]
+  },
+  "css": { "parser": { "tailwindDirectives": true } }
+}

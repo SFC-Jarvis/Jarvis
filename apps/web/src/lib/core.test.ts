@@ -1,18 +1,39 @@
 import {
+  blendStateColor,
   type CoreCanvas,
   type CoreMode,
   displacement,
   drawCore,
   hexToRgb,
   initialMotion,
+  MAX_POINTS,
+  MIN_POINTS,
   MODE_LABELS,
   orbitLevel,
+  pointCountFor,
+  type Rgb,
   rotate,
+  STATE_COLORS,
   spherePoints,
   stepMotion,
+  tabTitle,
 } from './core';
 
 const length = (p: { x: number; y: number; z: number }) => Math.hypot(p.x, p.y, p.z);
+const SKY: Rgb = [0x38, 0xbd, 0xf8];
+
+/** WCAG の相対輝度とコントラスト比（テストで色の約束を確かめるため） */
+const luminance = ([r, g, b]: Rgb) => {
+  const ch = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+};
+const contrast = (a: Rgb, b: Rgb) => {
+  const [la, lb] = [luminance(a), luminance(b)];
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+};
 
 /** いろいろな時刻で揺れの大きさ（1 からのずれ）の最大を測る */
 const maxSwing = (mode: CoreMode) => {
@@ -82,11 +103,74 @@ describe('displacement', () => {
 });
 
 describe('MODE_LABELS', () => {
-  it('状態ごとに英語と日本語の名前がある', () => {
-    expect(MODE_LABELS.thinking).toEqual({ en: 'THINKING', ja: '考えています' });
-    expect(MODE_LABELS.speaking.en).toBe('SPEAKING');
-    expect(MODE_LABELS.idle.en).toBe('STANDBY');
-    expect(MODE_LABELS.listening).toEqual({ en: 'LISTENING', ja: '聞いています' });
+  it('状態ごとに英語と日本語の名前と記号がある', () => {
+    expect(MODE_LABELS.thinking).toEqual({ en: 'THINKING', ja: '考えています', symbol: '⋯' });
+    expect(MODE_LABELS.speaking).toEqual({ en: 'SPEAKING', ja: '話しています', symbol: '▮▮▮' });
+    expect(MODE_LABELS.idle).toEqual({ en: 'STANDBY', ja: '待機中', symbol: '○' });
+    expect(MODE_LABELS.listening).toEqual({ en: 'LISTENING', ja: '聞いています', symbol: '●' });
+  });
+
+  it('記号は状態ごとにすべて違う（色だけで区別しない）', () => {
+    const symbols = Object.values(MODE_LABELS).map((l) => l.symbol);
+    expect(new Set(symbols).size).toBe(symbols.length);
+  });
+});
+
+describe('STATE_COLORS', () => {
+  it('状態ごとに違う色で、どれも背景 #04060a に対して 4.5:1 以上', () => {
+    const colors = Object.values(STATE_COLORS);
+    expect(new Set(colors).size).toBe(colors.length);
+    for (const c of colors) {
+      expect(contrast(hexToRgb(c), hexToRgb('#04060a'))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe('tabTitle', () => {
+  it('待機中は名前だけ', () => {
+    expect(tabTitle('idle')).toBe('JARVIS');
+  });
+
+  it('それ以外は記号と状態を前に出す', () => {
+    expect(tabTitle('listening')).toBe('● 聞いています — JARVIS');
+    expect(tabTitle('thinking')).toBe('⋯ 考えています — JARVIS');
+  });
+});
+
+describe('pointCountFor', () => {
+  it('小さい球体は 400 個、大きい球体は 1100 個', () => {
+    expect(pointCountFor(96)).toBe(MIN_POINTS);
+    expect(pointCountFor(144)).toBe(MIN_POINTS);
+    expect(pointCountFor(400)).toBe(MAX_POINTS);
+    expect(pointCountFor(2000)).toBe(MAX_POINTS);
+  });
+
+  it('途中の大きさでは 100 個きざみで増える', () => {
+    const n = pointCountFor(272);
+    expect(n % 100).toBe(0);
+    expect(n).toBeGreaterThan(MIN_POINTS);
+    expect(n).toBeLessThan(MAX_POINTS);
+    expect(pointCountFor(300)).toBeGreaterThanOrEqual(pointCountFor(200));
+  });
+});
+
+describe('blendStateColor', () => {
+  it('1 つの状態だけなら、その状態の色そのもの', () => {
+    expect(blendStateColor(initialMotion('listening').weights)).toEqual(
+      hexToRgb(STATE_COLORS.listening),
+    );
+    expect(blendStateColor(initialMotion('idle').weights)).toEqual(hexToRgb(STATE_COLORS.idle));
+  });
+
+  it('切り替えの途中は、2 つの色の間になる', () => {
+    const colors = { idle: '#000000', listening: '#ffffff', thinking: '#000', speaking: '#000' };
+    const half = { idle: 0.5, listening: 0.5, thinking: 0, speaking: 0 };
+    expect(blendStateColor(half, colors)).toEqual([128, 128, 128]);
+  });
+
+  it('混ざり具合がすべて 0 なら、待機の色にする', () => {
+    const none = { idle: 0, listening: 0, thinking: 0, speaking: 0 };
+    expect(blendStateColor(none)).toEqual(hexToRgb(STATE_COLORS.idle));
   });
 });
 
@@ -104,14 +188,7 @@ describe('hexToRgb', () => {
 describe('drawCore', () => {
   it('点の数だけ円を描く（待機中）', () => {
     const ctx = fakeCanvas();
-    drawCore(
-      ctx as unknown as CoreCanvas,
-      spherePoints(40),
-      initialMotion('idle'),
-      1,
-      '#38bdf8',
-      420,
-    );
+    drawCore(ctx as unknown as CoreCanvas, spherePoints(40), initialMotion('idle'), 1, SKY, 420);
     expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 420, 420);
     expect(ctx.arc).toHaveBeenCalledTimes(40);
   });
@@ -120,16 +197,25 @@ describe('drawCore', () => {
     const idle = fakeCanvas();
     const thinking = fakeCanvas();
     const points = spherePoints(40);
-    drawCore(idle as unknown as CoreCanvas, points, initialMotion('idle'), 1, '#38bdf8', 420);
-    drawCore(
-      thinking as unknown as CoreCanvas,
-      points,
-      initialMotion('thinking'),
-      1,
-      '#38bdf8',
-      420,
-    );
+    drawCore(idle as unknown as CoreCanvas, points, initialMotion('idle'), 1, SKY, 420);
+    drawCore(thinking as unknown as CoreCanvas, points, initialMotion('thinking'), 1, SKY, 420);
     expect(thinking.arc.mock.calls.length).toBeGreaterThan(idle.arc.mock.calls.length);
+  });
+
+  it('渡した色で点を塗る', () => {
+    const ctx = fakeCanvas();
+    drawCore(ctx as unknown as CoreCanvas, spherePoints(1), initialMotion('idle'), 1, SKY, 420);
+    expect(String(ctx.fillStyle)).toMatch(/^rgba\(56,189,248,/);
+  });
+
+  it('小さく描くときは、点も小さくする', () => {
+    const big = fakeCanvas();
+    const small = fakeCanvas();
+    const points = spherePoints(1);
+    drawCore(big as unknown as CoreCanvas, points, initialMotion('idle'), 1, SKY, 420);
+    drawCore(small as unknown as CoreCanvas, points, initialMotion('idle'), 1, SKY, 96);
+    const radiusOf = (c: ReturnType<typeof fakeCanvas>) => Number(c.arc.mock.calls[0]?.[2]);
+    expect(radiusOf(small)).toBeLessThan(radiusOf(big));
   });
 });
 
