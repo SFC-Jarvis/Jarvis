@@ -39,17 +39,18 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
 - [~] QA-3-1 [S] 手順書に自分の部品の導入手順を追記する（docs/SETUP.md）
   - 完了条件: 手順書だけで、他の人が自分の部品を動かせる
   - 残り: C（OpenClaw・Ollama）の手順は追記済み（PR #11）。A・B が手順書どおりに動かせるかの確認（QA-4-3・QA-4-4）
-- [ ] QA-3-2 [S] 体験の測り方（応答時間・使いやすさ）を決める @B
+- [x] QA-3-2 [S] 体験の測り方（応答時間・使いやすさ）を決める @B
   - 完了条件: 測り方が docs/qa/ にある
 
 ## p4 第4回（第8週）画面と声で会話できる
-- [ ] QA-4-1 [M] 会話のテストシナリオ（10 問）を docs/qa/ に作って実行する @B
+- [~] QA-4-1 [M] 会話のテストシナリオ（10 問）を docs/qa/ に作って実行する @B
   - 完了条件: 全員の PC でシナリオが通る
+  - 残り: A・C の PC で docs/qa/scenarios.md を実行する（B は 10 問すべて ○）
 - [ ] QA-4-2 [S] セキュリティ確認（127.0.0.1 だけで待ち受けているか、キーの管理） @A
   - 完了条件: 確認表に問題がない
 - [ ] QA-4-3 [S] 手順書（docs/SETUP.md・openclaw/README.md）だけで OpenClaw を入れ、`node scripts/openclaw-check.mjs` を実行する。詰まった所を C に伝える @A
   - 完了条件: 自分の PC で `OK` が出た（QA-3-1 の確認）
-- [ ] QA-4-4 [S] 手順書（docs/SETUP.md・openclaw/README.md）だけで OpenClaw を入れ、`node scripts/openclaw-check.mjs` を実行する。詰まった所を C に伝える @B
+- [x] QA-4-4 [S] 手順書（docs/SETUP.md・openclaw/README.md）だけで OpenClaw を入れ、`node scripts/openclaw-check.mjs` を実行する。詰まった所を C に伝える @B
   - 完了条件: 自分の PC で `OK` が出た（QA-3-1 の確認）
 
 ## p5 第5回（第9週）タスクと予定を管理できる
