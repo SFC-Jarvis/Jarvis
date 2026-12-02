@@ -1,6 +1,6 @@
 ---
 description: main が更新されたときに使う。最新の main を自分のブランチに取り込む（ぶつかった箇所の解決も手伝う）
-allowed-tools: Bash(git status:*), Bash(git fetch:*), Bash(git rebase:*), Bash(git log:*), Bash(git diff:*), Bash(git add:*), Bash(git branch:*), Bash(git push --force-with-lease:*), Bash(pnpm check), Bash(pnpm install:*), Bash(uv sync:*), Bash(gh pr view:*), Bash(gh pr edit:*), Read, Edit
+allowed-tools: Bash(node scripts/openclaw-setup.mjs:*), Bash(git status:*), Bash(git fetch:*), Bash(git rebase:*), Bash(git log:*), Bash(git diff:*), Bash(git add:*), Bash(git branch:*), Bash(git push --force-with-lease:*), Bash(pnpm check), Bash(pnpm install:*), Bash(uv sync:*), Bash(gh pr view:*), Bash(gh pr edit:*), Read, Edit
 ---
 
 # 最新の main を取り込む
@@ -23,6 +23,9 @@ allowed-tools: Bash(git status:*), Bash(git fetch:*), Bash(git rebase:*), Bash(g
    - 解決したら `git add` → `git rebase --continue` を実行する。
 4. **依存が変わっていたら入れ直す。**
    - package.json・pnpm-lock.yaml・uv.lock が変わっていたら、`pnpm install` と各サービスの `uv sync` を実行する。
+4.5. **OpenClaw の安全設定と人格をそろえる。**
+   - `node scripts/openclaw-setup.mjs` を実行する（openclaw/README.md の手順 6・7。足りない分だけ入れる。OpenClaw がない PC では何もしない）。
+   - 入れた設定・再起動・注意が出たら、6. の要約に 1 行で足す。
 5. **確認して Push する。**
    - `pnpm check` が通ることを確認する。
    - `git push --force-with-lease` を実行する（自分の作業ブランチだけ）。
