@@ -2,6 +2,8 @@
 
 担当: B ／ 状態: **全員で確認済み（案 2 を採用）** ／ 実装: WEB-3-2（モック）→ WEB-4-1（OpenClaw とつなぐ）
 
+2026-12-02 の見直し案は [chat-screen-review.md](chat-screen-review.md)（B の確認待ち）
+
 見た目の案（案 2 コア 3 枚・案 1 チャット型 3 枚）: https://claude.ai/artifact/Ss8max8V6KftSS5qrbZ4nH
 
 JARVIS の会話画面の設計。案は 2 つあり、**案 2（コア）を第一候補**にする。案 1 は ChatGPT 型の比較用。
