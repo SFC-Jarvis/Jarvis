@@ -65,10 +65,11 @@ export function coreTargetSize(width: number, height: number, compact: boolean):
 }
 
 /**
- * 本体の下の入力欄（マイク 52px と上の余白 12px と余裕 8px）に取っておく高さ。下の余白は本体の padding
- * （測る大きさに入らない）。確認 7 で入力欄の上の余白を +8px。2 列では球体の下に入力欄がないので使わない
+ * 本体の下の入力欄（マイク 48px と上の余白 12px と余裕 8px）に取っておく高さ。下の余白は本体の padding
+ * （測る大きさに入らない。確認 10 で画面の高さに応じて 24〜48px）。確認 7 で入力欄の上の余白を +8px。
+ * 2 列では球体の下に入力欄がないので使わない
  */
-export const COMPOSER_RESERVE = 72;
+export const COMPOSER_RESERVE = 68;
 /** 2 列のときの球体の列の幅（本体の 40%。ChatView の wide:w-2/5 と同じ。会話の列を広くする: オーナーの確認 9） */
 const WIDE_COLUMN = 0.4;
 

@@ -270,141 +270,152 @@ export function Composer({
         </button>
       )}
       {/*
-       * 入力欄はガラスの面（半透明・ぼかし・上端の光の線・影。オーナーの確認 3）。
-       * 文・送信（止める）・マイクを 1 つの面の中に並べ、面は会話の列と同じ幅（オーナーの確認 9）。
-       * 文が複数行に伸びても、ボタンは下の行にそろえる
+       * 入力欄（ガラスの面。オーナーの確認 3）とマイクを 1 つの行に並べ、行の幅を会話の列にそろえる（オーナーの確認 9）。
+       * マイクは面の外の右隣で、面と縦の中心をそろえる（オーナーの確認 10）。文が複数行に伸びても、送信は下の行
        */}
-      <div className="jv-glass jv-glass-input relative flex w-full items-end gap-1 rounded-field border border-sky-400/35 p-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
-        <div className="relative flex min-w-0 grow items-center self-stretch">
-          <textarea
-            ref={setBox}
-            aria-label="メッセージ"
-            aria-describedby={shownSuggestion ? suggestionId : undefined}
-            rows={1}
-            value={value}
-            onChange={(e) => {
-              // 自分で書き直したら、履歴をたどるのをやめる（次の ↑ でその文を打ちかけとして残す）
-              setHistoryAt(null);
-              onChange(e.target.value);
-            }}
-            onKeyDown={onKeyDown}
-            // 提案と重ならないよう、提案を出している間は案内の文を消す
-            placeholder={shownSuggestion ? '' : 'JARVIS に話しかける'}
-            className="field-sizing-content max-h-40 min-w-0 grow resize-none bg-transparent py-1 text-body text-slate-100 placeholder:text-slate-400 focus-visible:outline-none"
-          />
-          {shownSuggestion && (
-            <>
-              {/* 入力欄の中の薄い文字（ゴーストテキスト）。タップで入る。読み上げは下の説明で伝える */}
-              <span
-                aria-hidden="true"
-                data-testid="suggestion-ghost"
-                // タップは下の入力欄に通す（入力欄をタップしただけで提案が入らないように）
-                className="pointer-events-none absolute inset-0 truncate py-1 text-body text-slate-400"
-              >
-                {shownSuggestion}
-              </span>
-              <span id={suggestionId} className="sr-only">
-                {`続きの提案: ${shownSuggestion}（右矢印・Tab・Enter のどれかで入力）`}
-              </span>
-            </>
-          )}
-        </div>
-        {shownSuggestion && (
-          // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さず、
-          // 入力欄の上のチップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
-          <button
-            type="button"
-            aria-label="提案を入力"
-            onClick={accept}
-            className="hidden shrink-0 items-center rounded-chip px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
-          >
-            <kbd className={KEY_CLASS}>→</kbd>
-            {'・'}
-            <kbd className={KEY_CLASS}>Tab</kbd>
-            {'・'}
-            <kbd className={KEY_CLASS}>Enter</kbd>
-            {' のどれかで入力'}
-          </button>
-        )}
-        {stoppable ? (
-          <Tooltip label="返事を止める（Esc）">
-            {(tip) => (
-              // 送信ボタンと同じ場所・同じ大きさで「止める」（■）にする（オーナーの確認 9）
-              <button
-                {...tip}
-                type="button"
-                aria-label="止める"
-                onClick={onStop}
-                className="group/send mb-0.5 flex size-11 shrink-0 items-center justify-center rounded-full"
-              >
-                <span className="flex size-btn-md items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
-                  <Icon kind="stop" />
-                </span>
-              </button>
-            )}
-          </Tooltip>
-        ) : (
-          <Tooltip label="送信（Enter）">
-            {(tip) => (
-              // 見た目は 40px（btn-md）、押せる範囲は余白で 44px
-              <button
-                {...tip}
-                type="button"
-                aria-label="送信"
-                onClick={send}
-                disabled={!canSend}
-                className="group/send mb-0.5 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3）。＋ と同じ 40px の丸（確認 9） */}
-                <span className="flex size-btn-md items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
-                  <Icon kind="send" />
-                </span>
-              </button>
-            )}
-          </Tooltip>
-        )}
-        {/* 録音の経過時間はマイクの上に重ねて出す（並びの外に置き、出し入れで入力欄の幅が変わらない） */}
-        <span
-          data-testid="mic-elapsed"
-          className="pointer-events-none absolute right-1 bottom-full mb-1 font-mono text-caption tracking-mono text-emerald-300 tabular-nums"
-        >
-          {kind === 'listening' ? formatElapsed(elapsed) : ''}
-        </span>
-        <Tooltip label={mic.tip} align="end">
-          {(tip) => (
-            <button
-              {...tip}
-              type="button"
-              aria-label={mic.name}
-              aria-disabled={micLocked || undefined}
-              onClick={() => {
-                if (!micLocked) onMic();
+      <div className="flex w-full items-center gap-2">
+        <div className="jv-glass jv-glass-input flex min-w-0 grow items-end gap-1 rounded-field border border-sky-400/35 p-0.5 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+          <div className="relative flex min-w-0 grow items-center self-stretch">
+            <textarea
+              ref={setBox}
+              aria-label="メッセージ"
+              aria-describedby={shownSuggestion ? suggestionId : undefined}
+              rows={1}
+              value={value}
+              onChange={(e) => {
+                // 自分で書き直したら、履歴をたどるのをやめる（次の ↑ でその文を打ちかけとして残す）
+                setHistoryAt(null);
+                onChange(e.target.value);
               }}
-              disabled={kind === 'busy'}
-              className="group/mic relative flex shrink-0 flex-col items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait"
+              onKeyDown={onKeyDown}
+              // 提案と重ならないよう、提案を出している間は案内の文を消す
+              placeholder={shownSuggestion ? '' : 'JARVIS に話しかける'}
+              className="field-sizing-content max-h-40 min-w-0 grow resize-none bg-transparent py-1 text-body text-slate-100 placeholder:text-slate-400 focus-visible:outline-none"
+            />
+            {shownSuggestion && (
+              <>
+                {/* 入力欄の中の薄い文字（ゴーストテキスト）。タップで入る。読み上げは下の説明で伝える */}
+                <span
+                  aria-hidden="true"
+                  data-testid="suggestion-ghost"
+                  // タップは下の入力欄に通す（入力欄をタップしただけで提案が入らないように）
+                  className="pointer-events-none absolute inset-0 truncate py-1 text-body text-slate-400"
+                >
+                  {shownSuggestion}
+                </span>
+                <span id={suggestionId} className="sr-only">
+                  {`続きの提案: ${shownSuggestion}（右矢印・Tab・Enter のどれかで入力）`}
+                </span>
+              </>
+            )}
+          </div>
+          {shownSuggestion && (
+            // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さず、
+            // 入力欄の上のチップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
+            <button
+              type="button"
+              aria-label="提案を入力"
+              onClick={accept}
+              className="hidden shrink-0 items-center rounded-chip px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
             >
-              <span
-                className={`relative flex size-btn-lg items-center justify-center jv-raise rounded-full border [--jv-raise-color-duration:var(--motion-base)] ${MIC_CLASS[kind]}`}
-              >
-                {kind === 'listening' && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 hidden rounded-full border-2 border-emerald-300 motion-safe:block motion-safe:animate-ripple"
-                  />
-                )}
-                <Icon
-                  kind={
-                    kind === 'listening' || kind === 'speaking'
-                      ? 'stop'
-                      : micOff
-                        ? 'mic-off'
-                        : 'mic'
-                  }
-                />
-              </span>
+              <kbd className={KEY_CLASS}>→</kbd>
+              {'・'}
+              <kbd className={KEY_CLASS}>Tab</kbd>
+              {'・'}
+              <kbd className={KEY_CLASS}>Enter</kbd>
+              {' のどれかで入力'}
             </button>
           )}
-        </Tooltip>
+          {stoppable ? (
+            <Tooltip label="返事を止める（Esc）">
+              {(tip) => (
+                // 送信ボタンと同じ場所・同じ大きさで「止める」（■）にする（オーナーの確認 9）
+                <button
+                  {...tip}
+                  type="button"
+                  aria-label="止める"
+                  onClick={onStop}
+                  className="group/send flex size-11 shrink-0 items-center justify-center rounded-full"
+                >
+                  {/* 送信と同じ形: 丸で囲わないアイコンだけ（オーナーの確認 10） */}
+                  <span
+                    className={`flex size-btn-md items-center justify-center rounded-full transition-colors duration-(--motion-fast) ease-standard group-hover/send:bg-white/8 group-focus-visible/send:bg-white/8 text-sky-300`}
+                  >
+                    <Icon kind="stop" />
+                  </span>
+                </button>
+              )}
+            </Tooltip>
+          ) : (
+            <Tooltip label="送信（Enter）">
+              {(tip) => (
+                // 見た目は 40px（btn-md）、押せる範囲は余白で 44px
+                <button
+                  {...tip}
+                  type="button"
+                  aria-label="送信"
+                  onClick={send}
+                  disabled={!canSend}
+                  className="group/send flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed"
+                >
+                  {/*
+                   * 丸で囲わないアイコンだけ（オーナーの確認 10）。hover・フォーカスのときだけ薄い面。
+                   * 入力があるときだけ JARVIS の水色、空なら薄い色（押せないことを色で伝え、名前は disabled で伝わる）
+                   */}
+                  <span
+                    className={`flex size-btn-md items-center justify-center rounded-full transition-colors duration-(--motion-fast) ease-standard group-hover/send:bg-white/8 group-focus-visible/send:bg-white/8 ${canSend ? 'text-sky-300' : 'text-slate-500'}`}
+                  >
+                    <Icon kind="send" />
+                  </span>
+                </button>
+              )}
+            </Tooltip>
+          )}
+        </div>
+        <div className="relative shrink-0">
+          {/* 録音の経過時間はマイクの上に重ねて出す（並びの外に置き、出し入れで入力欄の幅が変わらない） */}
+          <span
+            data-testid="mic-elapsed"
+            className="pointer-events-none absolute right-0 bottom-full mb-1 font-mono text-caption tracking-mono text-emerald-300 tabular-nums"
+          >
+            {kind === 'listening' ? formatElapsed(elapsed) : ''}
+          </span>
+          <Tooltip label={mic.tip} align="end">
+            {(tip) => (
+              <button
+                {...tip}
+                type="button"
+                aria-label={mic.name}
+                aria-disabled={micLocked || undefined}
+                onClick={() => {
+                  if (!micLocked) onMic();
+                }}
+                disabled={kind === 'busy'}
+                className="group/mic relative flex shrink-0 flex-col items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait"
+              >
+                <span
+                  className={`relative flex size-btn-lg items-center justify-center jv-raise rounded-full border [--jv-raise-color-duration:var(--motion-base)] ${MIC_CLASS[kind]}`}
+                >
+                  {kind === 'listening' && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 hidden rounded-full border-2 border-emerald-300 motion-safe:block motion-safe:animate-ripple"
+                    />
+                  )}
+                  <Icon
+                    kind={
+                      kind === 'listening' || kind === 'speaking'
+                        ? 'stop'
+                        : micOff
+                          ? 'mic-off'
+                          : 'mic'
+                    }
+                  />
+                </span>
+              </button>
+            )}
+          </Tooltip>
+        </div>
       </div>
     </div>
   );

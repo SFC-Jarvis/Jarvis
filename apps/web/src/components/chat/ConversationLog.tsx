@@ -227,8 +227,9 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
       className="jv-fade relative flex min-h-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
     >
       {messages.length === 0 ? (
-        // 挨拶と例は、空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）
-        <div className="mt-auto flex flex-col items-center gap-4 pb-4 text-center">
+        // 挨拶と例は、空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）。
+        // 2 列では一覧の上下中央（入力欄の分だけ上にずれた中心が、球体の中心とそろう。オーナーの確認 10）
+        <div className="mt-auto flex flex-col items-center gap-4 pb-4 text-center wide:my-auto wide:pb-0">
           <p className="text-display font-light text-slate-100">何をしましょうか？</p>
           <div className="flex flex-wrap justify-center gap-2">
             {SUGGESTIONS.map((s) => (

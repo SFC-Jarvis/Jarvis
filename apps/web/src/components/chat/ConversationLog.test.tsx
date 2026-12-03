@@ -282,6 +282,12 @@ describe('ConversationLog', () => {
     expect(greeting?.parentElement).toBe(log());
   });
 
+  it('2 列のときは、挨拶と例を一覧の上下中央（球体と同じ高さ）に置く。入力欄は下のまま（オーナーの確認 10）', () => {
+    render(<ConversationLog messages={[]} full onPick={vi.fn()} />);
+    const greeting = screen.getByText('何をしましょうか？').parentElement;
+    expect(greeting).toHaveClass('wide:my-auto', 'wide:pb-0');
+  });
+
   it('開いたときは一番下を見せる。上を読んでいるときは、返事が来ても動かさない', () => {
     const first = [jarvis('はい')];
     const { rerender } = render(<ConversationLog messages={first} full={false} onPick={vi.fn()} />);

@@ -230,9 +230,9 @@ describe('画面の外周の余白（オーナーの確認 6・7）', () => {
     }
   });
 
-  it('入力欄と画面の下端の間は、外周の余白より 8px 広い。ホームバーがあっても、その上に 8px は空ける', () => {
+  it('入力欄と画面の下端の間は、画面の高さに応じて 24〜48px（4vh。オーナーの確認 10）。ホームバーがあっても、その上に 8px は空ける', () => {
     expect(block('.jv-main-frame')).toContain(
-      'max(calc(var(--frame-gap) + 8px), calc(env(safe-area-inset-bottom) + 8px))',
+      'max(clamp(24px, 4vh, 48px), calc(env(safe-area-inset-bottom) + 8px))',
     );
     expect(block('.jv-sidebar')).toContain('calc(env(safe-area-inset-bottom) + 8px)');
   });
@@ -394,6 +394,20 @@ describe('透明感（オーナーの確認 6）', () => {
 
   it('ガラスのぼかしは 24px（オーナーの確認 9）', () => {
     expect(css).toMatch(/--glass-blur: 24px;/);
+  });
+
+  it('広い画面の記録の列は、上に行くほど背景に溶ける: 面と右の線を縦のグラデーションで消す（オーナーの確認 10）', () => {
+    // 面（ガラス・ぼかし・影）は列の後ろの疑似要素に描き、上端が透明になる mask をかける（中の文字は消さない）
+    const face = block('.jv-sidebar-column::before').replace(/\s+/g, ' ');
+    expect(face).toContain('backdrop-filter: blur(var(--glass-blur))');
+    expect(face).toContain('var(--glass-bg-sidebar)');
+    expect(face).toMatch(/mask-image: linear-gradient\(to top, #000 \d+%, transparent\)/);
+    // 右の線も上端は透明
+    const line = block('.jv-sidebar-column::after').replace(/\s+/g, ' ');
+    expect(line).toContain('width: 1px');
+    expect(line).toMatch(
+      /linear-gradient\(to top, rgb\(255 255 255 \/ 0\.08\) \d+%, transparent\)/,
+    );
   });
 
   it('ガラスの面は白を 5% 混ぜて背景より少し明るくし、上端のハイライトと 1px の枠（白 8%）で面の存在が分かる（オーナーの確認 9）', () => {

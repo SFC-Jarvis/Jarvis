@@ -150,7 +150,10 @@ export function HistoryPanel({
         aria-modal={modal ? 'true' : undefined}
         data-column={overlay ? undefined : ''}
         // 本体との境目は右側の薄い線だけ（forced-colors でも線として残る）。中の余白は .jv-sidebar
-        className={`jv-glass jv-depth-sidebar jv-sidebar flex-col gap-2 overflow-hidden border-r border-white/8 ${place}`}
+        // 列のときは上に行くほど背景に溶ける面（jv-sidebar-column。オーナーの確認 10）
+        className={`jv-depth-sidebar jv-sidebar flex-col gap-2 overflow-hidden ${
+          overlay ? 'jv-glass border-r border-white/8' : 'jv-sidebar-column'
+        } ${place}`}
       >
         {!overlay && brand && (
           // ロゴの行（本体側のヘッダーと同じ高さ 56px・記録の文字と同じ左端。オーナーの確認 8）
@@ -167,7 +170,7 @@ export function HistoryPanel({
                 onClick={onNew}
                 className="group/new flex size-11 items-center justify-center rounded-full"
               >
-                <span className="flex size-btn-md items-center justify-center rounded-full jv-raise border border-sky-400/30 text-sky-300 group-hover/new:bg-sky-400/10">
+                <span className="flex size-btn-md items-center justify-center rounded-full text-sky-300 transition-colors duration-(--motion-fast) ease-standard group-hover/new:bg-white/8 group-focus-visible/new:bg-white/8">
                   <svg
                     aria-hidden="true"
                     width="16"

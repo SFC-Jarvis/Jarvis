@@ -195,7 +195,7 @@
  */
 .jv-main-frame {
   padding: 0 max(var(--frame-gap), env(safe-area-inset-right))
-    max(calc(var(--frame-gap) + 8px), calc(env(safe-area-inset-bottom) + 8px))
+    max(clamp(24px, 4vh, 48px), calc(env(safe-area-inset-bottom) + 8px))
     max(var(--frame-gap), env(safe-area-inset-left));
 }
 
@@ -206,6 +206,37 @@
 /* 広い画面の記録の列は画面の一番上から始まる。一番上のロゴの行（56px）はノッチの分だけ下げる（オーナーの確認 8） */
 .jv-sidebar[data-column] {
   padding-top: var(--frame-top);
+}
+
+/*
+ * 広い画面の記録の列: 上に行くほど背景に溶ける（オーナーの確認 10）。
+ * ガラスの面（半透明・ぼかし・影）と右の線は列の後ろの疑似要素に描き、縦のグラデーションで上端を透明にする。
+ * 中の文字（ロゴ・見出し・一覧）は消さない。ロゴは面の溶けた所に乗るので、背景（グリッド・光）と同じ層に見える
+ */
+.jv-sidebar-column {
+  position: relative;
+}
+.jv-sidebar-column::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--glass-bg-sidebar);
+  background-image: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05));
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  box-shadow: var(--glass-highlight), var(--depth-sidebar-shadow);
+  mask-image: linear-gradient(to top, #000 55%, transparent);
+}
+.jv-sidebar-column::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background-image: linear-gradient(to top, rgb(255 255 255 / 0.08) 55%, transparent);
 }
 
 /* 狭い画面で重ねて開く記録: 列のときと同じく、ヘッダーのすぐ下から画面の下まで、左端に接したパネル */
@@ -556,5 +587,9 @@
 @media (forced-colors: active) {
   .jv-backdrop::before {
     display: none;
+  }
+  /* 記録の列の溶ける線は色を強制すると消えるので、ふつうの線にする */
+  .jv-sidebar-column {
+    border-right: 1px solid CanvasText;
   }
 }

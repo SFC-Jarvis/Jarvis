@@ -107,7 +107,10 @@ describe('送信の途中で止める（オーナーの確認 9）', () => {
     expect(screen.queryByRole('button', { name: '送信' })).not.toBeInTheDocument();
     const stop = screen.getByRole('button', { name: '止める' });
     expect(stop).toBeEnabled();
-    expect(stop.firstElementChild).toHaveClass('size-btn-md', 'rounded-full');
+    // 送信と同じ形: 丸で囲わないアイコンだけ（オーナーの確認 10）
+    expect(stop.firstElementChild).toHaveClass('size-btn-md', 'rounded-full', 'text-sky-300');
+    expect(stop.firstElementChild).not.toHaveClass('jv-raise');
+    expect(stop.firstElementChild?.className).not.toMatch(/\bbg-sky-400\b/);
     expect(stop).toHaveAccessibleDescription('返事を止める（Esc）');
     await userEvent.click(stop);
     expect(onStop).toHaveBeenCalledTimes(1);
@@ -174,13 +177,36 @@ describe('Composer', () => {
     expect(mic).toHaveClass('size-btn-lg', 'rounded-full');
   });
 
-  it('マイク・送信は 1 つの入力欄の面の中に並べる。ボタンは下の行にそろえる（オーナーの確認 9）', () => {
+  it('送信は入力欄の面の中、マイクは面の外の右隣で、縦の中心をそろえる（オーナーの確認 10）', () => {
     render(<Harness onSend={vi.fn()} />);
     const face = box().closest('.jv-glass-input');
+    const mic = screen.getByRole('button', { name: '話す' });
     expect(face).toContainElement(screen.getByRole('button', { name: '送信' }));
-    expect(face).toContainElement(screen.getByRole('button', { name: '話す' }));
-    expect(face).toContainElement(screen.getByTestId('mic-elapsed'));
-    expect(face).toHaveClass('items-end', 'w-full');
+    expect(face).not.toContainElement(mic);
+    expect(face).toHaveClass('grow', 'min-w-0');
+    // 入力欄の面とマイクを 1 つの行に並べ、行の幅が会話の列の幅
+    const row = face?.parentElement;
+    expect(row).toContainElement(mic);
+    expect(row).toHaveClass('flex', 'w-full', 'items-center');
+    // マイクは 48px のまま（狭い画面でも縮めない）
+    expect(mic.firstElementChild).toHaveClass('size-btn-lg');
+    expect(mic).toHaveClass('shrink-0');
+  });
+
+  it('送信は丸で囲わないアイコンだけ。入力があるときだけ sky、空なら薄い色。hover・フォーカスで薄い面（オーナーの確認 10）', async () => {
+    render(<Harness onSend={vi.fn()} />);
+    const face = () => screen.getByRole('button', { name: '送信' }).firstElementChild;
+    expect(face()).not.toHaveClass('jv-raise');
+    expect(face()?.className).not.toMatch(/\bbg-sky-400\b|(?:^|\s)border(?:-|\s|$)/);
+    expect(face()).toHaveClass(
+      'size-btn-md',
+      'text-slate-500',
+      'group-hover/send:bg-white/8',
+      'group-focus-visible/send:bg-white/8',
+    );
+    await userEvent.type(box(), 'あ');
+    expect(face()).toHaveClass('text-sky-300');
+    expect(face()).not.toHaveClass('text-slate-500');
   });
 
   it('入力欄は会話の列と同じ幅（max-w-chat）（オーナーの確認 9）', () => {
@@ -340,11 +366,9 @@ describe('Composer', () => {
     expect(screen.getByText('今日の')).toBeInTheDocument();
     expect(screen.getByText('聞き取り中')).toBeInTheDocument();
   });
-  it('送信とマイクは立体のボタン（jv-raise）で、入力欄の文字の字間は広げない', () => {
+  it('マイクは立体のボタン（jv-raise）で、入力欄の文字の字間は広げない', () => {
     render(<Harness onSend={vi.fn()} />);
-    for (const name of ['送信', '話す']) {
-      expect(screen.getByRole('button', { name }).querySelector('.jv-raise')).not.toBeNull();
-    }
+    expect(screen.getByRole('button', { name: '話す' }).querySelector('.jv-raise')).not.toBeNull();
     expect(box().className).not.toMatch(/tracking-/);
   });
 

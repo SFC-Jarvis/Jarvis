@@ -206,15 +206,26 @@ describe('HistoryPanel', () => {
     });
   });
 
-  it('奥行きと透明感: 半透明の面で、ヘッダーの次（サイドバーの深さ）に重ねる', () => {
-    setup({ open: true, overlay: false });
-    const panel = screen.getByRole('complementary', { name: '会話の記録' });
+  it('奥行きと透明感: 重ねて開くときは半透明の面で、ヘッダーの次（サイドバーの深さ）に重ねる', () => {
+    setup({ open: true, overlay: true });
+    const panel = screen.getByRole('dialog', { name: '会話の記録' });
     expect(panel).toHaveClass('jv-glass', 'jv-depth-sidebar');
     // 浮いた面なので、端の光の線（jv-edge-light）は付けない
     expect(panel).not.toHaveClass('jv-edge-light');
   });
 
-  it('会話の項目は浮かせず色だけ変え、＋ は立体のボタン（jv-raise）。時刻は等幅・字間あり・数字の幅をそろえる', () => {
+  it('列のときは、上に行くほど背景に溶ける面（jv-sidebar-column）。ロゴの行には面・影を付けない（オーナーの確認 10）', () => {
+    setup({ overlay: false, brand: <h1>JARVIS</h1> });
+    const panel = screen.getByRole('complementary', { name: '会話の記録' });
+    expect(panel).toHaveClass('jv-sidebar-column', 'jv-depth-sidebar');
+    // 面は列の後ろの疑似要素（上端が透明）に描くので、列そのものにはガラスも線も付けない
+    expect(panel).not.toHaveClass('jv-glass');
+    expect(panel).not.toHaveClass('border-r');
+    const brandRow = screen.getByRole('heading', { level: 1, name: 'JARVIS' }).parentElement;
+    expect(brandRow?.className).not.toMatch(/jv-glass|shadow|bg-|jv-raise/);
+  });
+
+  it('会話の項目は浮かせず色だけ変え、＋ は丸で囲わないアイコンだけのボタン。時刻は等幅・字間あり・数字の幅をそろえる', () => {
     setup({ open: true, overlay: false });
     const item = screen.getByRole('button', { name: /今日の予定/ });
     expect(item).not.toHaveClass('jv-raise');
@@ -226,9 +237,11 @@ describe('HistoryPanel', () => {
     );
     // 会話の題名（日本語）は字間を広げない
     expect(within(item).getByText('今日の予定').className).not.toMatch(/tracking-/);
-    expect(
-      screen.getByRole('button', { name: '新しい会話' }).querySelector('.jv-raise'),
-    ).not.toBeNull();
+    // 枠・塗りの丸をやめ、hover・フォーカスのときだけ薄い面（オーナーの確認 10）
+    const face = screen.getByRole('button', { name: '新しい会話' }).firstElementChild;
+    expect(face).not.toHaveClass('jv-raise');
+    expect(face?.className).not.toMatch(/(?:^|\s)border(?:-|\s|$)/);
+    expect(face).toHaveClass('group-hover/new:bg-white/8', 'group-focus-visible/new:bg-white/8');
   });
 
   it('列として開いたときは、カードにせず左端に接した縦長のパネル（角丸なし。オーナーの確認 7）', () => {
@@ -252,9 +265,9 @@ describe('HistoryPanel', () => {
     expect(screen.getByRole('button', { name: /今日の予定/ })).toHaveClass('pl-4', 'md:pl-6');
   });
 
-  it('本体との境目は右側の薄い線だけ（forced-colors でも線として残る）', () => {
-    setup({ open: true, overlay: false });
-    const panel = screen.getByRole('complementary', { name: '会話の記録' });
+  it('重ねて開くときの本体との境目は右側の薄い線だけ（forced-colors でも線として残る）', () => {
+    setup({ open: true, overlay: true });
+    const panel = screen.getByRole('dialog', { name: '会話の記録' });
     expect(panel).toHaveClass('border-r', 'border-white/8');
     expect(panel).not.toHaveClass('border');
   });

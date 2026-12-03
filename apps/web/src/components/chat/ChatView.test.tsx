@@ -625,7 +625,7 @@ describe('ChatView', () => {
       const root = container.firstElementChild;
       expect(coreSize(root)).toBe('');
       resize(1000, 700);
-      expect(coreSize(root)).toBe('251px');
+      expect(coreSize(root)).toBe('253px');
       // 記録の列を開いて本体の幅が狭くなると、球体も小さくなる
       resize(680, 700);
       expect(coreSize(root)).toBe('224px');
@@ -635,8 +635,8 @@ describe('ChatView', () => {
       stubScreen(MEDIUM_QUERY);
       const { container } = setup(vi.fn());
       resize(900, 700);
-      // 縦長の計算（214px）ではなく、768px 以上の計算: min(0.4 × (700 − 72), 0.33 × 900)
-      expect(coreSize(container.firstElementChild)).toBe('251px');
+      // 縦長の計算（214px）ではなく、768px 以上の計算: min(0.4 × (700 − 68), 0.33 × 900)
+      expect(coreSize(container.firstElementChild)).toBe('253px');
     });
 
     it('球体の大きさは、同じ画面なら新しい会話でも会話があっても同じ（オーナーの確認 9）', async () => {
@@ -644,7 +644,7 @@ describe('ChatView', () => {
       const { container } = setup(vi.fn().mockResolvedValueOnce('はい'));
       resize(1000, 700);
       const empty = coreSize(container.firstElementChild);
-      expect(empty).toBe('251px');
+      expect(empty).toBe('253px');
       await userEvent.type(box(), '1 つ目{Enter}');
       await within(latest()).findByText('はい');
       expect(coreSize(container.firstElementChild)).toBe(empty);

@@ -240,17 +240,18 @@ describe('coreSizeForArea（使える領域に合わせた球体の大きさ）'
 
   it('390×844・1366×768・1920×1080 で、球体と入力欄・ヘッダーが重ならない（本体に収まる）', () => {
     // 本体 = 画面からヘッダー・下と左右の余白を除いた部分（オーナーの確認 7。ヘッダーは帯にせず、上の余白はない）。
+    // 下の余白は画面の高さの 4%（24〜48px。オーナーの確認 10）: 390×844 で 34px、1366×768 で 31px、1920×1080 で 43px。
     // 縦長は球体の上の余白 8px と入力欄（上の余白 12px を含む）を除いて会話の領域が残る。
     // 球体の大きさは確認 6 から変えない（229px）
-    const narrowSize = coreSizeForArea({ width: 358, height: 764 }, { ...layout, narrow: true });
+    const narrowSize = coreSizeForArea({ width: 358, height: 754 }, { ...layout, narrow: true });
     expect(narrowSize).toBe(229);
-    expect(764 - (narrowSize ?? 0) - 8 - COMPOSER_RESERVE).toBeGreaterThanOrEqual(440);
-    // 入力欄 52px と、その上の余白 12px（確認 7 で +8px）と、余裕 8px
-    expect(COMPOSER_RESERVE).toBe(72);
+    expect(754 - (narrowSize ?? 0) - 8 - COMPOSER_RESERVE).toBeGreaterThanOrEqual(440);
+    // マイク 48px（入力欄の外の右隣。オーナーの確認 10）と、その上の余白 12px と、余裕 8px
+    expect(COMPOSER_RESERVE).toBe(68);
     // 2 列は球体の列に入力欄がない。球体と状態の文字（上下の余白 48px・文字 28px）が本体の高さに収まる
     for (const [w, h, expected] of [
-      [1318, 680, 272],
-      [1872, 992, 397],
+      [1318, 681, 272],
+      [1872, 981, 392],
     ] as const) {
       const size = coreSizeForArea({ width: w, height: h }, { ...layout, wide: true });
       expect(size).toBe(expected);
