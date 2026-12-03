@@ -202,6 +202,12 @@ describe('Composer', () => {
     expect(box().className).not.toMatch(/tracking-/);
   });
 
+  it('録音中のマイクは押し込んだ見た目（内側の影・浮かせない）', () => {
+    render(<Harness onSend={vi.fn()} voiceState="listening" />);
+    const face = screen.getByRole('button', { name: '送る' }).querySelector('.jv-raise');
+    expect(face).toHaveClass('shadow-[inset_0_1px_3px_rgb(0_0_0/0.3)]', 'transform-none');
+  });
+
   it('録音の経過時間は等幅・字間あり・数字の幅をそろえる', () => {
     render(<Harness onSend={vi.fn()} />);
     expect(screen.getByTestId('mic-elapsed')).toHaveClass(

@@ -154,7 +154,7 @@
   background-color: var(--color-ink);
   /* 一番奥: 方眼と、周りに向かってごく薄く暗くなる周辺減光（オーナーの確認 4） */
   background-image:
-    radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(0 0 0 / 0.35) 100%),
+    radial-gradient(ellipse at var(--glow-x) 45%, transparent 55%, rgb(0 0 0 / 0.5) 100%),
     linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgb(148 163 184 / 0.04) 1px, transparent 1px);
   background-size:
@@ -226,7 +226,16 @@
       color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
       opacity var(--motion-fast) var(--ease-standard);
   }
-  :is(button:hover:not(:disabled, [aria-disabled="true"])) > .jv-raise,
+  /* 背景のないボタン（☰ など）: ふだんは影なし。hover と押したときだけ .jv-raise と同じ */
+  .jv-raise-ghost {
+    box-shadow: none;
+    transition:
+      box-shadow var(--motion-fast) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard),
+      background-color var(--motion-fast) var(--ease-standard),
+      color var(--motion-fast) var(--ease-standard);
+  }
+  :is(button:hover:not(:disabled, [aria-disabled="true"])) > :is(.jv-raise, .jv-raise-ghost),
   .jv-raise:is(button):hover:not(:disabled) {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.12),
@@ -235,7 +244,7 @@
       0 6px 14px rgb(0 0 0 / 0.25);
     transform: translateY(-1px);
   }
-  :is(button:active:not(:disabled, [aria-disabled="true"])) > .jv-raise,
+  :is(button:active:not(:disabled, [aria-disabled="true"])) > :is(.jv-raise, .jv-raise-ghost),
   .jv-raise:is(button):active:not(:disabled) {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.06),
@@ -317,23 +326,9 @@
 }
 
 /*
- * 球体を浮いて見せる（オーナーの確認 4）。下に柔らかい接地の影（暗い楕円に状態の色を少しだけ混ぜる）、
- * 上の方に小さな反射のハイライト（白に状態の色を混ぜる）。どちらも飾り
+ * 球体を浮いて見せる（オーナーの確認 4）。上の方に小さな反射のハイライト（白に状態の色を混ぜる。飾り）。
+ * 下の接地の影は、球体の大きさの変化に追従させるため canvas に描く（lib/core.ts の groundShadow）
  */
-.jv-core-ground {
-  position: absolute;
-  left: 20%;
-  right: 20%;
-  bottom: -4%;
-  height: 14%;
-  pointer-events: none;
-  filter: blur(12px);
-  background-image: radial-gradient(
-    ellipse at center,
-    color-mix(in srgb, var(--state) 12%, rgb(0 0 0 / 0.55)),
-    transparent 70%
-  );
-}
 .jv-core-sheen {
   position: absolute;
   inset: 20%;
@@ -341,7 +336,7 @@
   pointer-events: none;
   background-image: radial-gradient(
     circle at 38% 26%,
-    color-mix(in srgb, var(--state) 30%, rgb(255 255 255 / 0.16)),
+    color-mix(in srgb, var(--state) 30%, rgb(255 255 255 / 0.08)),
     transparent 32%
   );
 }
@@ -426,7 +421,8 @@
   }
   /* ボタンは浮き沈みの移動をしない（影の変化だけ） */
   .jv-raise,
-  :is(button:hover, button:active) > .jv-raise,
+  .jv-raise-ghost,
+  :is(button:hover, button:active) > :is(.jv-raise, .jv-raise-ghost),
   .jv-raise:is(button):is(:hover, :active) {
     transform: none;
   }
@@ -443,7 +439,6 @@
 
 /* 色を強制する設定では、飾りの影とハイライトを出さない（境目は透明な線が受け持つ） */
 @media (forced-colors: active) {
-  .jv-core-ground,
   .jv-core-sheen {
     display: none;
   }

@@ -40,7 +40,7 @@ export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Prop
               onClick={onToggleHistory}
               className="group/menu flex size-11 items-center justify-center rounded-full"
             >
-              <span className="flex size-9 items-center justify-center rounded-full jv-raise text-sky-300 group-hover/menu:bg-sky-400/10">
+              <span className="flex size-9 items-center justify-center rounded-full jv-raise-ghost text-sky-300 group-hover/menu:bg-sky-400/10">
                 {/* サイドバーのアイコン（左に細い列のある四角） */}
                 <svg
                   aria-hidden="true"
@@ -60,7 +60,7 @@ export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Prop
             </button>
           )}
         </Tooltip>
-        <h1 className="font-mono text-meta font-medium tracking-logo text-slate-100 sm:text-body">
+        <h1 className="font-mono text-meta font-medium tracking-logo text-slate-100 sm:text-body mr-[calc(var(--tracking-logo)*-1)]">
           {/* 一文字目だけ sky→violet のグラデーション */}
           <span className="bg-linear-to-r from-sky-400 to-violet-400 bg-clip-text text-transparent">
             J

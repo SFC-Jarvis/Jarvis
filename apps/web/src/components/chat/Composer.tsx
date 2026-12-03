@@ -42,7 +42,9 @@ const MIC: Record<MicKind, { name: string; tip: string }> = {
 /** マイクの色は状態の色（待機 sky・聞いている emerald・考え中 violet・話し中 amber） */
 const MIC_CLASS: Record<MicKind, string> = {
   idle: 'border-sky-400/70 bg-sky-400/10 text-sky-300 group-hover/mic:bg-sky-400/20',
-  listening: 'border-emerald-300 bg-emerald-400/20 text-emerald-300 ring-4 ring-emerald-400/30',
+  // 録音中は押し込んだ見た目（内側の影・浮かせない）
+  listening:
+    'border-emerald-300 bg-emerald-400/20 text-emerald-300 ring-4 ring-emerald-400/30 shadow-[inset_0_1px_3px_rgb(0_0_0/0.3)] transform-none',
   busy: 'border-violet-400/50 bg-violet-400/10 text-violet-300',
   speaking: 'border-amber-300/70 bg-amber-300/10 text-amber-300 group-hover/mic:bg-amber-300/20',
 };

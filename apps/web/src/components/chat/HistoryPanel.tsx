@@ -202,7 +202,7 @@ export function HistoryPanel({
                       type="button"
                       aria-current={active ? 'true' : undefined}
                       onClick={() => onSelect(c.id)}
-                      className={`jv-raise flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left ${
+                      className={`flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left transition-colors duration-(--motion-fast) ease-standard ${
                         active
                           ? 'border-l-sky-400 bg-sky-400/10 text-slate-100'
                           : 'border-l-transparent text-slate-300 hover:bg-white/5'

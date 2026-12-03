@@ -8,6 +8,7 @@ import {
   coreTargetSize,
   displacement,
   drawCore,
+  groundShadow,
   hexToRgb,
   initialMotion,
   MAX_POINTS,
@@ -61,6 +62,9 @@ const fakeCanvas = () => {
     fill: vi.fn(),
     stroke: vi.fn(),
     createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    save: vi.fn(),
+    restore: vi.fn(),
+    scale: vi.fn(),
   };
   return ctx;
 };
@@ -317,6 +321,32 @@ describe('drawCore', () => {
     expect(String(ctx.fillStyle)).toMatch(/^rgba\(56,189,248,/);
   });
 
+  it('点より先に、球体の下に楕円の接地の影を 1 つ描く（縦につぶして描き、元に戻す）', () => {
+    const ctx = fakeCanvas();
+    drawCore(ctx as unknown as CoreCanvas, spherePoints(1), initialMotion('idle'), 1, SKY, 420);
+    expect(ctx.save).toHaveBeenCalledTimes(1);
+    expect(ctx.scale).toHaveBeenCalledTimes(1);
+    expect(ctx.restore).toHaveBeenCalledTimes(1);
+    const [sx, sy] = ctx.scale.mock.calls[0] ?? [];
+    expect(sx).toBe(1);
+    expect(Number(sy)).toBeLessThan(1);
+    expect(ctx.save.mock.invocationCallOrder[0]).toBeLessThan(
+      ctx.arc.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('接地の影は状態ごとの球体の大きさに追従する（話している間は待機より大きい）', () => {
+    const idle = fakeCanvas();
+    const speaking = fakeCanvas();
+    const points = spherePoints(1);
+    drawCore(idle as unknown as CoreCanvas, points, initialMotion('idle'), 1, SKY, 420);
+    drawCore(speaking as unknown as CoreCanvas, points, initialMotion('speaking'), 1, SKY, 420);
+    // 影のグラデーション（最初の createRadialGradient）の外側の半径
+    const outer = (c: ReturnType<typeof fakeCanvas>) =>
+      Number((c.createRadialGradient.mock.calls[0] as unknown[] | undefined)?.[5]);
+    expect(outer(speaking)).toBeGreaterThan(outer(idle));
+  });
+
   it('小さく描くときは、点も小さくする', () => {
     const big = fakeCanvas();
     const small = fakeCanvas();
@@ -325,6 +355,37 @@ describe('drawCore', () => {
     drawCore(small as unknown as CoreCanvas, points, initialMotion('idle'), 1, SKY, 96);
     const radiusOf = (c: ReturnType<typeof fakeCanvas>) => Number(c.arc.mock.calls[0]?.[2]);
     expect(radiusOf(small)).toBeLessThan(radiusOf(big));
+  });
+});
+
+describe('groundShadow（球体の接地の影）', () => {
+  it('球体のすぐ下（下端の少し下）に、横長の楕円で置く', () => {
+    const size = 400;
+    const radius = 124; // 待機の球体（size × 0.31）
+    const s = groundShadow(size, radius, SKY);
+    expect(s.cx).toBe(200);
+    // 影の上端は球体の下端（中心 + 半径）の少し上、下端は canvas の中
+    expect(s.cy - s.ry).toBeGreaterThan(200 + radius * 0.8);
+    expect(s.cy - s.ry).toBeLessThan(200 + radius * 1.1);
+    expect(s.cy + s.ry).toBeLessThanOrEqual(size);
+    expect(s.rx).toBeGreaterThan(s.ry * 3);
+    expect(s.rx).toBeLessThan(radius);
+  });
+
+  it('球体が大きいほど、影も大きく下になる', () => {
+    const small = groundShadow(400, 110, SKY);
+    const big = groundShadow(400, 140, SKY);
+    expect(big.rx).toBeGreaterThan(small.rx);
+    expect(big.cy).toBeGreaterThan(small.cy);
+  });
+
+  it('色は黒に状態の色を少しだけ混ぜた、薄い影（光る影にしない）', () => {
+    const s = groundShadow(400, 124, SKY);
+    const [r, g, b, a] = s.color.match(/[\d.]+/g)?.map(Number) ?? [];
+    expect(Math.max(r ?? 255, g ?? 255, b ?? 255)).toBeLessThanOrEqual(40);
+    expect(b).toBeGreaterThan(r ?? 0);
+    expect(a).toBeGreaterThan(0);
+    expect(a).toBeLessThanOrEqual(0.5);
   });
 });
 

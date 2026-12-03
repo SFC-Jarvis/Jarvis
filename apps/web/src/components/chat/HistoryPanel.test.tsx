@@ -198,10 +198,11 @@ describe('HistoryPanel', () => {
     );
   });
 
-  it('会話の項目と ＋ は立体のボタン（jv-raise）で、時刻は等幅・字間あり・数字の幅をそろえる', () => {
+  it('会話の項目は浮かせず色だけ変え、＋ は立体のボタン（jv-raise）。時刻は等幅・字間あり・数字の幅をそろえる', () => {
     setup({ open: true, overlay: false });
     const item = screen.getByRole('button', { name: /今日の予定/ });
-    expect(item).toHaveClass('jv-raise');
+    expect(item).not.toHaveClass('jv-raise');
+    expect(item).toHaveClass('transition-colors', 'duration-(--motion-fast)', 'ease-standard');
     expect(within(item).getByText('08:41')).toHaveClass(
       'font-mono',
       'tracking-mono',

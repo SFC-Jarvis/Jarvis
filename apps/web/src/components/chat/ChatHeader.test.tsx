@@ -40,10 +40,18 @@ describe('ChatHeader', () => {
     expect(screen.getByRole('banner')).toHaveClass('border-b', 'border-transparent');
   });
 
-  it('記録の開閉ボタンは立体のボタン（jv-raise）', () => {
+  it('記録の開閉ボタンは背景のないボタン用の立体（jv-raise-ghost。ふだんは影なし）', () => {
     render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
     const menu = screen.getByRole('button', { name: '会話の記録' });
-    expect(menu.querySelector('.jv-raise')).not.toBeNull();
+    expect(menu.querySelector('.jv-raise-ghost')).not.toBeNull();
+    expect(menu.querySelector('.jv-raise')).toBeNull();
+  });
+
+  it('ロゴの最後の字の後ろの字間の空きを、同じ字間のぶんだけ打ち消す', () => {
+    render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'JARVIS' })).toHaveClass(
+      'mr-[calc(var(--tracking-logo)*-1)]',
+    );
   });
 
   it('状態の札を出す（見えるのは球体が小さいときだけ）', () => {

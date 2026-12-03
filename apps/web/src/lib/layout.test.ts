@@ -142,20 +142,31 @@ describe('立体感（オーナーの確認 4）', () => {
     expect(reduced).toContain('transform: none');
   });
 
-  it('球体の接地の影は状態の色を少し混ぜた暗い楕円、ハイライトは状態の色を混ぜた白', () => {
-    expect(block('.jv-core-ground')).toMatch(/radial-gradient\(\s*ellipse/);
-    expect(block('.jv-core-ground')).toContain('var(--state)');
+  it('球体のハイライトは状態の色を混ぜた、ごく薄い白（0.08。ガラス玉に見せない）', () => {
     expect(block('.jv-core-sheen')).toContain('var(--state)');
+    expect(block('.jv-core-sheen')).toContain('rgb(255 255 255 / 0.08)');
+    // 接地の影は canvas に描く（CSS では置かない）
+    expect(css).not.toContain('.jv-core-ground');
   });
 
-  it('背景の一番奥に、周りが暗くなる薄い周辺減光（vignette）を敷く', () => {
-    expect(block('.jv-backdrop')).toMatch(/radial-gradient\(\s*ellipse[^;]*rgb\(0 0 0 \/ 0\.\d+\)/);
+  it('背景の一番奥の周辺減光は、端で黒 0.5。中心は球体の光と同じ横位置（2 列では球体の列）', () => {
+    expect(block('.jv-backdrop')).toMatch(
+      /radial-gradient\(\s*ellipse at var\(--glow-x\)[^;]*rgb\(0 0 0 \/ 0\.5\)/,
+    );
   });
 
-  it('色を強制する設定では、飾りの影とハイライトを出さない', () => {
+  it('色を強制する設定では、飾りのハイライトを出さない', () => {
     const forced = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(forced).toContain('.jv-core-ground');
     expect(forced).toContain('.jv-core-sheen');
+  });
+
+  it('背景のないボタン（jv-raise-ghost）は、ふだん影がなく、hover と押したときだけ jv-raise と同じ', () => {
+    expect(block('.jv-raise-ghost')).toContain('box-shadow: none');
+    expect(css).toMatch(/:hover[^{]*\.jv-raise-ghost[^{]*\{[^}]*translateY\(-1px\)/);
+    expect(css).toMatch(/:active[^{]*\.jv-raise-ghost[^{]*\{[^}]*translateY\(0\)/);
+    const reduced =
+      css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(reduced).toContain('.jv-raise-ghost');
   });
 
   it('吹き出し・入力欄の遠い影は、ヘッダーより弱く、以前（12px・0.2）より少し強い', () => {

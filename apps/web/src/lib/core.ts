@@ -275,7 +275,39 @@ export type CoreCanvas = Pick<
   | 'fill'
   | 'stroke'
   | 'createRadialGradient'
+  | 'save'
+  | 'restore'
+  | 'scale'
 >;
+
+/** 球体の接地の影（canvas の px）。中心・横と縦の半径・色 */
+export type GroundShadow = { cx: number; cy: number; rx: number; ry: number; color: string };
+
+/**
+ * 球体の下に置く、柔らかい楕円の接地の影（オーナーの確認 4・レビュー）。
+ * 描く球体の半径（状態ごとの大きさの変化を含む）から決めるので、球体に追従する。
+ * 色は黒に状態の色を 12% だけ混ぜた薄い影（光る影にはしない）。影は canvas の中に収める
+ */
+export function groundShadow(size: number, radius: number, rgb: Rgb): GroundShadow {
+  const ry = radius * 0.14;
+  const cy = Math.min(size / 2 + radius * 1.08, size - ry);
+  const [r, g, b] = rgb.map((v) => Math.round(v * 0.12));
+  return { cx: size / 2, cy, rx: radius * 0.8, ry, color: `rgba(${r},${g},${b},0.4)` };
+}
+
+/** 接地の影を描く。円のグラデーションを縦につぶして楕円にする */
+function drawGroundShadow(ctx: CoreCanvas, s: GroundShadow): void {
+  const k = s.ry / s.rx;
+  const y = s.cy / k;
+  ctx.save();
+  ctx.scale(1, k);
+  const shade = ctx.createRadialGradient(s.cx, y, 0, s.cx, y, s.rx);
+  shade.addColorStop(0, s.color);
+  shade.addColorStop(1, s.color.replace(/[\d.]+\)$/, '0)'));
+  ctx.fillStyle = shade;
+  ctx.fillRect(s.cx - s.rx, y - s.rx, s.rx * 2, s.rx * 2);
+  ctx.restore();
+}
 
 const ORBIT_COUNT = 140;
 
@@ -301,6 +333,7 @@ export function drawCore(
   const dot = Math.min(1.2, Math.max(0.5, size / DOT_BASE_SIZE));
 
   ctx.clearRect(0, 0, size, size);
+  drawGroundShadow(ctx, groundShadow(size, radius, rgb));
   const glow = ctx.createRadialGradient(c, c, 0, c, c, radius * 1.25);
   glow.addColorStop(0, color(0.1 + 0.1 * active));
   glow.addColorStop(1, color(0));

@@ -187,8 +187,6 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
             className="absolute inset-[14%] hidden rounded-full border-2 border-state motion-safe:block motion-safe:animate-ripple"
           />
         )}
-        {/* 下の柔らかい接地の影（浮いて見せる飾り。オーナーの確認 4） */}
-        <span aria-hidden="true" className="jv-core-ground" />
         <svg
           aria-hidden="true"
           viewBox="0 0 500 500"
@@ -262,7 +260,11 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
           <span aria-hidden="true">{label.symbol}</span>
           <span className="ml-2">{label.ja}</span>
         </span>
-        <span className="font-mono text-caption tracking-caps text-slate-400 uppercase">
+        {/* 日本語の状態名と同じ内容なので、スクリーンリーダーには読ませない */}
+        <span
+          aria-hidden="true"
+          className="font-mono text-caption tracking-caps text-slate-400 uppercase"
+        >
           {label.en}
         </span>
       </p>

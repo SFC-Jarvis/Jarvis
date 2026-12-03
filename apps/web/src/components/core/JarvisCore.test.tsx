@@ -51,17 +51,17 @@ describe('JarvisCore', () => {
     expect(frame()).toHaveAttribute('data-compact');
   });
 
-  it('球体の下に接地の影、上の方に反射のハイライトを置く（どちらも飾りなので読み上げない）', () => {
+  it('上の方に反射のハイライトを置く（飾りなので読み上げない）。接地の影は canvas に描くので要素は置かない', () => {
     const { container } = render(<JarvisCore mode="idle" />);
-    const ground = container.querySelector('.jv-core-ground');
-    const sheen = container.querySelector('.jv-core-sheen');
-    expect(ground).toHaveAttribute('aria-hidden', 'true');
-    expect(sheen).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.jv-core-sheen')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.jv-core-ground')).toBeNull();
   });
 
   it('状態の英語の添え字は、大文字の字間の広いラベル', () => {
     render(<JarvisCore mode="idle" />);
     expect(screen.getByText('STANDBY')).toHaveClass('font-mono', 'uppercase', 'tracking-caps');
+    // 日本語の状態名と同じ内容なので、スクリーンリーダーには読ませない
+    expect(screen.getByText('STANDBY')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('canvas が使えない環境でも落ちない', () => {
@@ -80,6 +80,9 @@ describe('JarvisCore の描画ループ', () => {
     stroke: vi.fn(),
     fillStyle: '' as unknown,
     createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    save: vi.fn(),
+    restore: vi.fn(),
+    scale: vi.fn(),
   });
   const setMotionPref = (reduce: boolean) =>
     vi.stubGlobal(
