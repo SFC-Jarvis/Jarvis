@@ -9,6 +9,8 @@ const user = (text: string): Message => createMessage(`m${++n}`, 'user', text, N
 const jarvis = (text: string): Message => createMessage(`m${++n}`, 'assistant', text, NOW);
 
 const twoRounds = () => [user('1 つ目'), jarvis('はい'), user('2 つ目'), jarvis('どうぞ')];
+/** 自分の発言のない一覧（上端に固定する発言がない） */
+const replies = () => [jarvis('はい'), jarvis('どうぞ'), jarvis('ほかには？')];
 const log = () => screen.getByRole('log', { name: '会話' });
 /** 発言の本文の段落（見た目の class はここに付く） */
 const bubble = (text: string) => screen.getByText(text).parentElement;
@@ -96,7 +98,7 @@ describe('ConversationLog', () => {
     };
 
     it('一番上にいるときは下端だけ、途中では上下とも、一番下にいるときは上端だけぼかす', () => {
-      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
       const el = log();
       expect(el).toHaveClass('jv-fade');
       scrollTo(el, 0);
@@ -111,7 +113,7 @@ describe('ConversationLog', () => {
     });
 
     it('スクロールするほど内容がなければ、どちらもぼかさない', () => {
-      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
       const el = log();
       scrollTo(el, 0, 300, 300);
       expect(el).not.toHaveAttribute('data-fade-top');
@@ -146,7 +148,10 @@ describe('ConversationLog', () => {
       Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
       act(() => notify());
       expect(el.scrollTop).toBe(1000);
-      expect(el).toHaveAttribute('data-fade-top');
+      // 最新の自分の発言が上端に固定されるので、上端はぼかさない（固定の発言を消さない）
+      expect(screen.getByText('2 つ目').closest('li')).toHaveAttribute('data-stuck');
+      expect(el).not.toHaveAttribute('data-fade-top');
+      expect(el).not.toHaveAttribute('data-fade-bottom');
     });
 
     it('上を読んでいるときは、中身の高さが変わっても動かさない（ぼかしは決め直す）', () => {
@@ -164,7 +169,7 @@ describe('ConversationLog', () => {
       onTestFinished(() => {
         vi.unstubAllGlobals();
       });
-      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
       const el = log();
       scrollTo(el, 100);
       Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
@@ -263,15 +268,15 @@ describe('ConversationLog', () => {
     }
   });
 
-  it('新しい発言が来ると一番下へ動く。上を読んでいるときは動かさない', () => {
-    const first = [user('1 つ目'), jarvis('はい')];
+  it('開いたときは一番下を見せる。上を読んでいるときは、返事が来ても動かさない', () => {
+    const first = [jarvis('はい')];
     const { rerender } = render(<ConversationLog messages={first} full={false} onPick={vi.fn()} />);
     const el = log();
     Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 });
     Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
 
     rerender(
-      <ConversationLog messages={[...first, user('2 つ目')]} full={false} onPick={vi.fn()} />,
+      <ConversationLog messages={[...first, jarvis('補足')]} full={false} onPick={vi.fn()} />,
     );
     expect(el.scrollTop).toBe(1000);
 
@@ -280,11 +285,124 @@ describe('ConversationLog', () => {
     fireEvent.scroll(el);
     rerender(
       <ConversationLog
-        messages={[...first, user('2 つ目'), jarvis('どうぞ')]}
+        messages={[...first, jarvis('補足'), jarvis('どうぞ')]}
         full={false}
         onPick={vi.fn()}
       />,
     );
     expect(el.scrollTop).toBe(100);
+  });
+
+  describe('最新の自分の発言を上端に固定する（オーナーの確認 8）', () => {
+    afterEach(() => vi.restoreAllMocks());
+    /** 固定する発言（data-sticky）だけ、一覧の上から 600px の位置にあることにする */
+    const placeSticky = () =>
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.hasAttribute('data-sticky') ? 600 : 0;
+      });
+    const li = (text: string) => screen.getByText(text).closest('li');
+
+    it('最後の自分の発言だけが固定の印（data-sticky・sticky top-0）を持ち、新しく送ると移る', () => {
+      const { rerender } = render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      expect(li('2 つ目')).toHaveAttribute('data-sticky');
+      expect(li('2 つ目')).toHaveClass('sticky', 'top-0');
+      expect(li('1 つ目')).not.toHaveAttribute('data-sticky');
+      expect(li('どうぞ')).not.toHaveAttribute('data-sticky');
+      rerender(
+        <ConversationLog messages={[...twoRounds(), user('3 つ目')]} full onPick={vi.fn()} />,
+      );
+      expect(li('3 つ目')).toHaveAttribute('data-sticky');
+      expect(li('2 つ目')).not.toHaveAttribute('data-sticky');
+      expect(
+        within(log())
+          .getAllByRole('listitem')
+          .filter((x) => x.hasAttribute('data-sticky')),
+      ).toHaveLength(1);
+    });
+
+    it('新しく送ると、その発言が一番上に来る位置までスクロールし、返事が来てもそのまま（下に伸びる）', () => {
+      placeSticky();
+      const first = [user('1 つ目'), jarvis('はい')];
+      const { rerender } = render(<ConversationLog messages={first} full onPick={vi.fn()} />);
+      const el = log();
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      rerender(<ConversationLog messages={[...first, user('2 つ目')]} full onPick={vi.fn()} />);
+      // 上の余白 8px を残して、発言の上端を一覧の上端に
+      expect(el.scrollTop).toBe(592);
+      rerender(
+        <ConversationLog
+          messages={[...first, user('2 つ目'), jarvis('長い返事')]}
+          full
+          onPick={vi.fn()}
+        />,
+      );
+      expect(el.scrollTop).toBe(592);
+    });
+
+    it('返事を読み進めて上端を過ぎると、ガラスの面・2 行で省略になり、押すと元の位置へ戻る', async () => {
+      placeSticky();
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = log();
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      el.scrollTop = 800;
+      fireEvent.scroll(el);
+      expect(li('2 つ目')).toHaveAttribute('data-stuck');
+      const bubble = screen.getByText('2 つ目').closest('p');
+      expect(bubble).toHaveClass('jv-glass');
+      expect(bubble).not.toHaveClass('jv-glass-flat');
+      expect(screen.getByText('2 つ目')).toHaveClass('line-clamp-2');
+      // 固定の発言を消さないよう、上端はぼかさない
+      expect(el).not.toHaveAttribute('data-fade-top');
+      await userEvent.click(screen.getByRole('button', { name: 'この発言の位置へ戻る' }));
+      expect(el.scrollTop).toBe(592);
+      expect(li('2 つ目')).not.toHaveAttribute('data-stuck');
+      expect(
+        screen.queryByRole('button', { name: 'この発言の位置へ戻る' }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('返事に混じる道具の呼び出しの文字（オーナーの確認 8）', () => {
+    it('表示前に整え、省いたものがあれば返事の下に小さく知らせる', () => {
+      const raw = [
+        'JARVIS:',
+        '',
+        '図示しました！[embed] で表示します。',
+        '',
+        'MESSAGE:webchat,action=send,message=[embed url="/home/a/x.svg" height=600/]',
+      ].join('\n');
+      render(<ConversationLog messages={[user('図にして'), jarvis(raw)]} full onPick={vi.fn()} />);
+      expect(within(log()).getByText('図示しました！ で表示します。')).toBeInTheDocument();
+      expect(log()).not.toHaveTextContent(/MESSAGE:|\[embed|\/home\//);
+      expect(within(log()).getByText('表示できない形式の内容を省きました')).toHaveClass(
+        'text-caption',
+      );
+    });
+
+    it('整えた結果が空なら、もう一度頼むよう案内する', () => {
+      render(
+        <ConversationLog
+          messages={[user('図にして'), jarvis('MESSAGE:webchat,action=send')]}
+          full
+          onPick={vi.fn()}
+        />,
+      );
+      expect(
+        within(log()).getByText(
+          '表示できない形式で返事が届きました。もう一度、表か図で答えるよう頼んでください',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it('普通の返事には知らせを出さない', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      expect(
+        within(log()).queryByText('表示できない形式の内容を省きました'),
+      ).not.toBeInTheDocument();
+    });
   });
 });

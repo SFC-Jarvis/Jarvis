@@ -188,6 +188,10 @@
 .jv-sidebar {
   padding: 8px 0 calc(env(safe-area-inset-bottom) + 8px) env(safe-area-inset-left);
 }
+/* 広い画面の記録の列は画面の一番上から始まる。一番上のロゴの行（56px）はノッチの分だけ下げる（オーナーの確認 8） */
+.jv-sidebar[data-column] {
+  padding-top: var(--frame-top);
+}
 
 /* 狭い画面で重ねて開く記録: 列のときと同じく、ヘッダーのすぐ下から画面の下まで、左端に接したパネル */
 .jv-overlay-panel {
@@ -361,8 +365,12 @@
   .jv-backdrop {
     --core-size: clamp(190px, min(35vh, 33vw), 420px);
   }
-  /* 左の記録の列（320px・左端に接する）を開いているときは、本体（列を除いた部分）の中央 */
+  /*
+   * 左の記録の列（320px・左端に接する。広い画面ではいつも出す。オーナーの確認 8）があるときは、本体（列を除いた部分）の中央。
+   * 測れないときの球体の大きさも、列を除いた本体の幅で決める
+   */
   .jv-backdrop[data-sidebar] {
+    --core-size: clamp(190px, min(35vh, calc((100vw - 320px) * 0.33)), 420px);
     --glow-x: calc(50% + 160px);
   }
 }

@@ -11,7 +11,6 @@ import {
 import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
-import { browserStorage, loadSidebarOpen, saveSidebarOpen } from '@/lib/prefs';
 import { type Suggester, suggestNext } from '@/lib/suggest';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
@@ -23,6 +22,7 @@ import { Composer } from './Composer';
 import { ConversationLog } from './ConversationLog';
 import { FullToggle } from './FullToggle';
 import { HistoryPanel } from './HistoryPanel';
+import { Logo } from './Logo';
 import { MIC_GUARD_MS, useVoiceChat, VOICE_CORE_MODE } from './useVoiceChat';
 
 type Props = {
@@ -63,6 +63,7 @@ export function ChatView({
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
+  /** 狭い画面で記録を重ねて開いているか（広い画面の記録はいつも列として出す。オーナーの確認 8） */
   const [historyOpen, setHistoryOpen] = useState(false);
   /** スクリーンリーダーに知らせる状態の変化（U-13・R-E5） */
   const [announce, setAnnounce] = useState('');
@@ -94,20 +95,14 @@ export function ChatView({
     store?.save(conversations);
   }, [store, conversations]);
 
-  // 広い画面では、前に記録の列を開いていたら開いて始める（狭い画面ではいつも閉じて始める）
-  const restored = useRef(false);
+  // 広い画面に広げたら、重ねて開いていた記録は閉じたことにする（列はいつも出ている。狭く戻しても重ねて開かない）
   useEffect(() => {
-    if (restored.current || !sidebar) return;
-    restored.current = true;
-    if (loadSidebarOpen(browserStorage())) setHistoryOpen(true);
+    if (sidebar) setHistoryOpen(false);
   }, [sidebar]);
-
-  /** 記録の開閉ボタン。広い画面では開閉を保存する */
-  const toggleHistory = () => {
-    const next = !historyOpen;
-    setHistoryOpen(next);
-    if (sidebar) saveSidebarOpen(browserStorage(), next);
-  };
+  /** 記録を重ねて開いているか（狭い画面だけ） */
+  const modalHistory = historyOpen && !sidebar;
+  /** 狭い画面のヘッダーの小さなボタンで、記録を重ねて開閉する */
+  const toggleHistory = () => setHistoryOpen((v) => !v);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const messages = active?.messages ?? [];
@@ -166,15 +161,18 @@ export function ChatView({
     if (!voiceChat.cancel()) canceled.current = false;
   };
 
-  // 録音中は Esc で取り消す（R-E9）。1 回の Esc で 1 つだけ: フォーカスが記録の中なら記録を閉じる側に任せ、
-  // それ以外は記録を閉じるより先に（キャプチャ段階で）取り消し、ほかには渡さない（preventDefault）
+  // 録音中は Esc で取り消す（R-E9）。1 回の Esc で 1 つだけ: 重ねて開いた記録の中にフォーカスがあれば記録を閉じる側に任せ、
+  // それ以外は記録を閉じるより先に（キャプチャ段階で）取り消し、ほかには渡さない（preventDefault）。
+  // 広い画面の記録の列は閉じないので、列の中にフォーカスがあっても取り消す（オーナーの確認 8）
   const cancelRef = useRef(cancelRecording);
   cancelRef.current = cancelRecording;
+  const modalRef = useRef(modalHistory);
+  modalRef.current = modalHistory;
   useEffect(() => {
     if (voiceChat.state !== 'listening') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.activeElement?.closest('#history-panel')) return;
+      if (modalRef.current && document.activeElement?.closest('#history-panel')) return;
       e.preventDefault();
       cancelRef.current();
     };
@@ -197,12 +195,11 @@ export function ChatView({
   }, [focusTarget]);
 
   /**
-   * 記録を取りやめで閉じる（Esc・空いた場所や外側のクリック）。列として開いていたら閉じたことを保存する。
-   * フォーカスは開いたボタン（☰）に戻す。ただし入力欄など本体の部品にあるときは動かさない
+   * 重ねて開いた記録を取りやめで閉じる（Esc・空いた場所や外側のクリック）。
+   * フォーカスは開いたボタンに戻す。ただし入力欄など本体の部品にあるときは動かさない
    */
   const closeHistory = () => {
     setHistoryOpen(false);
-    if (sidebar) saveSidebarOpen(browserStorage(), false);
     const focused = document.activeElement;
     if (!focused || focused === document.body || focused.closest('#history-panel')) {
       setFocusTarget({ to: 'menu' });
@@ -210,11 +207,11 @@ export function ChatView({
   };
 
   /**
-   * 会話を切り替えたあとのフォーカス。記録を列として開いている（広い画面）ときは入力欄へ、列は開いたまま。
+   * 会話を切り替えたあとのフォーカス。広い画面の列から選んだときは入力欄へ。
    * 狭い画面で重ねて開いた記録から選んだときは、記録を閉じて会話の一覧へ（キーボードが開いて画面が隠れないように）
    */
   const focusAfterSwitch = () => {
-    const fromOverlay = historyOpen && !sidebar;
+    const fromOverlay = modalHistory;
     setFocusTarget({ to: fromOverlay ? 'log' : 'input' });
     if (fromOverlay) setHistoryOpen(false);
   };
@@ -291,8 +288,8 @@ export function ChatView({
   const full = showLog || wide;
   /** 球体を小さくするか（全文を開いたとき・高さが低い画面）。広い画面では全文でも小さくしない */
   const compact = (showLog && !wide) || short;
-  /** 記録を左の列として開いているか（広い画面。本体を押し出す） */
-  const pushed = historyOpen && sidebar;
+  /** 記録を左の列として出しているか（広い画面ではいつも。本体を押し出す。オーナーの確認 8） */
+  const pushed = sidebar;
 
   // 球体の大きさは、使える領域（ヘッダーと記録の列を除いた本体）を測って決める（オーナーの確認 3）。
   // 測れないとき（テスト・サーバー側の描画）は globals.css の --core-size に任せる
@@ -314,33 +311,31 @@ export function ChatView({
       data-compact={compact ? '' : undefined}
       data-sidebar={pushed ? '' : undefined}
       // 画面全体には余白をとらない。ヘッダーは背景の上に直接、記録は左端に接したパネル、
-      // 余白は本体（main の .jv-main-frame）だけがとる（オーナーの確認 7）
-      className="jv-backdrop flex h-dvh flex-col overflow-hidden text-slate-100"
+      // 余白は本体（main の .jv-main-frame）だけがとる（オーナーの確認 7）。
+      // 広い画面は「記録の列（一番上にロゴ）｜本体の列（上に右上のボタン類）」の 2 列（オーナーの確認 8）
+      className={`jv-backdrop grid h-dvh grid-rows-[minmax(0,1fr)] overflow-hidden text-slate-100 ${
+        pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
+      }`}
     >
       <p role="status" className="sr-only">
         {announce}
       </p>
-      {/* ヘッダーは一番上に固定し、記録を開いても押しのけない（記録と本体はその下の段に並ぶ） */}
-      <ChatHeader
-        mode={mode}
-        historyOpen={historyOpen}
-        onToggleHistory={toggleHistory}
-        menuRef={menuRef}
+      <HistoryPanel
+        conversations={conversations}
+        activeId={activeId}
+        onSelect={select}
+        onNew={startNew}
+        now={now()}
+        open={historyOpen}
+        overlay={!sidebar}
+        onClose={closeHistory}
+        brand={<Logo />}
       />
-      <div
-        className={`grid min-h-0 grow grid-rows-[minmax(0,1fr)] ${
-          pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
-        }`}
-      >
-        <HistoryPanel
-          conversations={conversations}
-          activeId={activeId}
-          onSelect={select}
-          onNew={startNew}
-          now={now()}
-          open={historyOpen}
-          overlay={!sidebar}
-          onClose={closeHistory}
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {/* 本体の上の行。狭い画面だけロゴと記録を開く小さなボタンを出す（広い画面のロゴは記録の列の一番上） */}
+        <ChatHeader
+          mode={mode}
+          menu={sidebar ? undefined : { open: historyOpen, onToggle: toggleHistory, ref: menuRef }}
         />
         <main
           ref={bodyRef}

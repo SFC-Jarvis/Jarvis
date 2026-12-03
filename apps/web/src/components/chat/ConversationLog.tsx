@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Message } from '@/lib/chat';
-import { MessageMarkdown } from './MessageMarkdown';
+import { AssistantReply } from './AssistantReply';
 
 /**
  * 空の会話で押すと入力欄に入る例（R-S3）。今ちゃんと答えられるものだけにする。
@@ -16,6 +16,11 @@ export const SUGGESTIONS = [
 
 /** 一番下からこの距離（px）より上を読んでいるときは、新しい発言が来ても動かさない */
 const STICK_PX = 48;
+/** 一覧の上下の余白（pt-2・pb-2） */
+const PAD_TOP = 8;
+const PAD_BOTTOM = 8;
+/** 上端に止まっている自分の発言の下の薄い影 */
+const STUCK_SHADOW = 'shadow-[0_8px_16px_-8px_rgb(0_0_0/0.6)]';
 
 type Props = {
   messages: Message[];
@@ -61,44 +66,89 @@ function gapBefore(prev: Message | undefined, message: Message): string {
  */
 export function ConversationLog({ messages, full, onPick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  /** 一覧の最後の空き（最新の自分の発言を一番上まで動かせるように。返事が伸びると縮む） */
+  const spacerRef = useRef<HTMLDivElement>(null);
   /** 一番下を見ているか（見ていれば、新しい発言が来たら一番下へ動かす） */
   const stick = useRef(true);
+  /** 最新の自分の発言を一番上に置いたままにするか（新しく送ったとき。自分でスクロールしたら外す） */
+  const hold = useRef(false);
 
-  /** 上・下に続きがあるか（その側の端だけぼかす。オーナーの確認 7） */
-  const [fade, setFade] = useState({ top: false, bottom: false });
-  const updateFade = useCallback((el: HTMLElement) => {
-    const top = el.scrollTop > 1;
+  // 最新の自分の発言は、どれだけスクロールしても上端に固定する（オーナーの確認 8）
+  const stickyIndex = messages.findLastIndex((m) => m.role === 'user');
+  const lastUserId = messages[stickyIndex]?.id;
+  /** 最後に一番上へ動かした自分の発言（開いたときの発言は動かさず、一番下を見せる） */
+  const anchored = useRef(lastUserId);
+
+  /** 上・下に続きがあるか（その側の端だけぼかす。確認 7）と、固定の発言が上端に止まっているか（確認 8） */
+  const [view, setView] = useState({ top: false, bottom: false, stuck: false });
+  const updateView = useCallback((el: HTMLElement) => {
+    const sticky = el.querySelector<HTMLElement>('[data-sticky]');
+    const stuck = sticky ? el.scrollTop > sticky.offsetTop : false;
+    // 固定の発言が上端にあるときは上端をぼかさない（固定の発言を消さない）
+    const top = el.scrollTop > 1 && !stuck;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
-    setFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+    setView((prev) =>
+      prev.top === top && prev.bottom === bottom && prev.stuck === stuck
+        ? prev
+        : { top, bottom, stuck },
+    );
   }, []);
-  // 描画のたびに、一番下を見ていたら一番下へ（上を読んでいるときは動かさない）。そのあとの位置でぼかしを決める
+  /** 固定の発言を一番上に置く位置（上の余白を残す） */
+  const anchorTop = useCallback((el: HTMLElement) => {
+    const sticky = el.querySelector<HTMLElement>('[data-sticky]');
+    return sticky ? Math.max(0, sticky.offsetTop - PAD_TOP) : null;
+  }, []);
+  /** 位置を合わせる: 一番上に置いたままにする発言があればそこへ、一番下を見ていたら一番下へ。最後にぼかしを決める */
+  const settle = useCallback(
+    (el: HTMLElement) => {
+      // 最後の空きは「最新の自分の発言から下」が画面の高さに足りない分だけ
+      const sticky = el.querySelector<HTMLElement>('[data-sticky]');
+      const spacer = spacerRef.current;
+      if (spacer) {
+        const below = sticky ? spacer.offsetTop - sticky.offsetTop : el.clientHeight;
+        spacer.style.height = `${Math.max(0, el.clientHeight - PAD_TOP - PAD_BOTTOM - below)}px`;
+      }
+      const top = hold.current ? anchorTop(el) : null;
+      if (top !== null) el.scrollTop = top;
+      else if (stick.current) el.scrollTop = el.scrollHeight;
+      updateView(el);
+    },
+    [anchorTop, updateView],
+  );
+  // 描画のたびに位置を合わせる。新しく送ったら、その発言が一番上に来る位置まで動かし、返事はその下に伸ばす
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (stick.current) el.scrollTop = el.scrollHeight;
-    updateFade(el);
+    if (lastUserId !== anchored.current) {
+      anchored.current = lastUserId;
+      hold.current = lastUserId !== undefined;
+    }
+    settle(el);
   });
   // 描画しなくても高さは変わる（図が描けた・画面の大きさが変わった）。スクロールの領域と中の一覧を見て、
-  // 一番下を見ていたら一番下へ動かし、ぼかしを決め直す（Web デザイナーのレビュー）
+  // 位置とぼかしを合わせ直す（Web デザイナーのレビュー）
   const hasList = messages.length > 0;
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-      updateFade(el);
-    });
+    const observer = new ResizeObserver(() => settle(el));
     observer.observe(el);
     const list = hasList ? el.querySelector('ol') : null;
     if (list) observer.observe(list);
     return () => observer.disconnect();
-  }, [hasList, updateFade]);
+  }, [hasList, settle]);
+  /** 固定中の発言を押したら、その発言のもとの位置へ戻る */
+  const backToSticky = () => {
+    const el = ref.current;
+    const top = el ? anchorTop(el) : null;
+    if (!el || top === null) return;
+    hold.current = true;
+    el.scrollTop = top;
+    updateView(el);
+  };
 
   // 最新の 1 往復（最後の自分の発言から後ろ）は字幕の形、それより前は上に薄く並べる
-  const latestFrom = Math.max(
-    messages.findLastIndex((m) => m.role === 'user'),
-    0,
-  );
+  const latestFrom = Math.max(stickyIndex, 0);
 
   return (
     <div
@@ -110,15 +160,21 @@ export function ConversationLog({ messages, full, onPick }: Props) {
       // biome-ignore lint/a11y/noNoninteractiveTabindex: スクロールする領域はキーボードで動かせる必要がある
       tabIndex={0}
       data-full={full ? '' : undefined}
-      data-fade-top={fade.top ? '' : undefined}
-      data-fade-bottom={fade.bottom ? '' : undefined}
+      data-fade-top={view.top ? '' : undefined}
+      data-fade-bottom={view.bottom ? '' : undefined}
       onScroll={(e) => {
         const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
-        updateFade(el);
+        // 自分で動かしたら（位置合わせで動いたのでなければ）、一番上に置いたままにするのをやめる
+        const top = anchorTop(el);
+        if (!(hold.current && top !== null && Math.abs(el.scrollTop - top) <= 2)) {
+          hold.current = false;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
+        }
+        updateView(el);
       }}
-      // 上の余白は 8px（球体との間を詰める。上端のぼかしは続きがあるときだけ。オーナーの確認 7）
-      className="jv-fade flex min-h-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
+      // 上の余白は 8px（球体との間を詰める。上端のぼかしは続きがあるときだけ。オーナーの確認 7）。
+      // relative: 固定の発言の位置（offsetTop）をこの領域の中で測る
+      className="jv-fade relative flex min-h-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
     >
       {messages.length === 0 ? (
         <div className="my-auto flex flex-col items-center gap-4 text-center">
@@ -137,38 +193,67 @@ export function ConversationLog({ messages, full, onPick }: Props) {
           </div>
         </div>
       ) : (
-        <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col">
-          {messages.map((m, i) => {
-            const caption = !full && i >= latestFrom;
-            const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
-            return (
-              // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
-              <li
-                key={m.id}
-                className={`${c.item} ${gapBefore(messages[i - 1], m)} motion-safe:animate-rise`}
-              >
-                {m.role === 'assistant' && (
-                  <span
-                    aria-hidden="true"
-                    className="font-mono text-caption tracking-caps text-sky-300 uppercase"
-                  >
-                    JARVIS
-                  </span>
-                )}
-                {m.role === 'user' ? (
-                  // 自分の発言は書いたままの文字で出す（Markdown にしない）
-                  <p className={c.text}>
-                    <span className="sr-only">あなた: </span>
-                    <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
-                  </p>
-                ) : (
-                  // JARVIS の返事は Markdown として整えて出す（オーナーの確認 5）
-                  <MessageMarkdown content={m.content} className={c.text} label="JARVIS: " />
-                )}
-              </li>
-            );
-          })}
-        </ol>
+        <>
+          <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col">
+            {messages.map((m, i) => {
+              const caption = !full && i >= latestFrom;
+              const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
+              const sticky = i === stickyIndex;
+              const stuck = sticky && view.stuck;
+              return (
+                // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
+                <li
+                  key={m.id}
+                  data-sticky={sticky ? '' : undefined}
+                  data-stuck={stuck ? '' : undefined}
+                  className={`${c.item} ${gapBefore(messages[i - 1], m)} motion-safe:animate-rise ${
+                    sticky ? 'sticky top-0 z-10' : ''
+                  }`}
+                >
+                  {m.role === 'assistant' && (
+                    <span
+                      aria-hidden="true"
+                      className="font-mono text-caption tracking-caps text-sky-300 uppercase"
+                    >
+                      JARVIS
+                    </span>
+                  )}
+                  {m.role === 'user' ? (
+                    // 自分の発言は書いたままの文字で出す（Markdown にしない）。
+                    // 上端に止まっている間は、下を流れる返事と重なっても読めるよう、ぼかしのあるガラスの面と影にし、2 行で省略
+                    <p
+                      className={
+                        stuck
+                          ? `${c.text.replace('jv-glass-flat', 'jv-glass')} ${STUCK_SHADOW} relative`
+                          : c.text
+                      }
+                    >
+                      <span className="sr-only">あなた: </span>
+                      <span
+                        className={`jv-phrase whitespace-pre-wrap ${stuck ? 'line-clamp-2' : ''}`}
+                      >
+                        {m.content}
+                      </span>
+                      {stuck && (
+                        <button
+                          type="button"
+                          aria-label="この発言の位置へ戻る"
+                          onClick={backToSticky}
+                          className="absolute inset-0 cursor-pointer rounded-field"
+                        />
+                      )}
+                    </p>
+                  ) : (
+                    // JARVIS の返事は表示前に整え、Markdown として出す（オーナーの確認 5・8）
+                    <AssistantReply content={m.content} className={c.text} />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {/* 最新の自分の発言を一番上まで動かせるようにする空き（読み上げない） */}
+          <div ref={spacerRef} aria-hidden="true" className="shrink-0" />
+        </>
       )}
     </div>
   );

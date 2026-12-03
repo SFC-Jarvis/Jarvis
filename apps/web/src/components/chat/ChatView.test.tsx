@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import type { Conversation } from '@/lib/chat';
 import type { HistoryStore } from '@/lib/history';
 import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
-import { SIDEBAR_KEY } from '@/lib/prefs';
 import type { VoiceClient, VoiceEvent } from '@/lib/voice';
 import { ChatView } from './ChatView';
 
@@ -390,18 +389,16 @@ describe('ChatView', () => {
     });
   });
 
-  it('ヘッダーは帯にせず、記録は左端に接したパネル。本体だけに外周の余白をとる（オーナーの確認 7）', async () => {
+  it('ヘッダーは帯にせず、記録は左端に接したパネル。本体だけに外周の余白をとる（オーナーの確認 7）', () => {
     stubScreen(SIDEBAR_QUERY);
     onTestFinished(() => {
       vi.unstubAllGlobals();
-      localStorage.clear();
     });
     const { container } = setup(vi.fn());
     // 画面全体には余白をとらない（記録を左端に付けるため）。余白は本体（main）が持つ
     expect(container.firstElementChild).not.toHaveClass('jv-frame');
     expect(screen.getByRole('main')).toHaveClass('jv-main-frame');
     expect(screen.getByRole('banner')).not.toHaveClass('jv-glass');
-    await userEvent.click(screen.getByRole('button', { name: '会話の記録' }));
     expect(history().className).not.toMatch(/\brounded-/);
     // 記録の列と本体の間に隙間をあけない（境目は記録の右の薄い線）
     expect(history().parentElement?.className).not.toMatch(/\bgap-/);
@@ -416,23 +413,31 @@ describe('ChatView', () => {
     expect(box().closest('.pt-1')).toBeNull();
   });
 
-  it('ヘッダーは一番上に固定し、記録を開いても押しのけない（記録はヘッダーの下に出す）', async () => {
+  it('広い画面では、記録の列は画面の上から下まで続き、本体側のヘッダー（右上のボタン類）は本体の上（オーナーの確認 8）', () => {
     stubScreen(SIDEBAR_QUERY);
     onTestFinished(() => {
       vi.unstubAllGlobals();
-      localStorage.clear();
     });
     const { container } = setup(vi.fn());
     const root = container.firstElementChild;
-    await userEvent.click(screen.getByRole('button', { name: '会話の記録' }));
     const banner = screen.getByRole('banner');
-    // ヘッダーは画面全体の直下。記録と本体は、ヘッダーの下の段に並ぶ
-    expect(banner.parentElement).toBe(root);
-    expect(history().parentElement).not.toBe(root);
+    // 記録の列と本体の列が、画面全体の直下に並ぶ
+    expect(history().parentElement).toBe(root);
+    expect(banner.parentElement).toBe(screen.getByRole('main').parentElement);
+    expect(banner.parentElement?.parentElement).toBe(root);
     expect(screen.getByRole('main').contains(banner)).toBe(false);
     expect(
-      banner.compareDocumentPosition(history()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      banner.compareDocumentPosition(screen.getByRole('main')) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('狭い画面では、ヘッダー（ロゴと記録を開く小さなボタン）は本体の上で、記録は重ねて開く', () => {
+    const { container } = setup(vi.fn());
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByRole('heading', { level: 1, name: 'JARVIS' })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: '会話の記録' })).toBeInTheDocument();
+    expect(banner.parentElement?.parentElement).toBe(container.firstElementChild);
+    expect(history()).toHaveClass('hidden');
   });
 
   it('重ねて開いた記録の空いた場所を押すと閉じ、☰ にフォーカスが戻る', async () => {
@@ -498,7 +503,7 @@ describe('ChatView', () => {
     });
   });
 
-  describe('会話の記録の列（広い画面）', () => {
+  describe('会話の記録の列（広い画面。オーナーの確認 8）', () => {
     beforeEach(() => {
       localStorage.clear();
       stubScreen(SIDEBAR_QUERY);
@@ -508,120 +513,69 @@ describe('ChatView', () => {
       localStorage.clear();
     });
 
-    it('列は空いた場所を押すか Esc で閉じ、☰ にフォーカスが戻り、閉じたことを保存する', async () => {
-      localStorage.setItem(SIDEBAR_KEY, 'open');
-      setup(vi.fn());
-      const toggle = screen.getByRole('button', { name: '会話の記録' });
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await userEvent.click(history());
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(toggle).toHaveFocus();
-      expect(localStorage.getItem(SIDEBAR_KEY)).toBe('closed');
-
-      await userEvent.click(toggle);
-      await userEvent.keyboard('{Escape}');
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(toggle).toHaveFocus();
-    });
-
-    describe('録音中に記録を開いているときの Esc（1 回の Esc で 1 つだけ）', () => {
-      const start = async () => {
-        localStorage.setItem(SIDEBAR_KEY, 'open');
-        const v = fakeVoice();
-        setup(vi.fn(), undefined, 'id', v.client);
-        await userEvent.click(mic('話す'));
-        return v;
-      };
-      const toggle = () => screen.getByRole('button', { name: '会話の記録' });
-      const mic = (name: '話す' | '送る') => screen.getByRole('button', { name });
-
-      it('フォーカスが記録の中なら、記録だけを閉じて録音は続ける', async () => {
-        const v = await start();
-        within(history()).getByRole('button', { name: '新しい会話' }).focus();
-        await userEvent.keyboard('{Escape}');
-        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-        expect(v.client.cancel).not.toHaveBeenCalled();
-        expect(screen.getByText('LISTENING')).toBeInTheDocument();
-      });
-
-      it('フォーカスが記録の外（入力欄）なら、録音だけを取り消して記録は開いたまま', async () => {
-        const v = await start();
-        box().focus();
-        await userEvent.keyboard('{Escape}');
-        expect(v.client.cancel).toHaveBeenCalledTimes(1);
-        expect(toggle()).toHaveAttribute('aria-expanded', 'true');
-      });
-
-      it('録音していなければ、記録の外にフォーカスがあっても Esc で記録を閉じる', async () => {
-        localStorage.setItem(SIDEBAR_KEY, 'open');
-        setup(vi.fn());
-        box().focus();
-        await userEvent.keyboard('{Escape}');
-        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-      });
-    });
-
-    it('列を開いたまま入力欄を押しても閉じない', async () => {
-      localStorage.setItem(SIDEBAR_KEY, 'open');
-      setup(vi.fn());
-      await userEvent.click(box());
-      expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      );
-    });
-
-    it('初期は閉じていて、左のアイコンで開くと本体を押し出す列になり、開閉を保存する', async () => {
+    it('記録はいつも列として出し、開閉のボタン（☰）はない。本体を押し出す', () => {
       const { container } = setup(vi.fn());
-      const toggle = screen.getByRole('button', { name: '会話の記録' });
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(history()).toHaveClass('hidden');
-
-      await userEvent.click(toggle);
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.queryByRole('button', { name: '会話の記録' })).not.toBeInTheDocument();
       expect(history()).not.toHaveClass('hidden');
       expect(history()).not.toHaveAttribute('aria-modal');
       expect(container.firstElementChild).toHaveAttribute('data-sidebar');
-      expect(localStorage.getItem(SIDEBAR_KEY)).toBe('open');
-
-      await userEvent.click(toggle);
-      expect(localStorage.getItem(SIDEBAR_KEY)).toBe('closed');
     });
 
-    it('前に開いていたら、開き直したときも開いている', async () => {
-      localStorage.setItem(SIDEBAR_KEY, 'open');
+    it('ロゴは記録の列の一番上。ロゴ → 「会話の記録」→ 一覧が 1 本の列として続く', () => {
       setup(vi.fn());
-      expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      );
+      const logo = within(history()).getByRole('heading', { level: 1, name: 'JARVIS' });
+      const title = within(history()).getByRole('heading', { level: 2, name: '会話の記録' });
+      const list = within(history()).getByRole('navigation', { name: '会話の一覧' });
+      expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(title.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // 本体側のヘッダーにはロゴを出さない（1 つだけ）
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+      expect(within(screen.getByRole('banner')).queryByRole('heading')).not.toBeInTheDocument();
     });
 
-    it('列から会話を選んでも列は開いたままで、入力欄にフォーカスが移る', async () => {
-      localStorage.setItem(SIDEBAR_KEY, 'open');
+    it('列の空いた場所を押しても、Esc を押しても閉じない（閉じる必要がない）', async () => {
+      setup(vi.fn());
+      await userEvent.click(history());
+      within(history()).getByRole('button', { name: '新しい会話' }).focus();
+      await userEvent.keyboard('{Escape}');
+      expect(history()).not.toHaveClass('hidden');
+    });
+
+    it('開閉は保存しない（localStorage に書かない）', async () => {
+      setup(vi.fn());
+      await userEvent.click(history());
+      expect(localStorage.length).toBe(0);
+    });
+
+    it('録音中は、フォーカスが記録の中でも Esc で録音を取り消す', async () => {
+      const v = fakeVoice();
+      setup(vi.fn(), undefined, 'id', v.client);
+      await userEvent.click(screen.getByRole('button', { name: '話す' }));
+      within(history()).getByRole('button', { name: '新しい会話' }).focus();
+      await userEvent.keyboard('{Escape}');
+      expect(v.client.cancel).toHaveBeenCalledTimes(1);
+      expect(history()).not.toHaveClass('hidden');
+    });
+
+    it('列から会話を選ぶと、入力欄にフォーカスが移る', async () => {
       setup(vi.fn().mockResolvedValue('了解です'));
       await userEvent.type(box(), '買い物リストを作って{Enter}');
       await within(latest()).findByText('了解です');
-      await userEvent.click(screen.getByRole('button', { name: '新しい会話' }));
+      await userEvent.click(within(history()).getByRole('button', { name: '新しい会話' }));
       await userEvent.click(
         within(history()).getByRole('button', { name: /買い物リストを作って/ }),
       );
-      expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      );
+      expect(history()).not.toHaveClass('hidden');
       expect(box()).toHaveFocus();
     });
   });
 
-  it('狭い画面では、前に開いていても閉じて始める', () => {
-    localStorage.setItem(SIDEBAR_KEY, 'open');
+  it('狭い画面では、記録は閉じて始まる', () => {
     setup(vi.fn());
     expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
-    localStorage.clear();
   });
 
   it('返答を受け取ると、会話が保存される', async () => {

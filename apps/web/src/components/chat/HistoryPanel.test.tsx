@@ -77,25 +77,37 @@ describe('HistoryPanel', () => {
     expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass('hidden');
   });
 
-  describe('広い画面で開いたとき（本体を押し出す）', () => {
-    it('窓（dialog）にせず列として出し、外側の幕も出さない', () => {
-      setup({ open: true, overlay: false });
+  describe('広い画面の列（オーナーの確認 8）', () => {
+    it('open に関係なくいつも列として出し、窓（dialog）にせず、外側の幕も出さない', () => {
+      setup({ open: false, overlay: false });
       const panel = screen.getByRole('complementary', { name: '会話の記録' });
       expect(panel).not.toHaveClass('hidden');
       expect(panel).not.toHaveAttribute('aria-modal');
       expect(screen.queryByTestId('history-backdrop')).not.toBeInTheDocument();
     });
 
-    it('Esc で閉じる', async () => {
+    it('閉じる手段はない: Esc・空いた場所・外側を押しても onClose を呼ばない', async () => {
       const h = setup({ open: true, overlay: false });
       await userEvent.keyboard('{Escape}');
-      expect(h.onClose).toHaveBeenCalled();
-    });
-
-    it('列の外（本体）を押しても閉じない（入力欄などを操作するたびに閉じないように）', async () => {
-      const h = setup({ open: true, overlay: false });
+      screen.getByRole('button', { name: '新しい会話' }).focus();
+      await userEvent.keyboard('{Escape}');
+      const panel = document.getElementById('history-panel');
+      if (!panel) throw new Error('記録が見つからない');
+      await userEvent.click(panel);
+      await userEvent.click(screen.getByRole('navigation', { name: '会話の一覧' }));
       await userEvent.click(document.body);
       expect(h.onClose).not.toHaveBeenCalled();
+    });
+
+    it('列の一番上にロゴ（brand）を置き、その下に「会話の記録」と一覧が続く。上はノッチの分だけ空ける', () => {
+      setup({ overlay: false, brand: <h1>JARVIS</h1> });
+      const panel = screen.getByRole('complementary', { name: '会話の記録' });
+      const logo = within(panel).getByRole('heading', { level: 1, name: 'JARVIS' });
+      const title = within(panel).getByRole('heading', { level: 2, name: '会話の記録' });
+      expect(logo.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // ロゴの行はヘッダーと同じ高さ 56px・記録の文字と同じ左端
+      expect(logo.parentElement).toHaveClass('h-14', 'pl-4', 'md:pl-6');
+      expect(panel).toHaveAttribute('data-column');
     });
   });
 
@@ -105,11 +117,8 @@ describe('HistoryPanel', () => {
       expect(screen.queryByRole('button', { name: /閉じる/ })).not.toBeInTheDocument();
     });
 
-    it.each([
-      ['重ねて開いた', true],
-      ['列として開いた', false],
-    ] as const)('%sとき、空いた場所（記録の面や一覧の余白）を押すと閉じる', async (_, overlay) => {
-      const h = setup({ open: true, overlay });
+    it('重ねて開いたとき、空いた場所（記録の面や一覧の余白）を押すと閉じる', async () => {
+      const h = setup({ open: true });
       const panel = document.getElementById('history-panel');
       if (!panel) throw new Error('記録が見つからない');
       await userEvent.click(panel);
@@ -119,14 +128,14 @@ describe('HistoryPanel', () => {
     });
 
     it('見出しや「今日」などの文字を押しても閉じない', async () => {
-      const h = setup({ open: true, overlay: false });
+      const h = setup({ open: true });
       await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
       await userEvent.click(screen.getByRole('heading', { level: 3, name: '今日' }));
       expect(h.onClose).not.toHaveBeenCalled();
     });
 
     it('文字を選んでいる最中は、空いた場所を押しても閉じない', async () => {
-      const h = setup({ open: true, overlay: false });
+      const h = setup({ open: true });
       vi.spyOn(window, 'getSelection').mockReturnValue({ isCollapsed: false } as Selection);
       await userEvent.click(screen.getByRole('navigation', { name: '会話の一覧' }));
       expect(h.onClose).not.toHaveBeenCalled();
@@ -134,7 +143,7 @@ describe('HistoryPanel', () => {
     });
 
     it('記録の中で Esc を押すと閉じ、ほかの処理に渡さない（preventDefault）', async () => {
-      const h = setup({ open: true, overlay: false });
+      const h = setup({ open: true });
       screen.getByRole('button', { name: '新しい会話' }).focus();
       const seen = vi.fn();
       const listen = (e: KeyboardEvent) => seen(e.defaultPrevented);
@@ -149,7 +158,7 @@ describe('HistoryPanel', () => {
     });
 
     it('ほかの部品が先に Esc を処理していたら（defaultPrevented）、閉じない', async () => {
-      const h = setup({ open: true, overlay: false });
+      const h = setup({ open: true });
       const first = (e: KeyboardEvent) => e.preventDefault();
       window.addEventListener('keydown', first, { capture: true });
       try {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { type Conversation, formatUpdatedAt, groupByDay } from '@/lib/chat';
 import { Tooltip } from '../ui/Tooltip';
 
@@ -11,15 +11,17 @@ type Props = {
   onNew: () => void;
   /** 今の時刻（今日・昨日の分け方を決める） */
   now: Date;
-  /** 記録を開いているか（どの幅でも、ヘッダーの左のアイコンで開閉する） */
+  /** 重ねて開いているか（狭い画面だけ。広い画面では関係なくいつも出す） */
   open: boolean;
-  /** 狭い画面（幅 768px 未満）か。狭い画面では上に重ねて開き（dialog）、広い画面では本体を押し出す */
+  /** 狭い画面（幅 768px 未満）か。狭い画面では上に重ねて開き（dialog）、広い画面ではいつも左の列として出す */
   overlay: boolean;
   /**
-   * 記録を取りやめで閉じる（どの幅でも Esc・記録の空いた場所のクリック。重ねて開いたときは外側のクリックも）。
+   * 重ねて開いた記録を取りやめで閉じる（Esc・記録の空いた場所・外側のクリック）。
    * 閉じたあとのフォーカスの移し先は呼ぶ側が決める（取りやめは ☰、会話を選んだら会話の一覧）
    */
   onClose: () => void;
+  /** 広い画面で列の一番上に置くもの（ロゴ。オーナーの確認 8） */
+  brand?: ReactNode;
 };
 
 /** Tab をパネルの中で回す（最後から先頭へ、先頭から最後へ） */
@@ -42,10 +44,8 @@ function trapTab(panel: HTMLElement, e: KeyboardEvent): void {
 }
 
 /**
- * 会話の記録。どの幅でもヘッダーの左のアイコンで開閉する（初期は閉じる。オーナーの確認 2）。
- * 広い画面では左の列として本体を押し出し、狭い画面では重ねて開く窓（dialog）にする（R-E4）。
- * どちらもヘッダーの下から出し、仕切りは半透明の面と細い光の線（オーナーの確認 3）。
- * 列として開いたときは外側を押しても閉じない（入力欄などを使うたびに閉じないように）。
+ * 会話の記録。広い画面ではいつも左の列として出し、一番上にロゴを置く（開閉のボタンはない。オーナーの確認 8）。
+ * 狭い画面ではロゴの横の小さなボタンで、重ねて開く窓（dialog）にする（R-E4）。
  * 発言のある会話を「今日・昨日・それより前」に分けて新しい順に並べる（U-15）
  */
 export function HistoryPanel({
@@ -57,6 +57,7 @@ export function HistoryPanel({
   open,
   overlay,
   onClose,
+  brand,
 }: Props) {
   const groups = groupByDay(
     conversations.filter((c) => c.messages.length > 0),
@@ -68,12 +69,12 @@ export function HistoryPanel({
   onCloseRef.current = onClose;
   const modal = open && overlay;
 
-  // 開いている間は、どの幅でも Esc か、記録の空いた場所（記録の面・一覧の余白）を押すと閉じる
+  // 重ねて開いている間は、Esc か、記録の空いた場所（記録の面・一覧の余白）を押すと閉じる
   // （✕ のボタンは置かない。オーナーの確認 3）。
   // Esc は 1 回で 1 つだけ: フォーカスが記録の中ならキャプチャ段階で先に閉じる。外なら録音の取り消し
   // （ChatView）などを優先し、だれも処理していない（defaultPrevented でない）ときだけ閉じる
   useEffect(() => {
-    if (!open) return;
+    if (!modal) return;
     const panel = panelRef.current;
     const nav = navRef.current;
     const close = (e: KeyboardEvent) => {
@@ -101,7 +102,7 @@ export function HistoryPanel({
       document.removeEventListener('keydown', onKey);
       panel?.removeEventListener('click', onEmptyClick);
     };
-  }, [open]);
+  }, [modal]);
 
   // 重ねて開いている間は、Tab を中で回し、外側（暗くした部分・ヘッダー）のどこを押しても閉じる。
   // 開閉のボタン（aria-controls）は自分で開閉するので除く。開いたら中へフォーカスを移す
@@ -126,9 +127,9 @@ export function HistoryPanel({
     };
   }, [modal]);
 
-  // ヘッダーの下から出す（ヘッダーは覆わない。オーナーの確認 3）。どちらもカードにせず、ヘッダーの下から
-  // 画面の下まで続く、左端に接した縦長のパネル（オーナーの確認 7）。重ねて開くときの位置は .jv-overlay-panel
-  const place = !open ? 'hidden' : overlay ? 'jv-overlay-panel flex' : 'flex min-h-0';
+  // どちらもカードにせず、左端に接した縦長のパネル（オーナーの確認 7）。広い画面では画面の上から下まで続く列
+  // （オーナーの確認 8）、重ねて開くときはヘッダーの下から（位置は .jv-overlay-panel）
+  const place = !overlay ? 'flex min-h-0' : open ? 'jv-overlay-panel flex' : 'hidden';
 
   return (
     <>
@@ -147,9 +148,14 @@ export function HistoryPanel({
         aria-label="会話の記録"
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? 'true' : undefined}
+        data-column={overlay ? undefined : ''}
         // 本体との境目は右側の薄い線だけ（forced-colors でも線として残る）。中の余白は .jv-sidebar
         className={`jv-glass jv-depth-sidebar jv-sidebar flex-col gap-2 overflow-hidden border-r border-white/8 ${place}`}
       >
+        {!overlay && brand && (
+          // ロゴの行（本体側のヘッダーと同じ高さ 56px・記録の文字と同じ左端。オーナーの確認 8）
+          <div className="flex h-14 shrink-0 items-center pl-4 md:pl-6">{brand}</div>
+        )}
         <div className="flex items-center justify-between gap-2 pr-2 pl-4 md:pl-6">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>
           <Tooltip label="新しい会話" side="bottom" align="end">

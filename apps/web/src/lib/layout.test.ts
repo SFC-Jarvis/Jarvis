@@ -243,6 +243,16 @@ describe('画面の外周の余白（オーナーの確認 6・7）', () => {
     expect(sidebar).toContain('env(safe-area-inset-left)');
     expect(sidebar).toContain('env(safe-area-inset-bottom)');
   });
+
+  it('広い画面の記録の列は画面の一番上から始まり、ロゴの行はノッチの分だけ下げる（確認 8）', () => {
+    expect(block('.jv-sidebar[data-column]')).toContain('padding-top: var(--frame-top)');
+  });
+
+  it('測れないときの球体の大きさも、記録の列（320px）を除いた本体の幅で決める（確認 8）', () => {
+    expect(block('.jv-backdrop[data-sidebar]')).toContain(
+      '--core-size: clamp(190px, min(35vh, calc((100vw - 320px) * 0.33)), 420px)',
+    );
+  });
 });
 
 describe('角の半径（オーナーの確認 7）', () => {
