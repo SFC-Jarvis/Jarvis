@@ -191,11 +191,10 @@ describe('HistoryPanel', () => {
 
   it('奥行きと透明感: 半透明の面で、ヘッダーの次（サイドバーの深さ）に重ねる', () => {
     setup({ open: true, overlay: false });
-    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass(
-      'jv-glass',
-      'jv-depth-sidebar',
-      'jv-edge-light',
-    );
+    const panel = screen.getByRole('complementary', { name: '会話の記録' });
+    expect(panel).toHaveClass('jv-glass', 'jv-depth-sidebar');
+    // 浮いた面なので、端の光の線（jv-edge-light）は付けない
+    expect(panel).not.toHaveClass('jv-edge-light');
   });
 
   it('会話の項目は浮かせず色だけ変え、＋ は立体のボタン（jv-raise）。時刻は等幅・字間あり・数字の幅をそろえる', () => {

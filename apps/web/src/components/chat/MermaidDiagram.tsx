@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { createMermaidLoader } from '@/lib/markdown';
+import { createMermaidLoader, diagramMinHeight, isUnsafeSvg } from '@/lib/markdown';
 import { CodeBlock } from './CodeBlock';
 
 /** 画面と同じフォントを図にも使う */
@@ -30,6 +30,8 @@ export function MermaidDiagram({ code }: { code: string }) {
     loadMermaid()
       .then((mermaid) => mermaid.render(id, code))
       .then(({ svg }) => {
+        // 念のため: 外への通信になるもの（url(https…)・@import）が入っていたら図にしない
+        if (isUnsafeSvg(svg)) throw new Error('図に外への通信が含まれています');
         if (alive) setView({ kind: 'done', svg });
       })
       .catch((e: unknown) => {
@@ -56,14 +58,14 @@ export function MermaidDiagram({ code }: { code: string }) {
       aria-label="図"
       aria-busy={view.kind === 'drawing'}
       className={`jv-diagram jv-glass-flat flex max-w-full justify-center overflow-x-auto rounded-xl border border-white/10 p-4 ${
-        view.kind === 'drawing' ? 'min-h-40 items-center' : ''
+        view.kind === 'drawing' ? `${diagramMinHeight(code)} items-center` : ''
       }`}
     >
       {view.kind === 'drawing' ? (
         <span className="text-caption text-slate-400">図を描いています</span>
       ) : (
         // strict モードの mermaid が消毒した SVG（スクリプト・クリックの動きは入らない）
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid の strict モードの出力（DOMPurify で消毒済み）だけを入れる
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid の strict モードの出力（DOMPurify で消毒済み・外への通信なしを確認済み）だけを入れる
         <div className="min-w-0" dangerouslySetInnerHTML={{ __html: view.svg }} />
       )}
     </figure>

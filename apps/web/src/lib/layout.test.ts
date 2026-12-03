@@ -231,10 +231,15 @@ describe('透明感（オーナーの確認 6）', () => {
     expect(css).toMatch(/--glass-blur: 20px;/);
   });
 
-  it('ガラスの上端のハイライト（白 8%）が面と見分けられる（1.15:1 以上）', () => {
+  it('ガラスの上端のハイライト（白 10%。12% 未満）が面と見分けられる（1.2:1 以上）', () => {
+    const alpha = Number(
+      css.match(/--glass-highlight: inset 0 1px 0 rgb\(255 255 255 \/ ([\d.]+)\);/)?.[1],
+    );
+    expect(alpha).toBe(0.1);
+    expect(alpha).toBeLessThan(0.12);
     const ink = hex(css.match(/--color-ink: (#[0-9a-f]{6});/)?.[1] ?? '#000000');
     const surface = over([10, 16, 32], 0.5, ink);
-    const line = over([255, 255, 255], 0.08, surface);
-    expect(contrast(line, surface)).toBeGreaterThanOrEqual(1.15);
+    const line = over([255, 255, 255], alpha, surface);
+    expect(contrast(line, surface)).toBeGreaterThanOrEqual(1.2);
   });
 });

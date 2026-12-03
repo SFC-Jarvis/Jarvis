@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Conversation } from '@/lib/chat';
 import type { HistoryStore } from '@/lib/history';
@@ -66,7 +66,7 @@ const setup = (
   history: HistoryStore = memoryHistory().store,
   idPrefix = 'id',
   voice: VoiceClient = fakeVoice().client,
-  suggest: (reply: string, previousUser: string) => string | null = () => null,
+  suggest: (reply: string, sentByUser: string[]) => string | null = () => null,
 ) => {
   let n = 0;
   return render(
@@ -350,16 +350,27 @@ describe('ChatView', () => {
   });
 
   describe('返事のあとの続きの提案（オーナーの確認 6）', () => {
-    it('返事が届くと、最後の返事と直前の自分の発言から作った提案を入力欄に出す。Tab で入る', async () => {
+    it('返事が届くと、最後の返事と自分の発言から作った提案を入力欄に出す。Tab で入る', async () => {
       const suggest = vi.fn(() => '次はこれ？');
       setup(vi.fn().mockResolvedValue('はい'), undefined, 'id', undefined, suggest);
       expect(screen.queryByTestId('suggestion-ghost')).not.toBeInTheDocument();
       await userEvent.type(box(), '予定は？{Enter}');
       expect(await screen.findByTestId('suggestion-ghost')).toHaveTextContent('次はこれ？');
-      expect(suggest).toHaveBeenLastCalledWith('はい', '予定は？');
+      expect(suggest).toHaveBeenLastCalledWith('はい', ['予定は？']);
       box().focus();
       await userEvent.keyboard('{Tab}');
       expect(box()).toHaveValue('次はこれ？');
+    });
+
+    it('その会話で自分が送った文をすべて、送った順に渡す（同じ提案を出さないため）', async () => {
+      const suggest = vi.fn(() => null);
+      setup(vi.fn().mockResolvedValue('はい'), undefined, 'id', undefined, suggest);
+      await userEvent.type(box(), '1 つ目{Enter}');
+      await waitFor(() => expect(suggest).toHaveBeenCalledWith('はい', ['1 つ目']));
+      await userEvent.type(box(), '2 つ目{Enter}');
+      await waitFor(() => expect(suggest).toHaveBeenLastCalledWith('はい', ['1 つ目', '2 つ目']));
+      // 提案がないときは何も出さない
+      expect(screen.queryByTestId('suggestion-ghost')).not.toBeInTheDocument();
     });
 
     it('Esc で消した提案は、次の返事まで出さない', async () => {

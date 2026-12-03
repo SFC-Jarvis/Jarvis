@@ -260,13 +260,26 @@ describe('Composer', () => {
       expect(ghost()).not.toBeInTheDocument();
     });
 
-    it('右端の「入力」の案内を押しても入る（狭い画面ではタップで入れる）', async () => {
+    it('右端の「→ Tab で入力」の案内は広い画面だけ。押しても入る', async () => {
       render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
       const hint = screen.getByRole('button', { name: '提案を入力' });
       expect(hint).toHaveTextContent('Tab で入力');
-      expect(hint).toHaveTextContent('タップで入力');
+      // 狭い画面では入力欄を窮屈にしないよう、案内のボタンを出さない
+      expect(hint).toHaveClass('hidden', 'md:flex');
+      expect(hint).not.toHaveTextContent('タップで入力');
       await userEvent.click(hint);
       expect(box()).toHaveValue(SUGGESTION);
+    });
+
+    it('薄い文字（提案）をタップしても入る。読み上げの伝え方は変えない', async () => {
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      const g = ghost();
+      expect(g).toHaveClass('pointer-events-auto');
+      expect(g).toHaveAttribute('aria-hidden', 'true');
+      if (!g) throw new Error('提案が出ていない');
+      await userEvent.click(g);
+      expect(box()).toHaveValue(SUGGESTION);
+      expect(box()).toHaveFocus();
     });
 
     it('打ち始めたら提案は消え、文字があるときの Enter はこれまでどおり送信', async () => {

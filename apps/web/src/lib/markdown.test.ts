@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   createMermaidLoader,
+  diagramMinHeight,
   isNumericCell,
+  isUnsafeSvg,
   languageOf,
   type MermaidApi,
   mermaidConfig,
@@ -113,6 +115,85 @@ describe('mermaidConfig（図の設定）', () => {
     expect(v.pie4).toBe(cssColor('state-speaking'));
     expect(v.xyChart.plotColorPalette.split(',')[0]?.trim()).toBe(cssColor('state-idle'));
     expect(v.darkMode).toBe(true);
+  });
+
+  it('図の中の %%{init}%% で、安全と見た目の設定を上書きさせない（secure）。失敗の図は描かない', () => {
+    const config = mermaidConfig('system-ui');
+    expect(config.secure).toEqual(
+      expect.arrayContaining([
+        'secure',
+        'securityLevel',
+        'startOnLoad',
+        'maxTextSize',
+        'maxEdges',
+        'suppressErrorRendering',
+        'theme',
+        'themeCSS',
+        'themeVariables',
+        'fontFamily',
+        'altFontFamily',
+        'darkMode',
+        'htmlLabels',
+      ]),
+    );
+    expect(config.suppressErrorRendering).toBe(true);
+  });
+
+  it('ガントチャートの文字が背景と見分けられる色（濃い文字・明るい完了の帯）', () => {
+    const v = mermaidConfig('system-ui').themeVariables;
+    expect(v.taskTextDarkColor).toBe(cssColor('ink'));
+    expect(v.doneTaskBkgColor).toBe('#94a3b8');
+    expect(v.doneTaskBorderColor).toBe('#334155');
+    expect(v.altSectionBkgColor).toBe(cssColor('surface'));
+  });
+});
+
+describe('createMermaidLoader が mermaid に渡す設定', () => {
+  it('初期化に安全の設定（secure・strict・suppressErrorRendering）を渡す。init の指示はこれらを上書きできない', async () => {
+    const api: MermaidApi = { initialize: vi.fn(), render: vi.fn() };
+    await createMermaidLoader(() => Promise.resolve({ default: api }))();
+    const passed = vi.mocked(api.initialize).mock.calls[0]?.[0];
+    expect(passed?.securityLevel).toBe('strict');
+    expect(passed?.suppressErrorRendering).toBe(true);
+    expect(passed?.secure).toEqual(
+      expect.arrayContaining(['themeCSS', 'themeVariables', 'securityLevel', 'secure']),
+    );
+  });
+});
+
+describe('isUnsafeSvg（描いた図に外への通信が入っていないか）', () => {
+  it('url(http…)・url(//…)・@import があれば危ない', () => {
+    expect(
+      isUnsafeSvg('<svg><style>.a{background:url(https://x.example/a.png)}</style></svg>'),
+    ).toBe(true);
+    expect(isUnsafeSvg('<svg><style>.a{background:url( "HTTP://x.example")}</style></svg>')).toBe(
+      true,
+    );
+    expect(isUnsafeSvg("<svg><style>.a{background:url('//x.example/a')}</style></svg>")).toBe(true);
+    expect(isUnsafeSvg('<svg><style>@import "x.css";</style></svg>')).toBe(true);
+  });
+
+  it('図の中の参照（url(#arrowhead)）は危なくない', () => {
+    expect(isUnsafeSvg('<svg><path marker-end="url(#arrowhead)"/></svg>')).toBe(false);
+  });
+});
+
+describe('diagramMinHeight（描いている間の最低の高さ）', () => {
+  it.each([
+    ['円グラフは凡例があるので 280px', 'pie title 1 日', 'min-h-70'],
+    ['流れ図は 160px', 'flowchart LR\n  A --> B', 'min-h-40'],
+    ['graph も流れ図と同じ 160px', 'graph TD\n  A --> B', 'min-h-40'],
+    ['シーケンス図は 240px', 'sequenceDiagram\n  A->>B: やあ', 'min-h-60'],
+    ['棒・折れ線は 280px', 'xychart-beta\n  bar [1, 2]', 'min-h-70'],
+    ['ガントチャートは 200px', 'gantt\n  title 計画', 'min-h-50'],
+    [
+      '%% の指示とコメントは飛ばして種類を見る',
+      '%%{init: {}}%%\n%% メモ\n\npie title 1 日',
+      'min-h-70',
+    ],
+    ['ほかの種類は 160px', 'classDiagram', 'min-h-40'],
+  ])('%s', (_, code, expected) => {
+    expect(diagramMinHeight(code)).toBe(expected);
   });
 });
 

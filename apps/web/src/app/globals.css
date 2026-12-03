@@ -135,7 +135,7 @@
   --glass-bg-input: rgb(15 26 51 / 0.58);
   --glass-blur: 20px;
   /* 上端の 1px の細い光の線 */
-  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
 
   /*
    * 画面の外周の余白（オーナーの確認 6）。縦長 16px・幅 768px 以上 24px。ノッチ（safe-area）より狭くしない。

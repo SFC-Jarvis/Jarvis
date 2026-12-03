@@ -148,7 +148,7 @@ export function HistoryPanel({
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? 'true' : undefined}
         // 透明な線は、色を強制する設定（forced-colors）で輪郭として見える
-        className={`jv-glass jv-depth-sidebar jv-edge-light flex-col gap-2 overflow-hidden rounded-2xl border border-transparent py-2 ${place}`}
+        className={`jv-glass jv-depth-sidebar flex-col gap-2 overflow-hidden rounded-2xl border border-transparent py-2 ${place}`}
       >
         <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>

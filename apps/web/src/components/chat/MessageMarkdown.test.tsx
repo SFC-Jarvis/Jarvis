@@ -133,7 +133,8 @@ describe('MessageMarkdown', () => {
     it('描いている間は最低の高さを取って控えめに知らせ、描けたら SVG を出す', async () => {
       md('```mermaid\npie title 1 日\n  "授業" : 6\n  "バイト" : 4\n```');
       const box = screen.getByRole('figure', { name: '図' });
-      expect(box).toHaveClass('min-h-40');
+      // 円グラフは凡例があるので高め（図の種類ごとの最低の高さ）
+      expect(box).toHaveClass('min-h-70');
       expect(within(box).getByText('図を描いています')).toBeInTheDocument();
       expect(await screen.findByTestId('diagram')).toBeInTheDocument();
       expect(fake.imported).toBe(1);
@@ -152,6 +153,22 @@ describe('MessageMarkdown', () => {
       expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
       expect(container.querySelector('pre')).toHaveTextContent('flowchart LR');
       expect(screen.queryByTestId('diagram')).not.toBeInTheDocument();
+    });
+
+    it('描いた SVG に外への通信（url(https…)・@import）があれば、図にせずコードとして出す', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      fake.render.mockResolvedValueOnce({
+        svg: '<svg data-testid="diagram"><style>.a{background:url(https://x.example/a.png)}</style></svg>',
+      });
+      const { container } = md('```mermaid\nflowchart LR\n  A --> B\n```');
+      expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
+      expect(container.querySelector('pre')).toHaveTextContent('flowchart LR');
+      expect(screen.queryByTestId('diagram')).not.toBeInTheDocument();
+    });
+
+    it('シーケンス図は、描いている間の最低の高さを図の種類に合わせる', () => {
+      md('```mermaid\nsequenceDiagram\n  A->>B: やあ\n```');
+      expect(screen.getByRole('figure', { name: '図' })).toHaveClass('min-h-60');
     });
 
     it('描き終わる前に消えたら、あとから結果を出そうとしない', async () => {

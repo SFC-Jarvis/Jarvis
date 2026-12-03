@@ -148,6 +148,16 @@ export function Composer({
     onChange(shownSuggestion);
     boxRef.current?.focus();
   };
+  // 薄い文字（提案）をタップ・クリックしても入れる（狭い画面には案内のボタンを出さないため）。
+  // 薄い文字は読み上げから隠しているので、キー操作は入力欄の →・Tab・Enter で受ける
+  const ghostRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    const ghost = ghostRef.current;
+    if (!ghost) return;
+    const onTap = () => accept();
+    ghost.addEventListener('click', onTap);
+    return () => ghost.removeEventListener('click', onTap);
+  });
 
   const send = () => {
     if (!canSend) return;
@@ -208,11 +218,12 @@ export function Composer({
             />
             {shownSuggestion && (
               <>
-                {/* 入力欄の中の薄い文字（ゴーストテキスト）。読み上げは下の説明で伝える */}
+                {/* 入力欄の中の薄い文字（ゴーストテキスト）。タップで入る。読み上げは下の説明で伝える */}
                 <span
+                  ref={ghostRef}
                   aria-hidden="true"
                   data-testid="suggestion-ghost"
-                  className="pointer-events-none absolute inset-0 truncate py-1 text-body text-slate-400"
+                  className="pointer-events-auto absolute inset-0 cursor-text truncate py-1 text-body text-slate-400"
                 >
                   {shownSuggestion}
                 </span>
@@ -223,18 +234,15 @@ export function Composer({
             )}
           </div>
           {shownSuggestion && (
-            // キーの案内。押しても（狭い画面ではタップでも）入れられる
+            // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さない
             <button
               type="button"
               aria-label="提案を入力"
               onClick={accept}
-              className="shrink-0 rounded-full px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200"
+              className="hidden shrink-0 items-center rounded-full px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
             >
-              <span className="hidden md:inline">
-                <kbd className="mr-1 rounded-sm border border-white/15 px-1 font-mono">→</kbd>
-                Tab で入力
-              </span>
-              <span className="md:hidden">タップで入力</span>
+              <kbd className="mr-1 rounded-sm border border-white/15 px-1 font-mono">→</kbd>
+              Tab で入力
             </button>
           )}
           <Tooltip label="送信（Enter）">

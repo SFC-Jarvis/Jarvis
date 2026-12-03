@@ -278,10 +278,13 @@ export function ChatView({
   // 返事のあとの続きの提案（オーナーの確認 6）。最後が返事で、待機中のときだけ。Esc で消したら次の返事まで出さない
   const [dismissedId, setDismissedId] = useState<string | null>(null);
   const last = messages.at(-1);
-  const previousUser = messages.findLast((m) => m.role === 'user')?.content ?? '';
   const suggestion =
     last?.role === 'assistant' && last.id !== dismissedId && mode === 'idle' && pendingId === null
-      ? suggest(last.content, previousUser)
+      ? suggest(
+          last.content,
+          // その会話で自分が送った文をすべて渡す（同じ提案を出さないため）
+          messages.filter((m) => m.role === 'user').map((m) => m.content),
+        )
       : null;
 
   /** 会話を全文の形で出すか（全文を開いたとき・広い画面ではいつも） */
