@@ -423,8 +423,8 @@ export function ChatView({
                   <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
                 )}
               </div>
-              {/* 入力欄と会話の一覧の間は 12px（オーナーの確認 7 で +8px） */}
-              <div className="flex shrink-0 flex-col items-center gap-2 pt-3">
+              {/* 入力欄と会話の一覧の間は 12px（オーナーの確認 7 で +8px）。768px 以上では左右を一覧と同じ px-4 にして端をそろえ、狭い画面では入力欄を本体の幅いっぱいにする（確認 9） */}
+              <div className="flex shrink-0 flex-col items-center gap-2 pt-3 md:px-4">
                 <ChatNotices
                   sendFailed={errorId === activeId}
                   onRetry={retry}

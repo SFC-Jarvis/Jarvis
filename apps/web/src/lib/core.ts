@@ -90,7 +90,7 @@ export function coreSizeForArea(
   if (layout.wide) {
     const column = WIDE_COLUMN * area.width;
     // ヘッダーの帯をやめて本体が高くなったぶん、係数を 0.42→0.4 にして大きさはほぼ前のまま（確認 7）
-    return Math.round(clamp(190, Math.min(0.4 * area.height, 0.59 * column), 420));
+    return Math.round(clamp(190, Math.min(0.4 * area.height, 0.68 * column), 420));
   }
   const height = area.height - COMPOSER_RESERVE;
   return Math.round(

@@ -546,6 +546,9 @@ describe('ChatView', () => {
     // 入力欄と会話の一覧の間は 12px（確認 6 の 4px から +8px）
     expect(box().closest('.pt-3')).not.toBeNull();
     expect(box().closest('.pt-1')).toBeNull();
+    // 768px 以上では入力欄の左右の端を会話の列（一覧の px-4 の内側）にそろえ、狭い画面では本体の幅いっぱい（オーナーの確認 9）
+    expect(box().closest('.pt-3')).toHaveClass('md:px-4');
+    expect(latest()).toHaveClass('px-4');
   });
 
   it('広い画面では、記録の列は画面の上から下まで続き、本体側のヘッダー（右上のボタン類）は本体の上（オーナーの確認 8）', () => {

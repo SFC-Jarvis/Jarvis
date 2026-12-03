@@ -137,6 +137,34 @@ describe('マイクが使えないとき（オーナーの確認 9）', () => {
   });
 });
 
+describe('入力欄の高さ（Firefox。オーナーの確認 9）', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** 入力欄の中身の高さを決める */
+  const contentHeight = (px: number) =>
+    Object.defineProperty(box(), 'scrollHeight', { configurable: true, value: px });
+
+  it('field-sizing が使えないブラウザでは、文の高さに合わせて JS で伸ばす（160px まで）', async () => {
+    vi.stubGlobal('CSS', { supports: vi.fn(() => false) });
+    render(<Harness onSend={vi.fn()} />);
+    contentHeight(72);
+    await userEvent.type(box(), 'あ');
+    expect(box().style.height).toBe('72px');
+    contentHeight(400);
+    await userEvent.type(box(), 'い');
+    expect(box().style.height).toBe('160px');
+  });
+
+  it('field-sizing が使えるブラウザでは、CSS に任せて高さを触らない', async () => {
+    const supports = vi.fn(() => true);
+    vi.stubGlobal('CSS', { supports });
+    render(<Harness onSend={vi.fn()} />);
+    contentHeight(72);
+    await userEvent.type(box(), 'あ');
+    expect(supports).toHaveBeenCalledWith('field-sizing', 'content');
+    expect(box().style.height).toBe('');
+  });
+});
+
 describe('Composer', () => {
   it('ボタンの大きさはトークン: 送信は 40px の丸（btn-md）、マイクは少し大きい 48px の丸（btn-lg）（オーナーの確認 9）', () => {
     render(<Harness onSend={vi.fn()} />);
@@ -144,6 +172,15 @@ describe('Composer', () => {
     expect(send).toHaveClass('size-btn-md', 'rounded-full');
     const mic = screen.getByRole('button', { name: '話す' }).firstElementChild;
     expect(mic).toHaveClass('size-btn-lg', 'rounded-full');
+  });
+
+  it('マイク・送信は 1 つの入力欄の面の中に並べる。ボタンは下の行にそろえる（オーナーの確認 9）', () => {
+    render(<Harness onSend={vi.fn()} />);
+    const face = box().closest('.jv-glass-input');
+    expect(face).toContainElement(screen.getByRole('button', { name: '送信' }));
+    expect(face).toContainElement(screen.getByRole('button', { name: '話す' }));
+    expect(face).toContainElement(screen.getByTestId('mic-elapsed'));
+    expect(face).toHaveClass('items-end', 'w-full');
   });
 
   it('入力欄は会話の列と同じ幅（max-w-chat）（オーナーの確認 9）', () => {
@@ -249,12 +286,12 @@ describe('Composer', () => {
       }
     });
 
-    it('経過時間の場所は録音していないときも確保し、入力欄が動かない', () => {
+    it('経過時間はマイクの上に重ねて出し、出し入れで入力欄の幅が変わらない', () => {
       const { rerender } = render(<Harness onSend={vi.fn()} />);
       const slot = screen.getByTestId('mic-elapsed');
       expect(slot).toHaveTextContent('');
-      // 字間を広げた「10:05」まで入る幅（40px）
-      expect(slot).toHaveClass('w-10', 'shrink-0');
+      // 並びの外（absolute）に置くので、入力欄の幅を取らない
+      expect(slot).toHaveClass('absolute', 'bottom-full');
       rerender(<Harness onSend={vi.fn()} voiceState="listening" />);
       expect(screen.getByTestId('mic-elapsed')).toHaveTextContent('0:00');
     });

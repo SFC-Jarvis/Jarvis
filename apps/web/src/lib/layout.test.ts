@@ -95,12 +95,29 @@ describe('奥行きと透明感（オーナーの確認 3）', () => {
       // 下が一番明るい場所（背景の光: 状態の色 10% を背景に重ねた色）でも足りるか
       // 背景（ink）に、光の玉（sky・violet 最大 10%）と状態の光（10%）が重なった一番明るい所
       const ink = hex(css.match(/--color-ink: (#[0-9a-f]{6});/)?.[1] ?? '#000000');
-      const glow = over(STATES[state] ?? [0, 0, 0], 0.1, over([0x38, 0xbd, 0xf8], 0.1, ink));
-      for (const name of ['glass-bg', 'glass-bg-header', 'glass-bg-sidebar', 'glass-bg-input']) {
-        const [r, g, b, a] = glassBg(name);
-        // 上端を少し明るくする白 3.5% の重ねも含める
-        const surface = over([255, 255, 255], 0.035, over([r, g, b], a, glow));
-        expect(contrast([0x94, 0xa3, 0xb8], surface), name).toBeGreaterThanOrEqual(4.5);
+      // 光の玉の濃さは色ごとに CSS から読む（オーナーの確認 9 で濃くした）。どちらの玉の上でも足りるか
+      const orb = (name: string) =>
+        Math.max(
+          ...[
+            ...css.matchAll(new RegExp(String.raw`var\(--color-state-${name}\) (\d+)%`, 'g')),
+          ].map((m) => Number(m[1]) / 100),
+        );
+      const orbs: [Rgb, number][] = [
+        [[0x38, 0xbd, 0xf8], orb('idle')],
+        [[0xa7, 0x8b, 0xfa], orb('thinking')],
+      ];
+      for (const [color, alpha] of orbs) {
+        const glow = over(STATES[state] ?? [0, 0, 0], 0.1, over(color, alpha, ink));
+        for (const name of ['glass-bg', 'glass-bg-header', 'glass-bg-sidebar', 'glass-bg-input']) {
+          const [r, g, b, a] = glassBg(name);
+          // 白 5% の重ね（確認 9）と、上端を少し明るくする白 3.5% の重ねも含める
+          const surface = over(
+            [255, 255, 255],
+            0.035,
+            over([255, 255, 255], 0.05, over([r, g, b], a, glow)),
+          );
+          expect(contrast([0x94, 0xa3, 0xb8], surface), `${name}`).toBeGreaterThanOrEqual(4.5);
+        }
       }
     },
   );
@@ -354,6 +371,12 @@ describe('会話の一覧の上下のぼかし（オーナーの確認 7）', ()
       'linear-gradient(to bottom, transparent, #000 48px, #000 calc(100% - 48px), transparent)',
     );
   });
+
+  it('発言の出る動きは終わったら残さない（opacity の動きが残ると、中のガラスのぼかしが効かない。オーナーの確認 9）', () => {
+    expect(css).toMatch(
+      /--animate-rise: jv-rise var\(--motion-base\) var\(--ease-standard\) backwards;/,
+    );
+  });
 });
 
 describe('透明感（オーナーの確認 6）', () => {
@@ -369,8 +392,29 @@ describe('透明感（オーナーの確認 6）', () => {
     expect(glow).toMatch(/color-mix\(in srgb, var\(--color-state-thinking\) \d+%, transparent\)/);
   });
 
-  it('ガラスのぼかしは 20px', () => {
-    expect(css).toMatch(/--glass-blur: 20px;/);
+  it('ガラスのぼかしは 24px（オーナーの確認 9）', () => {
+    expect(css).toMatch(/--glass-blur: 24px;/);
+  });
+
+  it('ガラスの面は白を 5% 混ぜて背景より少し明るくし、上端のハイライトと 1px の枠（白 8%）で面の存在が分かる（オーナーの確認 9）', () => {
+    for (const name of ['.jv-glass', '.jv-glass-flat']) {
+      const glass = block(name);
+      expect(glass, name).toContain(
+        'linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05))',
+      );
+      expect(glass, name).toContain('var(--glass-ring)');
+    }
+    expect(css).toMatch(/--glass-ring: inset 0 0 0 1px rgb\(255 255 255 \/ 0\.08\);/);
+  });
+
+  it('ガラスの後ろを通る光の玉をはっきりさせる: violet は記録の列の後ろ（左）、sky は入力欄の後ろ（下）（オーナーの確認 9）', () => {
+    const glow = block('.jv-backdrop::before').replace(/\s+/g, ' ');
+    expect(glow).toMatch(
+      /circle at 8% 42%, color-mix\(in srgb, var\(--color-state-thinking\) (1[6-9]|2\d)%/,
+    );
+    expect(glow).toMatch(
+      /circle at 62% 96%, color-mix\(in srgb, var\(--color-state-idle\) (1[6-9]|2\d)%/,
+    );
   });
 
   it('ガラスの上端のハイライト（白 10%。12% 未満）が面と見分けられる（1.2:1 以上）', () => {

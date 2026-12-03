@@ -274,10 +274,11 @@ describe('ConversationLog', () => {
     expect(within(log()).getByRole('list')).toHaveClass('mx-auto', 'w-full', 'max-w-chat');
   });
 
-  it('空の会話の挨拶と例は、一覧の空いた場所（球体の下・入力欄の上）の中央に置く（オーナーの確認 9）', () => {
+  it('空の会話の挨拶と例は、一覧の空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）', () => {
     render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
     const greeting = screen.getByText('何をしましょうか？').parentElement;
-    expect(greeting).toHaveClass('my-auto');
+    expect(greeting).toHaveClass('mt-auto');
+    expect(greeting).not.toHaveClass('my-auto');
     expect(greeting?.parentElement).toBe(log());
   });
 
@@ -403,6 +404,19 @@ describe('ConversationLog', () => {
       );
       expect(anchors()).toHaveLength(1);
       expect(li('3 つ目')?.previousElementSibling).toHaveAttribute('data-sticky-anchor');
+    });
+
+    it('止まっている間は、下端もぼかさない（mask の内側では、固定の発言のガラスのぼかしが透けない。オーナーの確認 9）', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = sized();
+      el.scrollTop = 800;
+      fireEvent.scroll(el);
+      expect(el).toHaveAttribute('data-fade-bottom');
+      io.stuck(true);
+      expect(el).not.toHaveAttribute('data-fade-bottom');
+      expect(el).not.toHaveAttribute('data-fade-top');
+      io.stuck(false);
+      expect(el).toHaveAttribute('data-fade-bottom');
     });
 
     it('上端に止まったかは、目印をスクロールの領域の中で IntersectionObserver で見て決める（上 8px 内側）', () => {

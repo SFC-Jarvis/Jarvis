@@ -106,9 +106,10 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
   const [view, setView] = useState({ top: false, bottom: false, stuck: false });
   const updateView = useCallback((el: HTMLElement) => {
     const stuck = stuckRef.current;
-    // 固定の発言が上端にあるときは上端をぼかさない（固定の発言を消さない）
+    // 固定の発言が上端にあるときは上下ともぼかさない。上端は固定の発言を消さないため。
+    // 下端も: ぼかし（mask）の内側にあると、固定の発言のガラスのぼかしが何も透けない（オーナーの確認 9）
     const top = el.scrollTop > 1 && !stuck;
-    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1 && !stuck;
     setView((prev) =>
       prev.top === top && prev.bottom === bottom && prev.stuck === stuck
         ? prev
@@ -226,7 +227,8 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
       className="jv-fade relative flex min-h-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
     >
       {messages.length === 0 ? (
-        <div className="my-auto flex flex-col items-center gap-4 text-center">
+        // 挨拶と例は、空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）
+        <div className="mt-auto flex flex-col items-center gap-4 pb-4 text-center">
           <p className="text-display font-light text-slate-100">何をしましょうか？</p>
           <div className="flex flex-wrap justify-center gap-2">
             {SUGGESTIONS.map((s) => (
