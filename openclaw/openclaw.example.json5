@@ -21,6 +21,25 @@
     },
   },
   telemetry: { enabled: false },
+  // 安全設定（INT-4-3）。初期値の profile "full" は、確認なしのコマンド実行とホームのファイルの読み取りができる
+  tools: {
+    exec: { mode: "deny" }, // コマンドを実行しない
+    fs: { workspaceOnly: true }, // ファイルの読み書きは workspace の中だけ
+    elevated: { enabled: false }, // 強い権限での実行を止める
+    deny: [
+      "group:web", // Web を読む道具（security audit の critical）
+      "browser", // ブラウザを操作する道具
+      "group:messaging", // message: 返事の代わりに [embed] や MESSAGE: を送ろうとする
+      "group:ui", // canvas・show_widget など: 画面が扱えない形で表や図を出そうとする
+      "group:nodes", // 端末の操作
+      "group:automation", // cron・gateway（OpenClaw の設定変更）。先回りは JARVIS のコードで行う
+      "write", "edit", "apply_patch", // ファイルを書く道具。図を返事に書かずファイルに保存してしまう。読む道具は残す
+    ],
+  },
+  browser: { enabled: false },
+  // 同じネットワークに PC の存在を知らせない（Bonjour / mDNS。既定は minimal）
+  discovery: { mdns: { mode: "off" } },
+  plugins: { entries: { bonjour: { enabled: false } } },
   agents: {
     defaults: {
       // 基本は Gemini の API の Flash Lite（各自のキー。無料枠は 1 日 500 回。Flash 系は 20 回と少ない）。
@@ -29,7 +48,15 @@
     },
     // エージェントは jarvis の 1 つだけ（contracts/openclaw.md の openclaw/default がこれを指す）
     entries: {
-      jarvis: { name: "Jarvis" },
+      jarvis: {
+        name: "Jarvis",
+        // 考える途中の文を返事に出さない（INT-4-1。qwen3.5:9b で出ていた）
+        thinkingDefault: "off",
+        reasoningDefault: "off",
+        // AI が 30 分ごとに自分で動く Heartbeat を止める（先回りは JARVIS のコードで行う。INT-4-3）
+        heartbeat: { every: "0m" },
+        // 人格（SOUL.md など）は workspace に node scripts/openclaw-persona.mjs で入れる
+      },
     },
   },
 }

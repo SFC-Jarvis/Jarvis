@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildPatch, planSettings, runSetup } from './openclaw-setup.mjs';
+
+/** 手順 6・7 をすべて入れ終えた状態の設定 */
+const DONE = {
+  tools: {
+    profile: 'full',
+    exec: { mode: 'deny' },
+    fs: { workspaceOnly: true },
+    elevated: { enabled: false },
+    deny: [
+      'group:web',
+      'browser',
+      'group:messaging',
+      'group:ui',
+      'group:nodes',
+      'group:automation',
+      'write',
+      'edit',
+      'apply_patch',
+    ],
+  },
+  browser: { enabled: false },
+  discovery: { mdns: { mode: 'off' } },
+  plugins: { entries: { bonjour: { enabled: false } } },
+  agents: {
+    entries: {
+      jarvis: { thinkingDefault: 'off', reasoningDefault: 'off', heartbeat: { every: '0m' } },
+    },
+  },
+};
+
+/** onboard した直後（何も入れていない）の設定 */
+const FRESH = {
+  tools: { profile: 'full' },
+  agents: { entries: { jarvis: { name: 'jarvis' } } },
+};
+
+test('すべて入れ終えていれば、変更はない', () => {
+  const plan = planSettings(DONE);
+  assert.deepEqual(plan.changes, []);
+  assert.equal(plan.needsRestart, false);
+});
+
+test('onboard の直後なら、安全設定と jarvis の設定をすべて入れる', () => {
+  const plan = planSettings(FRESH);
+  const paths = plan.changes.map((c) => c.path);
+  assert.ok(paths.includes('tools.exec.mode'));
+  assert.ok(paths.includes('tools.fs.workspaceOnly'));
+  assert.ok(paths.includes('discovery.mdns.mode'));
+  assert.ok(paths.includes('plugins.entries.bonjour.enabled'));
+  assert.ok(paths.includes('agents.entries.jarvis.heartbeat.every'));
+  assert.equal(plan.needsRestart, true);
+});
+
+test('tools.deny は、もとからある項目を残して足りない分だけ足す', () => {
+  const plan = planSettings({ ...DONE, tools: { ...DONE.tools, deny: ['canvas', 'browser'] } });
+  const deny = plan.changes.find((c) => c.path === 'tools.deny');
+  assert.deepEqual(deny.to, [
+    'canvas',
+    'browser',
+    'group:web',
+    'group:messaging',
+    'group:ui',
+    'group:nodes',
+    'group:automation',
+    'write',
+    'edit',
+    'apply_patch',
+  ]);
+});
+
+test('返事の代わりにメッセージや画面の部品を送る道具・端末の操作・自動実行の道具も止める', () => {
+  const plan = planSettings({ ...DONE, tools: { ...DONE.tools, deny: ['group:web', 'browser'] } });
+  const deny = plan.changes.find((c) => c.path === 'tools.deny');
+  for (const group of ['group:messaging', 'group:ui', 'group:nodes', 'group:automation']) {
+    assert.ok(deny.to.includes(group), `${group} が tools.deny にない`);
+  }
+});
+
+test('ファイルを書く道具（write・edit・apply_patch）も止め、読む道具は残す', () => {
+  const plan = planSettings({ ...DONE, tools: { ...DONE.tools, deny: ['group:web', 'browser'] } });
+  const deny = plan.changes.find((c) => c.path === 'tools.deny');
+  for (const tool of ['write', 'edit', 'apply_patch']) {
+    assert.ok(deny.to.includes(tool), `${tool} が tools.deny にない`);
+  }
+  assert.ok(!deny.to.includes('read'));
+  assert.ok(!deny.to.includes('group:fs'));
+});
+
+test('ブラウザの設定を変えるときだけ、Gateway の再起動が要る', () => {
+  const onlyMdns = planSettings({ ...DONE, discovery: {} });
+  assert.equal(onlyMdns.needsRestart, false);
+  const browser = planSettings({ ...DONE, browser: {} });
+  assert.equal(browser.needsRestart, true);
+});
+
+test('jarvis エージェントがなければ、エージェントの設定は飛ばして知らせる', () => {
+  const plan = planSettings({ ...DONE, agents: { entries: { main: {} } } });
+  assert.equal(plan.agentMissing, true);
+  assert.equal(
+    plan.changes.some((c) => c.path.startsWith('agents.')),
+    false,
+  );
+});
+
+test('変更の一覧から、1 回で書き込む patch を作る', () => {
+  const patch = buildPatch([
+    { path: 'tools.exec.mode', to: 'deny' },
+    { path: 'tools.fs.workspaceOnly', to: true },
+    { path: 'agents.entries.jarvis.heartbeat.every', to: '0m' },
+  ]);
+  assert.deepEqual(patch, {
+    tools: { exec: { mode: 'deny' }, fs: { workspaceOnly: true } },
+    agents: { entries: { jarvis: { heartbeat: { every: '0m' } } } },
+  });
+});
+
+/** openclaw コマンドの代わり。呼ばれた内容を記録する */
+function fakeOpenclaw(config, { installed = true } = {}) {
+  const calls = [];
+  const run = (cmd, args, input) => {
+    calls.push({ cmd, args, input });
+    if (!installed) throw new Error('openclaw: command not found');
+    if (args[0] === '--version') return 'OpenClaw 2026.10.10\n';
+    if (args[0] === 'config' && args[1] === 'get') {
+      const v = config[args[2]];
+      if (v === undefined) throw new Error('unset');
+      return JSON.stringify(v);
+    }
+    return '';
+  };
+  return { run, calls };
+}
+
+const noPersona = () => ({ copied: [], kept: [], removedBootstrap: false, backupDir: null });
+
+test('OpenClaw が入っていなければ、何もせずに飛ばす', () => {
+  const { run, calls } = fakeOpenclaw({}, { installed: false });
+  const r = runSetup({ run, installPersona: noPersona });
+  assert.equal(r.skipped, true);
+  assert.equal(calls.length, 1);
+});
+
+test('足りない設定は patch 1 回で入れ、ブラウザを変えたら Gateway を再起動する', () => {
+  const { run, calls } = fakeOpenclaw(FRESH);
+  const r = runSetup({ run, installPersona: noPersona });
+  const patchCalls = calls.filter((c) => c.args[1] === 'patch');
+  assert.equal(patchCalls.length, 1);
+  assert.deepEqual(patchCalls[0].args, ['config', 'patch', '--stdin']);
+  assert.equal(JSON.parse(patchCalls[0].input).tools.exec.mode, 'deny');
+  assert.ok(calls.some((c) => c.args.join(' ') === 'gateway restart'));
+  assert.ok(r.changes.length > 0);
+});
+
+test('すべて入れ終えていれば、書き込みも再起動もしない', () => {
+  const { run, calls } = fakeOpenclaw(DONE);
+  const r = runSetup({ run, installPersona: noPersona });
+  assert.equal(
+    calls.some((c) => c.args[1] === 'patch' || c.args[0] === 'gateway'),
+    false,
+  );
+  assert.deepEqual(r.changes, []);
+});
+
+test('--check のときは、変更の一覧を出すだけで書き込まない', () => {
+  const { run, calls } = fakeOpenclaw(FRESH);
+  let personaCalled = false;
+  const r = runSetup({
+    run,
+    check: true,
+    installPersona: () => {
+      personaCalled = true;
+      return noPersona();
+    },
+  });
+  assert.equal(
+    calls.some((c) => c.args[1] === 'patch'),
+    false,
+  );
+  assert.equal(personaCalled, false);
+  assert.ok(r.changes.length > 0);
+});
