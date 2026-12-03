@@ -407,32 +407,49 @@ describe('ConversationLog', () => {
       expect(log().contains(head())).toBe(false);
     });
 
-    it('帯は会話の列の幅のガラスの面で、下端に左右が溶ける 1px の線。押せるのは発言の部分だけ', () => {
+    it('角ばった帯は敷かない: 列の幅いっぱいの面・ガラス・下端の線を持つ要素がない（オーナーの確認 14）', () => {
       render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
       sized();
       scrollTo(100);
-      const band = head()?.firstElementChild;
       expect(head()).toHaveClass('pointer-events-none', 'absolute', 'top-0');
-      expect(band).toHaveClass('jv-glass', 'max-w-chat', 'w-full', 'justify-end');
-      expect(band).toHaveClass(
-        'after:h-px',
-        'after:bg-linear-to-r',
-        'after:from-transparent',
-        'after:via-sky-400/20',
-        'after:to-transparent',
-      );
+      for (const el of [head(), ...(head()?.querySelectorAll('*') ?? [])]) {
+        expect(el).not.toHaveClass('jv-glass', 'w-full');
+        expect(el?.className).not.toMatch(/after:/);
+      }
+    });
+
+    it('影は吹き出しと同じ箱（inline-block）の中の absolute で、吹き出しより少し外へはみ出す。押せるのは吹き出しだけ', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      sized();
+      scrollTo(100);
+      const band = screen.getByTestId('log-head-band');
+      const shadow = screen.getByTestId('log-head-shadow');
       const back = screen.getByRole('button', { name: 'この発言の位置へ戻る' });
-      expect(back).toHaveClass('pointer-events-auto', 'bg-sky-500/15', 'rounded-field');
+      expect(band).toHaveClass('relative', 'inline-block', 'max-w-4/5', 'isolate');
+      expect(shadow.parentElement).toBe(band);
+      expect(back.parentElement).toBe(band);
+      expect(shadow).toHaveClass('jv-head-shadow', 'absolute', 'pointer-events-none', '-z-10');
+      // 芯は吹き出しより少し大きく、下へ長め（周りへ広がる影は CSS の box-shadow が受け持つ）
+      expect(shadow).toHaveClass('-inset-x-1', '-top-1', '-bottom-2');
+      expect(shadow).toHaveAttribute('aria-hidden', 'true');
+      // 吹き出しは今のまま（ガラス・2 行の省略）。幅の上限は外側の箱が持つ
+      expect(back).toHaveClass(
+        'pointer-events-auto',
+        'jv-glass-flat',
+        'bg-sky-500/15',
+        'max-w-full',
+      );
+      expect(back).toHaveClass('jv-head-bubble');
       expect(back).toHaveAttribute('title', '1 つ目');
     });
 
-    it('帯を出している間は、一覧の上端のぼかしの代わりに帯の下を溶かす（data-head と --jv-head）', () => {
+    it('上に発言を出している間も、上端のぼかしはふだんどおり（帯の下だけを溶かす切り抜きはしない）', () => {
       render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
       const el = sized();
       scrollTo(100);
       expect(el).toHaveAttribute('data-head');
-      expect(el).not.toHaveAttribute('data-fade-top');
-      expect(el.style.getPropertyValue('--jv-head')).toMatch(/^\d+px$/);
+      expect(el).toHaveAttribute('data-fade-top');
+      expect(el.style.getPropertyValue('--jv-head')).toBe('');
       expect(el).toHaveAttribute('data-fade-bottom');
       scrollTo(0);
       expect(el).not.toHaveAttribute('data-head');

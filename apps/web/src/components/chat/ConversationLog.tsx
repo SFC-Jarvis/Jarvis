@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Message } from '@/lib/chat';
 import { AssistantReply } from './AssistantReply';
 
@@ -86,6 +86,8 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
 }
 const USER_BUBBLE =
   'jv-glass-flat max-w-4/5 rounded-field border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100';
+/** 上に重ねる吹き出し: 幅の上限は外側（影と同じ箱）が持つので、中では箱いっぱい */
+const HEAD_BUBBLE = USER_BUBBLE.replace('max-w-4/5', 'max-w-full');
 
 /**
  * 発言の上の間隔（オーナーの確認 3）。同じ話し手が続くときは 20px、話し手が替わるときは 28px。
@@ -105,7 +107,6 @@ function gapBefore(prev: Message | undefined, message: Message): string {
  */
 export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  const headRef = useRef<HTMLDivElement>(null);
   /** 一番下に付いていくか（上へ動かしたらすぐ外し、一番下から 4px 以内に戻ったら再開。確認 13） */
   const stick = useRef(true);
   /** 位置の計算を 1 フレームに 1 回に間引く（次のフレームを待っているか） */
@@ -137,8 +138,8 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
       });
     }
     const head = headTurn(boxes);
-    // 上の帯を出している間は、一覧の上端のぼかしの代わりに帯の下を溶かす（CSS の data-head）
-    const top = el.scrollTop > 1 && head === null;
+    // 上に発言を出していても、上端のぼかしはふだんどおり（影と二重に見せない: オーナーの確認 14）
+    const top = el.scrollTop > 1;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
     setView((prev) =>
       prev.top === top && prev.bottom === bottom && prev.head === head
@@ -190,14 +191,6 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
     if (list) observer.observe(list);
     return () => observer.disconnect();
   }, [hasList, settle]);
-  // 上の帯の高さを、一覧の上端を溶かす位置（--jv-head）にする。帯は流れの外なので、一覧の配置は変わらない
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const height = view.head ? (headRef.current?.offsetHeight ?? 0) : 0;
-    el.style.setProperty('--jv-head', `${height}px`);
-  }, [view.head]);
-
   /** 上へ動かす操作（ホイール・タッチ・キー）があったら、一番下に付いていくのをすぐやめる */
   const release = () => {
     stick.current = false;
@@ -351,26 +344,32 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
         )}
       </div>
       {headMessage && view.head && (
-        // 上に消えた自分の発言を出す帯（オーナーの確認 12・13）。スクロールの領域の外に重ねるので、流れの配置は変わらない。
-        // 帯は会話の列の幅いっぱいのガラスの面で、下端に左右が溶ける 1px の線。押せるのは発言の部分だけ
+        // 上に消えた自分の発言を、スクロールの領域の外に重ねて出す（オーナーの確認 12〜14）。流れの配置は変わらない。
+        // 角ばった帯は敷かず、吹き出しと同じ幅の、縁の溶けた暗い影を後ろに置く。押せるのは吹き出しだけ
         <div
-          ref={headRef}
           data-testid="log-head"
           className="pointer-events-none absolute inset-x-0 top-0 z-10 px-4"
         >
-          <div className="jv-glass relative mx-auto flex w-full max-w-chat justify-end px-2 py-2 shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-linear-to-r after:from-transparent after:via-sky-400/20 after:to-transparent after:content-['']">
-            <button
-              type="button"
-              aria-label="この発言の位置へ戻る"
-              // 2 行で省略していても、指を乗せれば全文が読める
-              title={headMessage.content}
-              onClick={() => backTo(view.head ?? '')}
-              className={`${USER_BUBBLE} pointer-events-auto cursor-pointer text-left hover:border-sky-300/60`}
-            >
-              <span className="jv-phrase line-clamp-2 whitespace-pre-wrap">
-                {headMessage.content}
-              </span>
-            </button>
+          <div className="mx-auto flex max-w-chat justify-end pt-2">
+            <div data-testid="log-head-band" className="relative isolate inline-block max-w-4/5">
+              <span
+                aria-hidden="true"
+                data-testid="log-head-shadow"
+                className="jv-head-shadow pointer-events-none absolute -inset-x-1 -top-1 -bottom-2 -z-10 rounded-field"
+              />
+              <button
+                type="button"
+                aria-label="この発言の位置へ戻る"
+                // 2 行で省略していても、指を乗せれば全文が読める
+                title={headMessage.content}
+                onClick={() => backTo(view.head ?? '')}
+                className={`${HEAD_BUBBLE} jv-head-bubble pointer-events-auto block cursor-pointer text-left hover:border-sky-300/60`}
+              >
+                <span className="jv-phrase line-clamp-2 whitespace-pre-wrap">
+                  {headMessage.content}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}

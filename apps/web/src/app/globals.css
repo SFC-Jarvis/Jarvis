@@ -518,27 +518,6 @@
   mask-image: none;
   outline-offset: -2px;
 }
-/*
- * 上に消えた自分の発言を出す帯（オーナーの確認 12・13）の下で、会話の上端を背景へ溶かす。
- * 帯はスクロールの領域の外に重ねた要素なので、この mask は帯をぼかさず、帯のガラスのぼかしも効く。
- * 帯の後ろ（--jv-head の高さ）は透明にし、帯の下端から 20px で見えるようにする。mask は描くだけで、配置は変えない
- */
-.jv-fade[data-head] {
-  mask-image: linear-gradient(
-    to bottom,
-    transparent var(--jv-head, 0px),
-    #000 calc(var(--jv-head, 0px) + 20px)
-  );
-}
-.jv-fade[data-head][data-fade-bottom] {
-  mask-image: linear-gradient(
-    to bottom,
-    transparent var(--jv-head, 0px),
-    #000 calc(var(--jv-head, 0px) + 20px),
-    #000 calc(100% - 48px),
-    transparent
-  );
-}
 
 /* 日本語は文節で改行する（U-14） */
 .jv-phrase {
@@ -595,12 +574,27 @@
   }
 }
 
+/* 上に重ねた自分の発言の後ろの影（オーナーの確認 14）。吹き出しと同じ幅の暗い面の縁をぼかし、
+   下側をやや濃く・広くして、会話の一部ではないと分かるようにする */
+.jv-head-shadow {
+  background-color: rgb(7 11 20 / 0.9);
+  box-shadow:
+    0 0 18px 14px rgb(7 11 20 / 0.9),
+    0 12px 32px 20px rgb(7 11 20 / 0.88);
+}
+
 /* 透明を減らす設定では、ガラスの面を不透明にし、ぼかしを止める（読みやすさを優先） */
 @media (prefers-reduced-transparency: reduce) {
   .jv-glass,
   .jv-glass-flat {
     background-color: var(--color-panel);
     backdrop-filter: none;
+  }
+  .jv-head-shadow {
+    background-color: var(--color-ink);
+    box-shadow:
+      0 0 16px 14px var(--color-ink),
+      0 10px 28px 18px var(--color-ink);
   }
 }
 
@@ -612,5 +606,12 @@
   /* 記録の列の溶ける線は色を強制すると消えるので、ふつうの線にする */
   .jv-sidebar-column {
     border-right: 1px solid CanvasText;
+  }
+  /* 上に重ねた発言の影は消えるので、吹き出しの枠で区別する */
+  .jv-head-shadow {
+    display: none;
+  }
+  .jv-head-bubble {
+    border-color: CanvasText;
   }
 }
