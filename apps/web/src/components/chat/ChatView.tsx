@@ -162,16 +162,20 @@ export function ChatView({
     if (!voiceChat.cancel()) canceled.current = false;
   };
 
-  // 録音中は Esc で取り消す（R-E9）
+  // 録音中は Esc で取り消す（R-E9）。1 回の Esc で 1 つだけ: フォーカスが記録の中なら記録を閉じる側に任せ、
+  // それ以外は記録を閉じるより先に（キャプチャ段階で）取り消し、ほかには渡さない（preventDefault）
   const cancelRef = useRef(cancelRecording);
   cancelRef.current = cancelRecording;
   useEffect(() => {
     if (voiceChat.state !== 'listening') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cancelRef.current();
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.activeElement?.closest('#history-panel')) return;
+      e.preventDefault();
+      cancelRef.current();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [voiceChat.state]);
 
   // 記録を閉じたり会話を切り替えたりしたあとのフォーカスの移し先（描画が終わってから移す）

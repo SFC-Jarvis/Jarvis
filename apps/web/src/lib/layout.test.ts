@@ -67,13 +67,51 @@ describe('奥行きと透明感（オーナーの確認 3）', () => {
     expect(css).toMatch(/--glass-highlight: inset 0 1px 0 /);
   });
 
-  it('ガラスの面の上でも、補足の文字（slate-400）はコントラスト 4.5:1 以上（WCAG AA）', () => {
-    const m = css.match(/--glass-bg: rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\);/);
-    expect(m).not.toBeNull();
-    const [r, g, b, a] = (m ?? []).slice(1).map(Number) as [number, number, number, number];
-    // 下が一番明るい場所（背景の光: 水色 10% を背景に重ねた色）でも足りるか
-    const glow = over([0x38, 0xbd, 0xf8], 0.1, [0x04, 0x06, 0x0a]);
-    const surface = over([r, g, b], a, glow);
-    expect(contrast([0x94, 0xa3, 0xb8], surface)).toBeGreaterThanOrEqual(4.5);
+  /** CSS の rgb(r g b / a) の変数を読む */
+  const glassBg = (name: string) => {
+    const m = css.match(new RegExp(String.raw`--${name}: rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\);`));
+    expect(m, name).not.toBeNull();
+    return (m ?? []).slice(1).map(Number) as [number, number, number, number];
+  };
+  const STATES: Record<string, Rgb> = {
+    待機: [0x38, 0xbd, 0xf8],
+    聞いている: [0x34, 0xd3, 0x99],
+    考え中: [0xa7, 0x8b, 0xfa],
+    話し中: [0xfc, 0xd3, 0x4d],
+  };
+
+  it.each(Object.keys(STATES))(
+    'ガラスの面（ヘッダー・サイドバー・入力欄）の上でも、状態が「%s」の光の上で補足の文字（slate-400）が 4.5:1 以上（WCAG AA）',
+    (state) => {
+      // 下が一番明るい場所（背景の光: 状態の色 10% を背景に重ねた色）でも足りるか
+      const glow = over(STATES[state] ?? [0, 0, 0], 0.1, [0x04, 0x06, 0x0a]);
+      for (const name of ['glass-bg', 'glass-bg-header', 'glass-bg-sidebar', 'glass-bg-input']) {
+        const [r, g, b, a] = glassBg(name);
+        // 上端を少し明るくする白 3.5% の重ねも含める
+        const surface = over([255, 255, 255], 0.035, over([r, g, b], a, glow));
+        expect(contrast([0x94, 0xa3, 0xb8], surface), name).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it('層ごとに面の明るさを変え、上端に薄い光のグラデーションを重ねる', () => {
+    expect(glassBg('glass-bg-header')).toEqual([18, 27, 50, 0.72]);
+    expect(glassBg('glass-bg-sidebar')).toEqual([13, 21, 40, 0.66]);
+    expect(glassBg('glass-bg-input')).toEqual([15, 26, 51, 0.7]);
+    const glass = css.match(/\.jv-glass \{([^}]*)\}/)?.[1] ?? '';
+    expect(glass).toContain('linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 45%)');
+  });
+
+  it('吹き出し用の平らなガラス（jv-glass-flat）は、ぼかし（backdrop-filter）を使わない', () => {
+    const flat = css.match(/\.jv-glass-flat \{([^}]*)\}/)?.[1] ?? '';
+    expect(flat).toContain('var(--glass-highlight)');
+    expect(flat).not.toContain('backdrop-filter');
+  });
+
+  it('透明を減らす設定（prefers-reduced-transparency）では、面を不透明にしてぼかしを止める', () => {
+    const block =
+      css.match(/@media \(prefers-reduced-transparency: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(block).toContain('var(--color-panel)');
+    expect(block).toContain('backdrop-filter: none');
   });
 });

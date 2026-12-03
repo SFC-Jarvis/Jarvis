@@ -135,7 +135,7 @@ export function Composer({
       )}
       <div className="flex items-center gap-2">
         {/* 入力欄はガラスの面（半透明・ぼかし・上端の光の線・影。オーナーの確認 3） */}
-        <div className="jv-glass flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/20 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+        <div className="jv-glass jv-glass-input flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/35 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <textarea
             ref={inputRef}
             aria-label="メッセージ"

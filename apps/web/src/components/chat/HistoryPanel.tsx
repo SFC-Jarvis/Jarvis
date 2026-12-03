@@ -63,26 +63,41 @@ export function HistoryPanel({
     now,
   );
   const panelRef = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const modal = open && overlay;
 
-  // 開いている間は、どの幅でも Esc か、記録の中の空いた場所（会話の項目やボタン以外）を押すと閉じる
-  // （✕ のボタンは置かない。オーナーの確認 3）
+  // 開いている間は、どの幅でも Esc か、記録の空いた場所（記録の面・一覧の余白）を押すと閉じる
+  // （✕ のボタンは置かない。オーナーの確認 3）。
+  // Esc は 1 回で 1 つだけ: フォーカスが記録の中ならキャプチャ段階で先に閉じる。外なら録音の取り消し
+  // （ChatView）などを優先し、だれも処理していない（defaultPrevented でない）ときだけ閉じる
   useEffect(() => {
     if (!open) return;
     const panel = panelRef.current;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
-    };
-    const onEmptyClick = (e: MouseEvent) => {
-      if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select'))
-        return;
+    const nav = navRef.current;
+    const close = (e: KeyboardEvent) => {
+      e.preventDefault();
       onCloseRef.current();
     };
+    const onKeyCapture = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (panel?.contains(document.activeElement)) close(e);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) close(e);
+    };
+    const onEmptyClick = (e: MouseEvent) => {
+      if (e.target !== panel && e.target !== nav) return;
+      // 文字を選んでいる最中（ドラッグで選んで離した）なら閉じない
+      if (window.getSelection()?.isCollapsed === false) return;
+      onCloseRef.current();
+    };
+    document.addEventListener('keydown', onKeyCapture, true);
     document.addEventListener('keydown', onKey);
     panel?.addEventListener('click', onEmptyClick);
     return () => {
+      document.removeEventListener('keydown', onKeyCapture, true);
       document.removeEventListener('keydown', onKey);
       panel?.removeEventListener('click', onEmptyClick);
     };
@@ -135,7 +150,8 @@ export function HistoryPanel({
         aria-label="会話の記録"
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? 'true' : undefined}
-        className={`jv-glass jv-depth-sidebar jv-edge-light flex-col gap-2 py-2 ${place}`}
+        // 透明な右の線は、色を強制する設定（forced-colors）で仕切りとして見える
+        className={`jv-glass jv-depth-sidebar jv-edge-light border-r border-transparent flex-col gap-2 py-2 ${place}`}
       >
         <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>
@@ -166,7 +182,11 @@ export function HistoryPanel({
             )}
           </Tooltip>
         </div>
-        <nav aria-label="会話の一覧" className="flex grow flex-col gap-4 overflow-y-auto">
+        <nav
+          ref={navRef}
+          aria-label="会話の一覧"
+          className="flex grow flex-col gap-4 overflow-y-auto"
+        >
           {groups.length === 0 && (
             <p className="px-4 text-meta text-slate-400">まだ会話はありません</p>
           )}

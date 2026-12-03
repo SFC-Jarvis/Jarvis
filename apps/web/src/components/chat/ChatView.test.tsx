@@ -370,7 +370,7 @@ describe('ChatView', () => {
     setup(vi.fn());
     const toggle = screen.getByRole('button', { name: '会話の記録' });
     await userEvent.click(toggle);
-    await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+    await userEvent.click(screen.getByRole('dialog', { name: '会話の記録' }));
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveFocus();
   });
@@ -444,7 +444,7 @@ describe('ChatView', () => {
       setup(vi.fn());
       const toggle = screen.getByRole('button', { name: '会話の記録' });
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+      await userEvent.click(history());
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(toggle).toHaveFocus();
       expect(localStorage.getItem(SIDEBAR_KEY)).toBe('closed');
@@ -453,6 +453,43 @@ describe('ChatView', () => {
       await userEvent.keyboard('{Escape}');
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(toggle).toHaveFocus();
+    });
+
+    describe('録音中に記録を開いているときの Esc（1 回の Esc で 1 つだけ）', () => {
+      const start = async () => {
+        localStorage.setItem(SIDEBAR_KEY, 'open');
+        const v = fakeVoice();
+        setup(vi.fn(), undefined, 'id', v.client);
+        await userEvent.click(mic('話す'));
+        return v;
+      };
+      const toggle = () => screen.getByRole('button', { name: '会話の記録' });
+      const mic = (name: '話す' | '送る') => screen.getByRole('button', { name });
+
+      it('フォーカスが記録の中なら、記録だけを閉じて録音は続ける', async () => {
+        const v = await start();
+        within(history()).getByRole('button', { name: '新しい会話' }).focus();
+        await userEvent.keyboard('{Escape}');
+        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+        expect(v.client.cancel).not.toHaveBeenCalled();
+        expect(screen.getByText('LISTENING')).toBeInTheDocument();
+      });
+
+      it('フォーカスが記録の外（入力欄）なら、録音だけを取り消して記録は開いたまま', async () => {
+        const v = await start();
+        box().focus();
+        await userEvent.keyboard('{Escape}');
+        expect(v.client.cancel).toHaveBeenCalledTimes(1);
+        expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+      });
+
+      it('録音していなければ、記録の外にフォーカスがあっても Esc で記録を閉じる', async () => {
+        localStorage.setItem(SIDEBAR_KEY, 'open');
+        setup(vi.fn());
+        box().focus();
+        await userEvent.keyboard('{Escape}');
+        expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      });
     });
 
     it('列を開いたまま入力欄を押しても閉じない', async () => {

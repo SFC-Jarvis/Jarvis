@@ -64,9 +64,10 @@ describe('ConversationLog', () => {
     expect(within(log()).getByRole('list')).not.toHaveClass('gap-4');
   });
 
-  it('自分の発言の吹き出しは、半透明の面（ガラス）で描く', () => {
+  it('自分の発言の吹き出しは、ぼかしのない平らなガラスの面で描く（発言が多くても重くならない）', () => {
     render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
-    expect(bubble('1 つ目')).toHaveClass('jv-glass');
+    expect(bubble('1 つ目')).toHaveClass('jv-glass-flat');
+    expect(bubble('1 つ目')).not.toHaveClass('jv-glass');
   });
 
   it('空の会話の例のほかに、説明の文は置かない', () => {

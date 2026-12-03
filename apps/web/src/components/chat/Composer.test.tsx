@@ -195,7 +195,7 @@ describe('Composer', () => {
   });
   it('入力欄は半透明の面（ガラス）で、送信ボタンに強いグラデーションを使わない', () => {
     render(<Harness onSend={vi.fn()} />);
-    expect(box().parentElement).toHaveClass('jv-glass');
+    expect(box().parentElement).toHaveClass('jv-glass', 'jv-glass-input', 'border-sky-400/35');
     const send = screen.getByRole('button', { name: '送信' });
     expect(send.innerHTML).not.toMatch(/bg-linear|from-sky/);
   });

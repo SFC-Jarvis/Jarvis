@@ -40,6 +40,8 @@ export function Tooltip({ label, children, side = 'top', align = 'center' }: Pro
   useEffect(() => {
     if (!hovered) return;
     const onKey = (e: KeyboardEvent) => {
+      // ほかの部品（録音の取り消し・記録を閉じる）が処理した Esc では閉じない（1 回の Esc で 1 つだけ）
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') setDismissed(true);
     };
     document.addEventListener('keydown', onKey);
@@ -51,6 +53,7 @@ export function Tooltip({ label, children, side = 'top', align = 'center' }: Pro
     <span
       className="group/tip relative inline-flex"
       onKeyDown={(e) => {
+        if (e.defaultPrevented) return;
         if (e.key === 'Escape') setDismissed(true);
       }}
       onMouseEnter={() => setHovered(true)}

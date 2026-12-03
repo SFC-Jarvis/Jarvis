@@ -21,7 +21,8 @@ type Props = {
  */
 export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Props) {
   return (
-    <header className="jv-glass jv-depth-header flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
+    // 透明な下の線は、色を強制する設定（forced-colors）で本体との境目として見える
+    <header className="jv-glass jv-depth-header border-b border-transparent flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
       <div className="flex min-w-0 items-center gap-2">
         <Tooltip
           label={historyOpen ? '会話の記録を閉じる' : '会話の記録を開く'}

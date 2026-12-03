@@ -108,10 +108,56 @@ describe('HistoryPanel', () => {
     it.each([
       ['重ねて開いた', true],
       ['列として開いた', false],
-    ] as const)('%sとき、空いた場所（見出しなど）を押すと閉じる', async (_, overlay) => {
+    ] as const)('%sとき、空いた場所（記録の面や一覧の余白）を押すと閉じる', async (_, overlay) => {
       const h = setup({ open: true, overlay });
-      await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+      const panel = document.getElementById('history-panel');
+      if (!panel) throw new Error('記録が見つからない');
+      await userEvent.click(panel);
       expect(h.onClose).toHaveBeenCalledTimes(1);
+      await userEvent.click(screen.getByRole('navigation', { name: '会話の一覧' }));
+      expect(h.onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it('見出しや「今日」などの文字を押しても閉じない', async () => {
+      const h = setup({ open: true, overlay: false });
+      await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+      await userEvent.click(screen.getByRole('heading', { level: 3, name: '今日' }));
+      expect(h.onClose).not.toHaveBeenCalled();
+    });
+
+    it('文字を選んでいる最中は、空いた場所を押しても閉じない', async () => {
+      const h = setup({ open: true, overlay: false });
+      vi.spyOn(window, 'getSelection').mockReturnValue({ isCollapsed: false } as Selection);
+      await userEvent.click(screen.getByRole('navigation', { name: '会話の一覧' }));
+      expect(h.onClose).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    });
+
+    it('記録の中で Esc を押すと閉じ、ほかの処理に渡さない（preventDefault）', async () => {
+      const h = setup({ open: true, overlay: false });
+      screen.getByRole('button', { name: '新しい会話' }).focus();
+      const seen = vi.fn();
+      const listen = (e: KeyboardEvent) => seen(e.defaultPrevented);
+      document.addEventListener('keydown', listen);
+      try {
+        await userEvent.keyboard('{Escape}');
+      } finally {
+        document.removeEventListener('keydown', listen);
+      }
+      expect(h.onClose).toHaveBeenCalledTimes(1);
+      expect(seen).toHaveBeenCalledWith(true);
+    });
+
+    it('ほかの部品が先に Esc を処理していたら（defaultPrevented）、閉じない', async () => {
+      const h = setup({ open: true, overlay: false });
+      const first = (e: KeyboardEvent) => e.preventDefault();
+      window.addEventListener('keydown', first, { capture: true });
+      try {
+        await userEvent.keyboard('{Escape}');
+      } finally {
+        window.removeEventListener('keydown', first, { capture: true });
+      }
+      expect(h.onClose).not.toHaveBeenCalled();
     });
 
     it('会話の項目や ＋ を押しても、閉じる処理は呼ばない', async () => {
@@ -149,6 +195,14 @@ describe('HistoryPanel', () => {
       'jv-glass',
       'jv-depth-sidebar',
       'jv-edge-light',
+    );
+  });
+
+  it('色を強制する設定（forced-colors）でも仕切りが残るよう、透明な右の線を持つ', () => {
+    setup({ open: true, overlay: false });
+    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass(
+      'border-r',
+      'border-transparent',
     );
   });
 

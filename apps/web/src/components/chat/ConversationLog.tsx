@@ -34,8 +34,8 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
   if (message.role === 'user') {
     return {
       item: `flex flex-col items-end ${fade}`,
-      // ガラスの面に水色を薄く重ねる（オーナーの確認 3）
-      text: 'jv-glass max-w-4/5 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
+      // 平らなガラスの面（ぼかしなし。発言が多くても重くならない）に水色を薄く重ねる（オーナーの確認 3）
+      text: 'jv-glass-flat max-w-4/5 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
     };
   }
   return {

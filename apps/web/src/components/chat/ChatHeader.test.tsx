@@ -35,6 +35,11 @@ describe('ChatHeader', () => {
     expect(screen.getByRole('banner')).toHaveClass('jv-glass', 'jv-depth-header');
   });
 
+  it('色を強制する設定（forced-colors）でも境目が残るよう、透明な下の線を持つ', () => {
+    render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
+    expect(screen.getByRole('banner')).toHaveClass('border-b', 'border-transparent');
+  });
+
   it('状態の札を出す（見えるのは球体が小さいときだけ）', () => {
     render(<ChatHeader mode="thinking" historyOpen={false} onToggleHistory={vi.fn()} />);
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
