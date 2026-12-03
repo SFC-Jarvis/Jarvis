@@ -126,8 +126,8 @@ export function HistoryPanel({
     };
   }, [modal]);
 
-  // ヘッダーの下から出す（ヘッダーは覆わない。オーナーの確認 3）。どちらも画面の端から離した
-  // 角の丸い浮いたパネル（オーナーの確認 6）。重ねて開くときの位置は globals.css の .jv-overlay-panel
+  // ヘッダーの下から出す（ヘッダーは覆わない。オーナーの確認 3）。どちらもカードにせず、ヘッダーの下から
+  // 画面の下まで続く、左端に接した縦長のパネル（オーナーの確認 7）。重ねて開くときの位置は .jv-overlay-panel
   const place = !open ? 'hidden' : overlay ? 'jv-overlay-panel flex' : 'flex min-h-0';
 
   return (
@@ -147,8 +147,8 @@ export function HistoryPanel({
         aria-label="会話の記録"
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? 'true' : undefined}
-        // 透明な線は、色を強制する設定（forced-colors）で輪郭として見える
-        className={`jv-glass jv-depth-sidebar flex-col gap-2 overflow-hidden rounded-2xl border border-transparent py-2 ${place}`}
+        // 本体との境目は右側の薄い線だけ（forced-colors でも線として残る）。中の余白は .jv-sidebar
+        className={`jv-glass jv-depth-sidebar jv-sidebar flex-col gap-2 overflow-hidden border-r border-white/8 ${place}`}
       >
         <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>

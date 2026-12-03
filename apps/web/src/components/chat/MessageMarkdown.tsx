@@ -88,7 +88,7 @@ const COMPONENTS: Components = {
   em: ({ children }) => <em className="italic">{children}</em>,
   del: ({ children }) => <del className="text-slate-400 line-through">{children}</del>,
   blockquote: ({ children }) => (
-    <blockquote className="flex flex-col gap-3 rounded-r-lg border-l-2 border-sky-400/60 bg-black/20 py-2 pr-4 pl-4 text-slate-300">
+    <blockquote className="flex flex-col gap-3 rounded-r-chip border-l-2 border-sky-400/60 bg-black/20 py-2 pr-4 pl-4 text-slate-300">
       {children}
     </blockquote>
   ),
@@ -110,7 +110,7 @@ const COMPONENTS: Components = {
   // 画像は読み込まない（外へ通信しない）。説明の文字だけ出す
   img: ({ alt }) => (alt ? <span className="text-slate-400">{alt}</span> : null),
   code: ({ children }) => (
-    <code className="rounded-sm bg-white/10 px-1 font-mono text-slate-100">{children}</code>
+    <code className="rounded-chip bg-white/10 px-1 font-mono text-slate-100">{children}</code>
   ),
   pre: ({ node }) => {
     const code = childElements(node, 'code')[0];
@@ -126,7 +126,7 @@ const COMPONENTS: Components = {
     markNumericCells(node);
     return (
       // 狭い画面では表の箱だけ横にスクロールする
-      <div className="max-w-full overflow-x-auto rounded-xl border border-white/10">
+      <div className="max-w-full overflow-x-auto rounded-field border border-white/10">
         <table className="w-full border-collapse text-meta">{children}</table>
       </div>
     );

@@ -17,7 +17,7 @@ export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
       {sendFailed && (
         <div
           role="alert"
-          className="flex w-full max-w-3xl flex-col items-center gap-4 rounded-xl border border-red-400/70 bg-red-950/40 px-4 py-4 text-center sm:flex-row sm:text-left"
+          className="flex w-full max-w-3xl flex-col items-center gap-4 rounded-field border border-red-400/70 bg-red-950/40 px-4 py-4 text-center sm:flex-row sm:text-left"
         >
           <div className="flex grow flex-col gap-1">
             <p className="text-body font-bold text-red-200">返答を受け取れませんでした。</p>
@@ -29,7 +29,7 @@ export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
           <button
             type="button"
             onClick={onRetry}
-            className="min-h-11 shrink-0 rounded-lg bg-slate-100 px-4 text-meta font-medium text-slate-950 hover:bg-white"
+            className="min-h-11 shrink-0 rounded-chip bg-slate-100 px-4 text-meta font-medium text-slate-950 hover:bg-white"
           >
             もう一度送る
           </button>
@@ -38,7 +38,7 @@ export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
       {voiceProblem && (
         <p
           role="alert"
-          className="w-full max-w-3xl rounded-xl border border-rose-400/60 bg-rose-950/40 px-4 py-2 text-center text-meta text-rose-100"
+          className="w-full max-w-3xl rounded-field border border-rose-400/60 bg-rose-950/40 px-4 py-2 text-center text-meta text-rose-100"
         >
           {voiceProblem}
         </p>

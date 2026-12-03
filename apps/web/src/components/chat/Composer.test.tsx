@@ -225,7 +225,12 @@ describe('Composer', () => {
 
   it('入力欄は半透明の面（ガラス）で、送信ボタンに強いグラデーションを使わない', () => {
     render(<Harness onSend={vi.fn()} />);
-    expect(box().closest('.jv-glass-input')).toHaveClass('jv-glass', 'border-sky-400/35');
+    // 角は 8〜12px（丸すぎない。オーナーの確認 7）
+    expect(box().closest('.jv-glass-input')).toHaveClass(
+      'jv-glass',
+      'border-sky-400/35',
+      'rounded-field',
+    );
     const send = screen.getByRole('button', { name: '送信' });
     expect(send.innerHTML).not.toMatch(/bg-linear|from-sky/);
   });
@@ -237,8 +242,9 @@ describe('Composer', () => {
       render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
       expect(ghost()).toHaveTextContent(SUGGESTION);
       expect(ghost()).toHaveClass('text-slate-400');
+      // 「どれか 1 つ」で入ると分かる文（オーナーの確認 7）
       expect(box()).toHaveAccessibleDescription(
-        `続きの提案: ${SUGGESTION}（右矢印・Tab・Enter で入力）`,
+        `続きの提案: ${SUGGESTION}（右矢印・Tab・Enter のどれかで入力）`,
       );
       // 提案と重ならないよう、案内の文（placeholder）は消す
       expect(box()).toHaveAttribute('placeholder', '');
@@ -260,10 +266,13 @@ describe('Composer', () => {
       expect(ghost()).not.toBeInTheDocument();
     });
 
-    it('右端の「→ Tab で入力」の案内は広い画面だけ。押しても入る', async () => {
+    it('右端の案内は「→・Tab・Enter のどれかで入力」（キーは小さな囲み・角は小さな部品の角）。広い画面だけ。押しても入る', async () => {
       render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
       const hint = screen.getByRole('button', { name: '提案を入力' });
-      expect(hint).toHaveTextContent('Tab で入力');
+      expect(hint).toHaveTextContent('→・Tab・Enter のどれかで入力');
+      const keys = Array.from(hint.querySelectorAll('kbd')).map((k) => k.textContent);
+      expect(keys).toEqual(['→', 'Tab', 'Enter']);
+      expect(hint).toHaveClass('rounded-chip');
       // 狭い画面では入力欄を窮屈にしないよう、案内のボタンを出さない
       expect(hint).toHaveClass('hidden', 'md:flex');
       expect(hint).not.toHaveTextContent('タップで入力');

@@ -30,14 +30,12 @@ describe('ChatHeader', () => {
     );
   });
 
-  it('奥行きと透明感: 一番手前（ヘッダーの深さ）の半透明の面', () => {
+  it('帯にしない: ガラスの面・影・角丸・枠をやめ、背景の上に直接置く。重なりの順は一番手前のまま（オーナーの確認 7）', () => {
     render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
-    expect(screen.getByRole('banner')).toHaveClass('jv-glass', 'jv-depth-header');
-  });
-
-  it('色を強制する設定（forced-colors）でも輪郭が残るよう、透明な線で囲んだ角の丸い面', () => {
-    render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
-    expect(screen.getByRole('banner')).toHaveClass('border', 'border-transparent', 'rounded-2xl');
+    const banner = screen.getByRole('banner');
+    expect(banner).toHaveClass('jv-header', 'jv-depth-header');
+    expect(banner).not.toHaveClass('jv-glass');
+    expect(banner.className).not.toMatch(/\brounded-|\bborder\b|\bshadow-/);
   });
 
   it('記録の開閉ボタンは背景のないボタン用の立体（jv-raise-ghost。ふだんは影なし）', () => {

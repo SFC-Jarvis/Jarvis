@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from './layout';
 
@@ -13,7 +13,8 @@ describe('画面の形の条件', () => {
 
   it('会話の一覧にキーボードでフォーカスしたら、ぼかしを外して枠を内側に描く（枠が切れない）', () => {
     expect(css).toMatch(
-      /\.jv-fade-top:focus-visible \{\s*mask-image: none;\s*outline-offset: -2px;\s*\}/,
+      // 上下ともぼかしているとき（詳細度の高いセレクタ）にも効くよう、両方に書く
+      /\.jv-fade:focus-visible,\s*\.jv-fade\[data-fade-top\]\[data-fade-bottom\]:focus-visible \{\s*mask-image: none;\s*outline-offset: -2px;\s*\}/,
     );
   });
 
@@ -196,21 +197,83 @@ describe('文字の字間（オーナーの確認 4）', () => {
   });
 });
 
-describe('画面の外周の余白（オーナーの確認 6）', () => {
-  it('外周の余白は縦長 16px・768px 以上 24px（4 の倍数）で、ノッチ（safe-area）より狭くしない', () => {
+describe('画面の外周の余白（オーナーの確認 6・7）', () => {
+  it('本体の左右の余白は縦長 16px・768px 以上 24px（4 の倍数）で、ノッチ（safe-area）より狭くしない', () => {
     expect(css).toMatch(/--frame-gap: 16px;/);
     expect(css).toMatch(/@media \(min-width: 768px\) \{[^}]*--frame-gap: 24px;/);
-    const frame = block('.jv-frame');
-    for (const side of ['top', 'right', 'bottom', 'left']) {
-      expect(frame).toContain(`max(var(--frame-gap), env(safe-area-inset-${side}))`);
+    const main = block('.jv-main-frame');
+    for (const side of ['right', 'left']) {
+      expect(main).toContain(`max(var(--frame-gap), env(safe-area-inset-${side}))`);
     }
   });
 
-  it('重ねて開く記録は、ヘッダーの下から外周の余白をとって出す', () => {
+  it('入力欄と画面の下端の間は、外周の余白より 8px 広い（確認 7）', () => {
+    expect(block('.jv-main-frame')).toContain(
+      'max(calc(var(--frame-gap) + 8px), env(safe-area-inset-bottom))',
+    );
+  });
+
+  it('ヘッダーは帯にせず背景の上に直接置き、ノッチの分だけ下げる（確認 7）', () => {
+    expect(css).toMatch(/--frame-top: env\(safe-area-inset-top, 0px\);/);
+    const header = block('.jv-header');
+    expect(header).toContain('padding-top: var(--frame-top)');
+    expect(header).toContain('env(safe-area-inset-left)');
+    expect(header).toContain('env(safe-area-inset-right)');
+  });
+
+  it('重ねて開く記録は、ヘッダーのすぐ下から画面の下まで、左端に接して出す（確認 7）', () => {
     const panel = block('.jv-overlay-panel');
-    expect(panel).toContain('var(--frame-top)');
-    expect(panel).toContain('56px');
-    expect(panel).toContain('var(--frame-gap)');
+    expect(panel).toContain('top: calc(var(--frame-top) + 56px)');
+    expect(panel).toMatch(/bottom: 0;/);
+    expect(panel).toMatch(/left: 0;/);
+  });
+
+  it('記録のパネルの中の余白は、ノッチと画面の下端（ホームバー）を避ける（確認 7）', () => {
+    const sidebar = block('.jv-sidebar');
+    expect(sidebar).toContain('env(safe-area-inset-left)');
+    expect(sidebar).toContain('env(safe-area-inset-bottom)');
+  });
+});
+
+describe('角の半径（オーナーの確認 7）', () => {
+  const px = (name: string) => Number(css.match(new RegExp(`--radius-${name}: (\\d+)px;`))?.[1]);
+
+  it('入力欄・コードブロック・表・吹き出しは 8〜12px、小さな部品は 6〜8px のトークンにまとめる', () => {
+    expect(px('field')).toBeGreaterThanOrEqual(8);
+    expect(px('field')).toBeLessThanOrEqual(12);
+    expect(px('chip')).toBeGreaterThanOrEqual(6);
+    expect(px('chip')).toBeLessThanOrEqual(8);
+  });
+
+  it('部品は大きな角丸（rounded-lg〜3xl）を使わない（トークンの rounded-field・rounded-chip を使う）', () => {
+    const dir = join(process.cwd(), 'src', 'components');
+    const files = (readdirSync(dir, { recursive: true }) as string[]).filter(
+      (f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'),
+    );
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) {
+      const source = readFileSync(join(dir, f), 'utf8');
+      expect(source, f).not.toMatch(/rounded-(?:[trbl]{1,2}-)?(?:lg|xl|2xl|3xl)\b/);
+    }
+  });
+});
+
+describe('会話の一覧の上下のぼかし（オーナーの確認 7）', () => {
+  it('上に続きがあるときは上端、下に続きがあるときは下端を、同じ 48px でぼかす（両方のときは両端）', () => {
+    expect(block('.jv-fade[data-fade-top]')).toContain(
+      'linear-gradient(to bottom, transparent, #000 48px)',
+    );
+    expect(block('.jv-fade[data-fade-bottom]')).toContain(
+      'linear-gradient(to top, transparent, #000 48px)',
+    );
+    // 整形で改行が入るので、空白をまとめてから比べる
+    const both = block('.jv-fade[data-fade-top][data-fade-bottom]')
+      .replace(/\s+/g, ' ')
+      .replace(/\( /g, '(')
+      .replace(/ \)/g, ')');
+    expect(both).toContain(
+      'linear-gradient(to bottom, transparent, #000 48px, #000 calc(100% - 48px), transparent)',
+    );
   });
 });
 

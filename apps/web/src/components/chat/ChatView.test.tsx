@@ -390,17 +390,30 @@ describe('ChatView', () => {
     });
   });
 
-  it('画面の外周に余白をとる（ノッチも考える）。ヘッダーと記録は角の丸い浮いた面', async () => {
+  it('ヘッダーは帯にせず、記録は左端に接したパネル。本体だけに外周の余白をとる（オーナーの確認 7）', async () => {
     stubScreen(SIDEBAR_QUERY);
     onTestFinished(() => {
       vi.unstubAllGlobals();
       localStorage.clear();
     });
     const { container } = setup(vi.fn());
-    expect(container.firstElementChild).toHaveClass('jv-frame');
-    expect(screen.getByRole('banner')).toHaveClass('rounded-2xl');
+    // 画面全体には余白をとらない（記録を左端に付けるため）。余白は本体（main）が持つ
+    expect(container.firstElementChild).not.toHaveClass('jv-frame');
+    expect(screen.getByRole('main')).toHaveClass('jv-main-frame');
+    expect(screen.getByRole('banner')).not.toHaveClass('jv-glass');
     await userEvent.click(screen.getByRole('button', { name: '会話の記録' }));
-    expect(history()).toHaveClass('rounded-2xl');
+    expect(history().className).not.toMatch(/\brounded-/);
+    // 記録の列と本体の間に隙間をあけない（境目は記録の右の薄い線）
+    expect(history().parentElement?.className).not.toMatch(/\bgap-/);
+  });
+
+  it('球体と会話の間を詰め、入力欄の上の余白を広げる（オーナーの確認 7）', () => {
+    setup(vi.fn());
+    // 球体の下の余白はなくし（状態の表示は球体のすぐ下）、2 列のときだけ上下に余白
+    expect(screen.getByRole('region', { name: 'JARVIS の状態' })).toHaveClass('pt-2', 'pb-0');
+    // 入力欄と会話の一覧の間は 12px（確認 6 の 4px から +8px）
+    expect(box().closest('.pt-3')).not.toBeNull();
+    expect(box().closest('.pt-1')).toBeNull();
   });
 
   it('ヘッダーは一番上に固定し、記録を開いても押しのけない（記録はヘッダーの下に出す）', async () => {
@@ -469,7 +482,7 @@ describe('ChatView', () => {
       const root = container.firstElementChild;
       expect(coreSize(root)).toBe('');
       resize(1000, 700);
-      expect(coreSize(root)).toBe('254px');
+      expect(coreSize(root)).toBe('251px');
       // 記録の列を開いて本体の幅が狭くなると、球体も小さくなる
       resize(680, 700);
       expect(coreSize(root)).toBe('224px');

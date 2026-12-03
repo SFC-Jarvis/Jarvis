@@ -11,7 +11,7 @@ export function StateBadge({ mode }: { mode: CoreMode }) {
     <span
       aria-hidden="true"
       data-testid="state-badge"
-      className="jv-state-badge h-7 items-center gap-1 rounded-full bg-state/10 px-2 text-caption whitespace-nowrap text-state ring-1 ring-state/40"
+      className="jv-state-badge h-7 items-center gap-1 rounded-chip bg-state/10 px-2 text-caption whitespace-nowrap text-state ring-1 ring-state/40"
     >
       <span>{symbol}</span>
       <span>{ja}</span>

@@ -65,10 +65,10 @@ export function coreTargetSize(width: number, height: number, compact: boolean):
 }
 
 /**
- * 本体の下の入力欄（マイク 52px と上の余白）に取っておく高さ。下の余白は画面の外周の余白（本体の外）に移した
- * （オーナーの確認 6）。2 列では球体の下に入力欄がないので使わない
+ * 本体の下の入力欄（マイク 52px と上の余白 12px と余裕 8px）に取っておく高さ。下の余白は本体の padding
+ * （測る大きさに入らない）。確認 7 で入力欄の上の余白を +8px。2 列では球体の下に入力欄がないので使わない
  */
-export const COMPOSER_RESERVE = 64;
+export const COMPOSER_RESERVE = 72;
 /** 2 列のときの球体の列の幅（本体の 45%。ChatView の wide:w-9/20 と同じ） */
 const WIDE_COLUMN = 0.45;
 
@@ -89,7 +89,8 @@ export function coreSizeForArea(
   if (!area || area.width <= 0 || area.height <= 0) return null;
   if (layout.wide) {
     const column = WIDE_COLUMN * area.width;
-    return Math.round(clamp(190, Math.min(0.42 * area.height, 0.59 * column), 420));
+    // ヘッダーの帯をやめて本体が高くなったぶん、係数を 0.42→0.4 にして大きさはほぼ前のまま（確認 7）
+    return Math.round(clamp(190, Math.min(0.4 * area.height, 0.59 * column), 420));
   }
   const height = area.height - COMPOSER_RESERVE;
   return Math.round(

@@ -70,6 +70,56 @@ describe('ConversationLog', () => {
     expect(bubble('1 つ目')).not.toHaveClass('jv-glass');
   });
 
+  it('丸すぎない: 吹き出しは 8〜12px の角（rounded-field）、例のチップは小さな部品の角（rounded-chip）', () => {
+    const { unmount } = render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+    expect(bubble('1 つ目')).toHaveClass('rounded-field');
+    unmount();
+    render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
+    for (const s of SUGGESTIONS) {
+      expect(screen.getByRole('button', { name: s })).toHaveClass('rounded-chip');
+      expect(screen.getByRole('button', { name: s })).not.toHaveClass('rounded-full');
+    }
+  });
+
+  describe('上下のぼかし（オーナーの確認 7）', () => {
+    /** スクロールの位置を決めて、scroll を起こす */
+    const scrollTo = (el: HTMLElement, top: number, height = 1000, client = 300) => {
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: height });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: client });
+      el.scrollTop = top;
+      fireEvent.scroll(el);
+    };
+
+    it('一番上にいるときは下端だけ、途中では上下とも、一番下にいるときは上端だけぼかす', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = log();
+      expect(el).toHaveClass('jv-fade');
+      scrollTo(el, 0);
+      expect(el).not.toHaveAttribute('data-fade-top');
+      expect(el).toHaveAttribute('data-fade-bottom');
+      scrollTo(el, 300);
+      expect(el).toHaveAttribute('data-fade-top');
+      expect(el).toHaveAttribute('data-fade-bottom');
+      scrollTo(el, 700);
+      expect(el).toHaveAttribute('data-fade-top');
+      expect(el).not.toHaveAttribute('data-fade-bottom');
+    });
+
+    it('スクロールするほど内容がなければ、どちらもぼかさない', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = log();
+      scrollTo(el, 0, 300, 300);
+      expect(el).not.toHaveAttribute('data-fade-top');
+      expect(el).not.toHaveAttribute('data-fade-bottom');
+    });
+
+    it('球体との間を詰める: 一覧の上の余白は 8px（上端のぼかしは続きがあるときだけ出す）', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      expect(log()).toHaveClass('pt-2');
+      expect(log()).not.toHaveClass('pt-10');
+    });
+  });
+
   it('話し手の「JARVIS」は大文字の字間の広いラベルで、日本語の本文は字間を広げない', () => {
     render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
     for (const l of labels()) expect(l).toHaveClass('font-mono', 'uppercase', 'tracking-caps');

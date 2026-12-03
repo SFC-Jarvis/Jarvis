@@ -26,7 +26,7 @@ export function CodeBlock({ code, language = '' }: Props) {
   };
 
   return (
-    <div className="jv-glass-flat relative rounded-xl border border-white/10">
+    <div className="jv-glass-flat relative rounded-field border border-white/10">
       {language !== '' && (
         <span className="absolute top-2 left-4 font-mono text-caption tracking-mono text-slate-400">
           {language}

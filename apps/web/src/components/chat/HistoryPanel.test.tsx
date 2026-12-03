@@ -214,17 +214,22 @@ describe('HistoryPanel', () => {
     ).not.toBeNull();
   });
 
-  it('列として開いたときも、角の丸い浮いたパネル（画面の端にぴったり付けない）', () => {
+  it('列として開いたときは、カードにせず左端に接した縦長のパネル（角丸なし。オーナーの確認 7）', () => {
     setup({ open: true, overlay: false });
-    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass('rounded-2xl');
+    const panel = screen.getByRole('complementary', { name: '会話の記録' });
+    expect(panel.className).not.toMatch(/\brounded-/);
+    // ノッチ・ホームバーを避ける中の余白（文字は px-4 で端から離す）
+    expect(panel).toHaveClass('jv-sidebar');
+    expect(screen.getByRole('heading', { level: 2, name: '会話の記録' }).parentElement).toHaveClass(
+      'pl-4',
+    );
   });
 
-  it('色を強制する設定（forced-colors）でも輪郭が残るよう、透明な線で囲む', () => {
+  it('本体との境目は右側の薄い線だけ（forced-colors でも線として残る）', () => {
     setup({ open: true, overlay: false });
-    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass(
-      'border',
-      'border-transparent',
-    );
+    const panel = screen.getByRole('complementary', { name: '会話の記録' });
+    expect(panel).toHaveClass('border-r', 'border-white/8');
+    expect(panel).not.toHaveClass('border');
   });
 
   it('見出しは日本語で、「＋ 新しい会話」を押すと onNew が呼ばれる', async () => {
@@ -267,9 +272,11 @@ describe('HistoryPanel', () => {
       expect(h.onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('ヘッダーの下から、画面の端から離した角の丸い浮いたパネルとして出す', () => {
+    it('ヘッダーの下から、列のときと同じ左端に接したパネルとして出す（オーナーの確認 7）', () => {
       setup({ open: true });
-      expect(screen.getByRole('dialog')).toHaveClass('jv-overlay-panel', 'rounded-2xl');
+      const dialog = screen.getByRole('dialog');
+      expect(dialog).toHaveClass('jv-overlay-panel', 'jv-sidebar', 'border-r');
+      expect(dialog.className).not.toMatch(/\brounded-/);
     });
 
     it('閉じている間は Esc に反応せず、外側の幕も出さない', async () => {

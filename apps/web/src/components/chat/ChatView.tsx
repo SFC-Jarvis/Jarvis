@@ -313,8 +313,9 @@ export function ChatView({
       data-state={mode}
       data-compact={compact ? '' : undefined}
       data-sidebar={pushed ? '' : undefined}
-      // 画面の外周に余白をとり（ノッチも考える）、ヘッダー・記録・入力欄を端から浮かせる（オーナーの確認 6）
-      className="jv-backdrop jv-frame flex h-dvh flex-col gap-(--frame-gap) overflow-hidden text-slate-100"
+      // 画面全体には余白をとらない。ヘッダーは背景の上に直接、記録は左端に接したパネル、
+      // 余白は本体（main の .jv-main-frame）だけがとる（オーナーの確認 7）
+      className="jv-backdrop flex h-dvh flex-col overflow-hidden text-slate-100"
     >
       <p role="status" className="sr-only">
         {announce}
@@ -327,7 +328,7 @@ export function ChatView({
         menuRef={menuRef}
       />
       <div
-        className={`grid min-h-0 grow grid-rows-[minmax(0,1fr)] gap-(--frame-gap) ${
+        className={`grid min-h-0 grow grid-rows-[minmax(0,1fr)] ${
           pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
         }`}
       >
@@ -341,11 +342,15 @@ export function ChatView({
           overlay={!sidebar}
           onClose={closeHistory}
         />
-        <main ref={bodyRef} className="jv-depth-content flex min-h-0 min-w-0 flex-col">
+        <main
+          ref={bodyRef}
+          className="jv-depth-content jv-main-frame flex min-h-0 min-w-0 flex-col"
+        >
           <div className="flex min-h-0 grow flex-col wide:flex-row">
             <section
               aria-label="JARVIS の状態"
-              className="flex shrink-0 flex-col items-center justify-center px-4 py-2 wide:w-9/20 wide:py-6"
+              // 球体の下の余白はとらず、会話の場所を広げる（状態の表示は球体のすぐ下。オーナーの確認 7）
+              className="flex shrink-0 flex-col items-center justify-center px-4 pt-2 pb-0 wide:w-9/20 wide:py-6"
             >
               <JarvisCore mode={mode} compact={compact} size={coreSize} />
             </section>
@@ -357,7 +362,8 @@ export function ChatView({
                   <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
                 )}
               </div>
-              <div className="flex shrink-0 flex-col items-center gap-2 pt-1">
+              {/* 入力欄と会話の一覧の間は 12px（オーナーの確認 7 で +8px） */}
+              <div className="flex shrink-0 flex-col items-center gap-2 pt-3">
                 <ChatNotices
                   sendFailed={errorId === activeId}
                   onRetry={retry}

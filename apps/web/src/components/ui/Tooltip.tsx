@@ -70,7 +70,7 @@ export function Tooltip({ label, children, side = 'top', align = 'center' }: Pro
         data-dismissed={dismissed ? '' : undefined}
         className={`pointer-events-none invisible absolute z-40 opacity-0 transition-opacity duration-(--motion-fast) ease-standard group-hover/tip:pointer-events-auto group-hover/tip:visible group-hover/tip:opacity-100 group-hover/tip:delay-(--motion-slow) group-has-focus-visible/tip:visible group-has-focus-visible/tip:opacity-100 group-has-focus-visible/tip:delay-0 data-dismissed:invisible! data-dismissed:opacity-0! pointer-coarse:hidden ${SIDE_CLASS[side]} ${ALIGN_CLASS[align]}`}
       >
-        <span className="block rounded-lg bg-slate-800 px-2 py-1 text-caption whitespace-nowrap text-slate-100 shadow-lg ring-1 ring-white/10">
+        <span className="block rounded-chip bg-slate-800 px-2 py-1 text-caption whitespace-nowrap text-slate-100 shadow-lg ring-1 ring-white/10">
           {label}
         </span>
       </span>

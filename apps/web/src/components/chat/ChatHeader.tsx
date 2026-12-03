@@ -21,9 +21,9 @@ type Props = {
  */
 export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Props) {
   return (
-    // 画面の端から離した角の丸い浮いた面（オーナーの確認 6）。
-    // 透明な線は、色を強制する設定（forced-colors）で輪郭として見える
-    <header className="jv-glass jv-depth-header rounded-2xl border border-transparent flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
+    // 帯（ガラスの面・影・角丸）にせず、背景の上に直接置く（オーナーの確認 7）。
+    // 高さ・ノッチの余白は globals.css の .jv-header。帯がないので forced-colors 用の枠もいらない
+    <header className="jv-header jv-depth-header flex shrink-0 items-center justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
         <Tooltip
           label={historyOpen ? '会話の記録を閉じる' : '会話の記録を開く'}

@@ -53,6 +53,14 @@
   /* 長い文の 1 行の目安（38 字くらい） */
   --container-measure: 38em;
 
+  /*
+   * 角の半径は 2 種類（丸すぎない。オーナーの確認 7）。部品では rounded-field・rounded-chip で使う。
+   * field: 入力欄・コードブロック・表・図・吹き出し・知らせ。chip: 小さな部品（チップ・札・提案の案内・キー・ツールチップ）。
+   * rounded-full は丸いアイコンのボタン（マイク・送信など）と状態の点だけに使う
+   */
+  --radius-field: 10px;
+  --radius-chip: 6px;
+
   --animate-ripple: jv-ripple 1.6s var(--ease-standard) infinite;
   --animate-rise: jv-rise var(--motion-base) var(--ease-standard) both;
 
@@ -138,11 +146,12 @@
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
 
   /*
-   * 画面の外周の余白（オーナーの確認 6）。縦長 16px・幅 768px 以上 24px。ノッチ（safe-area）より狭くしない。
-   * ヘッダー・記録・入力欄を画面の端から離し、浮いた島に見せる
+   * 本体の外周の余白（オーナーの確認 6）。縦長 16px・幅 768px 以上 24px。ノッチ（safe-area）より狭くしない。
+   * 確認 7 でヘッダーは帯をやめ、記録は左端に接したパネルにしたので、余白をとるのは本体（.jv-main-frame）だけ
    */
   --frame-gap: 16px;
-  --frame-top: max(var(--frame-gap), env(safe-area-inset-top));
+  /* ヘッダーの上の余白（ノッチの分だけ） */
+  --frame-top: env(safe-area-inset-top, 0px);
 }
 @media (min-width: 768px) {
   :root {
@@ -150,20 +159,45 @@
   }
 }
 
-.jv-frame {
-  padding: max(var(--frame-gap), env(safe-area-inset-top))
-    max(var(--frame-gap), env(safe-area-inset-right))
-    max(var(--frame-gap), env(safe-area-inset-bottom))
+/*
+ * ヘッダー: 帯（ガラスの面・影・角丸）にせず、背景の上に直接置く（オーナーの確認 7）。
+ * 高さ 56px にノッチの分を足す。左右はアイコンのボタンが画面の端に付きすぎない余白
+ */
+.jv-header {
+  height: calc(56px + var(--frame-top));
+  padding-top: var(--frame-top);
+  padding-right: max(8px, env(safe-area-inset-right));
+  padding-left: max(8px, env(safe-area-inset-left));
+}
+@media (min-width: 768px) {
+  .jv-header {
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+}
+
+/*
+ * 本体（球体・会話・入力欄）の余白。左右は外周の余白、下は入力欄と画面の下端の間を少し広く（+8px。確認 7）。
+ * 上はヘッダーのすぐ下から（記録のパネルがヘッダーの下から画面の下まで続くので、画面全体には余白をとらない）
+ */
+.jv-main-frame {
+  padding: 0 max(var(--frame-gap), env(safe-area-inset-right))
+    max(calc(var(--frame-gap) + 8px), env(safe-area-inset-bottom))
     max(var(--frame-gap), env(safe-area-inset-left));
 }
 
-/* 狭い画面で重ねて開く記録: ヘッダーの下から、外周の余白をとった角の丸いパネル */
+/* 記録のパネルの中の余白（文字は中の px-4 で端から離す）。ノッチとホームバーを避ける */
+.jv-sidebar {
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+
+/* 狭い画面で重ねて開く記録: 列のときと同じく、ヘッダーのすぐ下から画面の下まで、左端に接したパネル */
 .jv-overlay-panel {
   position: fixed;
-  top: calc(var(--frame-top) + 56px + var(--frame-gap));
-  bottom: max(var(--frame-gap), env(safe-area-inset-bottom));
-  left: max(var(--frame-gap), env(safe-area-inset-left));
-  width: min(320px, calc(100vw - var(--frame-gap) * 2));
+  top: calc(var(--frame-top) + 56px);
+  bottom: 0;
+  left: 0;
+  width: min(320px, calc(100vw - 48px));
 }
 
 /*
@@ -176,9 +210,8 @@
   /* 縦長: 球体は上に小さく */
   --core-size: clamp(140px, min(28vh, 58vw), 280px);
   --glow-x: 50%;
-  /* ヘッダー 56px と球体の上の余白 8px の下、球体の中心 */
-  /* 外周の余白・ヘッダー 56px・その下の余白・球体の上の余白 8px の下、球体の中心 */
-  --glow-y: calc(var(--frame-top) + 56px + var(--frame-gap) + 8px + var(--core-size) / 2);
+  /* ノッチの分・ヘッダー 56px・球体の上の余白 8px の下、球体の中心 */
+  --glow-y: calc(var(--frame-top) + 56px + 8px + var(--core-size) / 2);
   position: relative;
   isolation: isolate;
   background-color: var(--color-ink);
@@ -330,10 +363,9 @@
   .jv-backdrop {
     --core-size: clamp(190px, min(35vh, 33vw), 420px);
   }
-  /* 左の記録の列を開いているときは、本体（列を除いた部分）の中央 */
-  /* 左の記録の列を開いているときは、本体（外周の余白・列・その間の余白を除いた部分）の中央 */
+  /* 左の記録の列（320px・左端に接する）を開いているときは、本体（列を除いた部分）の中央 */
   .jv-backdrop[data-sidebar] {
-    --glow-x: calc(50% + 160px + var(--frame-gap) / 2);
+    --glow-x: calc(50% + 160px);
   }
 }
 /* 高さが低い画面（横にしたスマートフォンなど）では球体を小さくする */
@@ -350,10 +382,11 @@
 @media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
   .jv-backdrop {
     --glow-x: calc(var(--frame-gap) + (100% - var(--frame-gap) * 2) * 0.225);
-    --glow-y: calc(50% + 28px + var(--frame-gap) / 2);
+    /* 本体はヘッダーの下から、下の余白（外周 + 8px）の上まで */
+    --glow-y: calc(50% + 24px + var(--frame-top) / 2 - var(--frame-gap) / 2);
   }
   .jv-backdrop[data-sidebar] {
-    --glow-x: calc(var(--frame-gap) * 2 + 320px + (100% - var(--frame-gap) * 3 - 320px) * 0.225);
+    --glow-x: calc(320px + var(--frame-gap) + (100% - 320px - var(--frame-gap) * 2) * 0.225);
   }
 }
 
@@ -395,12 +428,28 @@
   }
 }
 
-/* 会話の一覧の上端をぼかす（前の会話が上に薄く続いていると分かるように） */
-.jv-fade-top {
+/*
+ * 会話の一覧の上下をぼかす（前・後の発言が続いていると分かるように）。
+ * スクロールできる続きがある側だけ（ConversationLog が data-fade-top・data-fade-bottom を付ける。オーナーの確認 7）
+ */
+.jv-fade[data-fade-top] {
   mask-image: linear-gradient(to bottom, transparent, #000 48px);
 }
+.jv-fade[data-fade-bottom] {
+  mask-image: linear-gradient(to top, transparent, #000 48px);
+}
+.jv-fade[data-fade-top][data-fade-bottom] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
+}
 /* キーボードで一覧にフォーカスしている間はぼかしを外し、枠を内側に描く（枠が切れないように。R-D12） */
-.jv-fade-top:focus-visible {
+.jv-fade:focus-visible,
+.jv-fade[data-fade-top][data-fade-bottom]:focus-visible {
   mask-image: none;
   outline-offset: -2px;
 }

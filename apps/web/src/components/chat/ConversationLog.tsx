@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Message } from '@/lib/chat';
 import { MessageMarkdown } from './MessageMarkdown';
 
@@ -36,7 +36,7 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
     return {
       item: `flex flex-col items-end ${fade}`,
       // 平らなガラスの面（ぼかしなし。発言が多くても重くならない）に水色を薄く重ねる（オーナーの確認 3）
-      text: 'jv-glass-flat max-w-4/5 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
+      text: 'jv-glass-flat max-w-4/5 rounded-field border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
     };
   }
   return {
@@ -64,10 +64,19 @@ export function ConversationLog({ messages, full, onPick }: Props) {
   /** 一番下を見ているか（見ていれば、新しい発言が来たら一番下へ動かす） */
   const stick = useRef(true);
 
-  // 描画のたびに、一番下を見ていたら一番下へ（上を読んでいるときは動かさない）
+  /** 上・下に続きがあるか（その側の端だけぼかす。オーナーの確認 7） */
+  const [fade, setFade] = useState({ top: false, bottom: false });
+  const updateFade = (el: HTMLElement) => {
+    const top = el.scrollTop > 1;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
+    setFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
+  };
+  // 描画のたびに、一番下を見ていたら一番下へ（上を読んでいるときは動かさない）。そのあとの位置でぼかしを決める
   useEffect(() => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    if (stick.current) el.scrollTop = el.scrollHeight;
+    updateFade(el);
   });
 
   // 最新の 1 往復（最後の自分の発言から後ろ）は字幕の形、それより前は上に薄く並べる
@@ -86,11 +95,15 @@ export function ConversationLog({ messages, full, onPick }: Props) {
       // biome-ignore lint/a11y/noNoninteractiveTabindex: スクロールする領域はキーボードで動かせる必要がある
       tabIndex={0}
       data-full={full ? '' : undefined}
+      data-fade-top={fade.top ? '' : undefined}
+      data-fade-bottom={fade.bottom ? '' : undefined}
       onScroll={(e) => {
         const el = e.currentTarget;
         stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
+        updateFade(el);
       }}
-      className="jv-fade-top flex min-h-0 grow flex-col overflow-y-auto px-4 pt-10 pb-2"
+      // 上の余白は 8px（球体との間を詰める。上端のぼかしは続きがあるときだけ。オーナーの確認 7）
+      className="jv-fade flex min-h-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
     >
       {messages.length === 0 ? (
         <div className="my-auto flex flex-col items-center gap-4 text-center">
@@ -101,7 +114,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                 key={s}
                 type="button"
                 onClick={() => onPick(s)}
-                className="min-h-11 rounded-full border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
+                className="min-h-11 rounded-chip border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
               >
                 {s}
               </button>

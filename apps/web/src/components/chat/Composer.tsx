@@ -99,6 +99,9 @@ const Icon = ({ kind }: { kind: 'mic' | 'stop' | 'send' }) => (
   </svg>
 );
 
+/** 提案の案内のキー（小さな囲み） */
+const KEY_CLASS = 'rounded-chip border border-white/15 px-1 font-mono';
+
 /** 下の入力欄。Enter で送信、Shift+Enter で改行。右のマイクボタンで声で話す */
 export function Composer({
   value,
@@ -202,7 +205,7 @@ export function Composer({
       )}
       <div className="flex items-center gap-2">
         {/* 入力欄はガラスの面（半透明・ぼかし・上端の光の線・影。オーナーの確認 3） */}
-        <div className="jv-glass jv-glass-input flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/35 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+        <div className="jv-glass jv-glass-input flex min-h-11 grow items-center gap-1 rounded-field border border-sky-400/35 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <div className="relative flex min-w-0 grow">
             <textarea
               ref={setBox}
@@ -228,21 +231,26 @@ export function Composer({
                   {shownSuggestion}
                 </span>
                 <span id={suggestionId} className="sr-only">
-                  {`続きの提案: ${shownSuggestion}（右矢印・Tab・Enter で入力）`}
+                  {`続きの提案: ${shownSuggestion}（右矢印・Tab・Enter のどれかで入力）`}
                 </span>
               </>
             )}
           </div>
           {shownSuggestion && (
-            // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さない
+            // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さず、
+            // 薄い文字のタップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
             <button
               type="button"
               aria-label="提案を入力"
               onClick={accept}
-              className="hidden shrink-0 items-center rounded-full px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
+              className="hidden shrink-0 items-center rounded-chip px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
             >
-              <kbd className="mr-1 rounded-sm border border-white/15 px-1 font-mono">→</kbd>
-              Tab で入力
+              <kbd className={KEY_CLASS}>→</kbd>
+              {'・'}
+              <kbd className={KEY_CLASS}>Tab</kbd>
+              {'・'}
+              <kbd className={KEY_CLASS}>Enter</kbd>
+              {' のどれかで入力'}
             </button>
           )}
           <Tooltip label="送信（Enter）">

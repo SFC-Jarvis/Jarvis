@@ -57,7 +57,7 @@ export function MermaidDiagram({ code }: { code: string }) {
     <figure
       aria-label="図"
       aria-busy={view.kind === 'drawing'}
-      className={`jv-diagram jv-glass-flat flex max-w-full justify-center overflow-x-auto rounded-xl border border-white/10 p-4 ${
+      className={`jv-diagram jv-glass-flat flex max-w-full justify-center overflow-x-auto rounded-field border border-white/10 p-4 ${
         view.kind === 'drawing' ? `${diagramMinHeight(code)} items-center` : ''
       }`}
     >
