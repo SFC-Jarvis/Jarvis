@@ -9,7 +9,17 @@ const DONE = {
     exec: { mode: 'deny' },
     fs: { workspaceOnly: true },
     elevated: { enabled: false },
-    deny: ['group:web', 'browser'],
+    deny: [
+      'group:web',
+      'browser',
+      'group:messaging',
+      'group:ui',
+      'group:nodes',
+      'group:automation',
+      'write',
+      'edit',
+      'apply_patch',
+    ],
   },
   browser: { enabled: false },
   discovery: { mdns: { mode: 'off' } },
@@ -47,7 +57,36 @@ test('onboard の直後なら、安全設定と jarvis の設定をすべて入�
 test('tools.deny は、もとからある項目を残して足りない分だけ足す', () => {
   const plan = planSettings({ ...DONE, tools: { ...DONE.tools, deny: ['canvas', 'browser'] } });
   const deny = plan.changes.find((c) => c.path === 'tools.deny');
-  assert.deepEqual(deny.to, ['canvas', 'browser', 'group:web']);
+  assert.deepEqual(deny.to, [
+    'canvas',
+    'browser',
+    'group:web',
+    'group:messaging',
+    'group:ui',
+    'group:nodes',
+    'group:automation',
+    'write',
+    'edit',
+    'apply_patch',
+  ]);
+});
+
+test('返事の代わりにメッセージや画面の部品を送る道具・端末の操作・自動実行の道具も止める', () => {
+  const plan = planSettings({ ...DONE, tools: { ...DONE.tools, deny: ['group:web', 'browser'] } });
+  const deny = plan.changes.find((c) => c.path === 'tools.deny');
+  for (const group of ['group:messaging', 'group:ui', 'group:nodes', 'group:automation']) {
+    assert.ok(deny.to.includes(group), `${group} が tools.deny にない`);
+  }
+});
+
+test('ファイルを書く道具（write・edit・apply_patch）も止め、読む道具は残す', () => {
+  const plan = planSettings({ ...DONE, tools: { ...DONE.tools, deny: ['group:web', 'browser'] } });
+  const deny = plan.changes.find((c) => c.path === 'tools.deny');
+  for (const tool of ['write', 'edit', 'apply_patch']) {
+    assert.ok(deny.to.includes(tool), `${tool} が tools.deny にない`);
+  }
+  assert.ok(!deny.to.includes('read'));
+  assert.ok(!deny.to.includes('group:fs'));
 });
 
 test('ブラウザの設定を変えるときだけ、Gateway の再起動が要る', () => {

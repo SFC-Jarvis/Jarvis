@@ -26,7 +26,15 @@
     exec: { mode: "deny" }, // コマンドを実行しない
     fs: { workspaceOnly: true }, // ファイルの読み書きは workspace の中だけ
     elevated: { enabled: false }, // 強い権限での実行を止める
-    deny: ["group:web", "browser"], // Web を読む・ブラウザを操作する道具を止める（security audit の critical）
+    deny: [
+      "group:web", // Web を読む道具（security audit の critical）
+      "browser", // ブラウザを操作する道具
+      "group:messaging", // message: 返事の代わりに [embed] や MESSAGE: を送ろうとする
+      "group:ui", // canvas・show_widget など: 画面が扱えない形で表や図を出そうとする
+      "group:nodes", // 端末の操作
+      "group:automation", // cron・gateway（OpenClaw の設定変更）。先回りは JARVIS のコードで行う
+      "write", "edit", "apply_patch", // ファイルを書く道具。図を返事に書かずファイルに保存してしまう。読む道具は残す
+    ],
   },
   browser: { enabled: false },
   // 同じネットワークに PC の存在を知らせない（Bonjour / mDNS。既定は minimal）

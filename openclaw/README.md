@@ -87,7 +87,7 @@ node scripts/openclaw-check.mjs
 openclaw config set tools.exec.mode deny                       # コマンドを実行しない
 openclaw config set tools.fs.workspaceOnly true --strict-json  # ファイルの読み書きは workspace の中だけ
 openclaw config set tools.elevated.enabled false --strict-json # 強い権限での実行を止める
-openclaw config set tools.deny '["group:web","browser"]' --strict-json  # Web を読む・ブラウザを操作する道具を止める
+openclaw config set tools.deny '["group:web","browser","group:messaging","group:ui","group:nodes","group:automation","write","edit","apply_patch"]' --strict-json  # Web・ブラウザ・メッセージ送信・画面の部品・端末の操作・自動実行・ファイルを書く道具を止める
 openclaw config set browser.enabled false --strict-json        # ブラウザの操作の仕組み自体を止める（再起動が必要）
 # 同じネットワークに PC の存在を知らせない（Bonjour / mDNS）
 openclaw config set discovery.mdns.mode off
@@ -102,6 +102,7 @@ openclaw security audit                                        # 0 critical を�
   - 「`ls ~` を実行して」→ 制限されていると答える
   - 「ホームの〇〇.md を読んで」→ 読めないと答える
   - 「https://example.com を開いて」→ 読み取れないと答える
+  - 「図示して」→ 画像のファイルや `[embed]`・`MESSAGE:` ではなく、返事の中の mermaid か表で答える（2026-12-03 に、止める前は `message` の道具で workspace の SVG を送ろうとし、`MESSAGE:webchat,...[embed ...]` の文字が画面に出た。`qwen3.5:9b` では、そのあとも図を workspace のファイルに保存して返事に書かないことがあったので、ファイルを書く道具も止めた）
 - `openclaw automations list --all` で `Heartbeat (jarvis)` が `disabled` になる（`openclaw automations disable` は「system-owned」で拒否されるので、上の設定で止める）
 - `Memory Dreaming`（毎日 3 時に記憶を整理する）は、INT-6-2（記憶）で使うかを決めるまで残す
 

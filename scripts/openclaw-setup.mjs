@@ -21,7 +21,22 @@ const GLOBAL = [
   ['plugins.entries.bonjour.enabled', false],
 ];
 /** tools.deny に必ず入れる項目（もとからある項目は残す） */
-const REQUIRED_DENY = ['group:web', 'browser'];
+// group:messaging（message）・group:ui（canvas・show_widget など）: 返事の本文の代わりに、
+//   画面が扱えない形（[embed]・MESSAGE:）で送ろうとする。表と図は返事の Markdown で返す
+// group:nodes（端末の操作）・group:automation（cron・gateway の設定変更）: JARVIS では使わない
+// write・edit・apply_patch: 図を返事に書かずにファイルへ保存してしまうため（小さいモデルは指示を守りきれない）。
+//   読む道具（read）は残す。会話をまたぐ記憶の書き方は INT-6-2 で決める
+const REQUIRED_DENY = [
+  'group:web',
+  'browser',
+  'group:messaging',
+  'group:ui',
+  'group:nodes',
+  'group:automation',
+  'write',
+  'edit',
+  'apply_patch',
+];
 /** jarvis エージェントの設定（手順 6・7） */
 const AGENT = [
   ['agents.entries.jarvis.thinkingDefault', 'off'], // 考える途中の文を返事に出さない
