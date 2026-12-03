@@ -518,6 +518,18 @@
   mask-image: none;
   outline-offset: -2px;
 }
+/*
+ * 上端に貼り付いた自分の発言の下を、背景へ溶かす（オーナーの確認 12）。その turn の返事のまとまりだけに mask を付け、
+ * 発言の下端（--jv-cut。ConversationLog がスクロールのたびに決める）から 28px で見えるようにする。
+ * 発言そのものは mask の外（兄弟）なので、ぼかさず、ガラスのぼかしも効く
+ */
+.jv-turn-rest[data-cut] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent var(--jv-cut, 0px),
+    #000 calc(var(--jv-cut, 0px) + 28px)
+  );
+}
 
 /* 日本語は文節で改行する（U-14） */
 .jv-phrase {

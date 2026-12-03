@@ -437,11 +437,14 @@ describe('Composer', () => {
       const keys = Array.from(hint.querySelectorAll('kbd')).map((k) => k.textContent);
       expect(keys).toEqual(['→', 'Tab', 'Enter']);
       expect(hint).toHaveClass('rounded-chip');
-      // 狭い画面では入力欄を窮屈にしないよう、案内のボタンを出さない
-      expect(hint).toHaveClass('hidden', 'md:flex');
-      // 案内は入力欄の面の外（すぐ上の小さな 1 行・右寄せ）。面の中は提案の薄い文字だけ（オーナーの確認 11）
+      // 案内は入力欄の面の外。面の中は提案の薄い文字だけ（オーナーの確認 11）
       expect(hint.closest('.jv-glass-input')).toBeNull();
-      expect(hint).toHaveClass('absolute', 'bottom-full', 'text-caption');
+      expect(hint).toHaveClass('text-caption');
+      // 入力欄と同じ帯の中の、ふつうに並ぶ 1 行（重ねない。会話の最後の行に重ならない）。狭い画面では出さない（オーナーの確認 12）
+      const row = screen.getByTestId('suggestion-hint-row');
+      expect(row).toContainElement(hint);
+      expect(row).toHaveClass('hidden', 'md:flex', 'h-5', 'justify-end');
+      expect(hint).not.toHaveClass('absolute');
       expect(hint).not.toHaveTextContent('タップで入力');
       await userEvent.click(hint);
       expect(box()).toHaveValue(SUGGESTION);
@@ -459,6 +462,16 @@ describe('Composer', () => {
       expect(box()).toHaveClass('text-body');
       expect(g.className).not.toMatch(/(?:^|\s)p[lx]-/);
       expect(g.querySelector('.truncate')).toHaveTextContent(SUGGESTION);
+    });
+
+    it('提案がないときも案内の行は同じ高さを取る（出し入れで入力欄の位置が動かない。オーナーの確認 12）', () => {
+      const { rerender } = render(<Harness onSend={vi.fn()} />);
+      const row = screen.getByTestId('suggestion-hint-row');
+      expect(row).toHaveClass('h-5');
+      expect(row).toBeEmptyDOMElement();
+      rerender(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      expect(screen.getByTestId('suggestion-hint-row')).toBe(row);
+      expect(row).toHaveClass('h-5');
     });
 
     it('入力欄をタップしただけでは提案は入らない（薄い文字はタップを受けない）', async () => {

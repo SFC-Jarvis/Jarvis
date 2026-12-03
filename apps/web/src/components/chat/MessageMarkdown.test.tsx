@@ -202,6 +202,9 @@ describe('MessageMarkdown', () => {
       const fig = screen.getByRole('figure', { name: '図' });
       expect(fig).toHaveClass('max-w-full');
       expect(fig.parentElement).toHaveClass('min-w-0', 'max-w-full');
+      // 図の箱はいつも会話の列の幅いっぱい、図はその中で中央（小さい図が左に寄らない。オーナーの確認 12）
+      expect(fig.parentElement).toHaveClass('w-full');
+      expect(svg.parentElement).toHaveClass('[&>svg]:mx-auto', '[&>svg]:block');
       // 中央寄せ（flex の justify-center）だと、はみ出した左側へスクロールできないので使わない
       expect(screen.getByRole('figure', { name: '図' })).not.toHaveClass('justify-center');
     });

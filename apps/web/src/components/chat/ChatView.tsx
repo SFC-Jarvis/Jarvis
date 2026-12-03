@@ -452,7 +452,8 @@ export function ChatView({
                 )}
               </div>
               {/* 入力欄と会話の一覧の間は 12px（オーナーの確認 7 で +8px）。768px 以上では左右を一覧と同じ px-4 にして端をそろえ、狭い画面では入力欄を本体の幅いっぱいにする（確認 9） */}
-              <div className="flex shrink-0 flex-col items-center gap-2 pt-3 md:px-4">
+              {/* 768px 以上では、入力欄の上の案内の行（20px）が一覧との間を取るので上の余白は 0（オーナーの確認 12） */}
+              <div className="flex shrink-0 flex-col items-center gap-2 pt-3 md:px-4 md:pt-0">
                 <ChatNotices
                   sendFailed={errorId === activeId}
                   onRetry={retry}

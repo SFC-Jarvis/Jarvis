@@ -273,16 +273,21 @@ export function Composer({
        * 入力欄（ガラスの面。オーナーの確認 3）とマイクを 1 つの行に並べ、行の幅を会話の列にそろえる（オーナーの確認 9）。
        * マイクは面の外の右隣で、面と縦の中心をそろえる（オーナーの確認 10）。文が複数行に伸びても、送信は下の行
        */}
-      <div className="relative flex w-full items-center gap-2">
+      {/*
+       * キーの案内の行（768px 以上だけ。オーナーの確認 7・11・12）。会話のスクロールの外（入力欄と同じ帯の中）に置き、
+       * 会話の最後の行に重ならないようにする。案内がないときも高さを取り、入力欄の位置を動かさない。
+       * 右端は入力欄の面の右端にそろえる（pr-14 = マイク 48px ＋ 間 8px）。狭い画面では出さず、入力欄の上のチップで入れる
+       */}
+      <div
+        data-testid="suggestion-hint-row"
+        className="hidden h-5 items-center justify-end pr-14 md:flex"
+      >
         {shownSuggestion && (
-          // キーの案内（広い画面だけ。押しても入れられる）。入力欄の面の外、すぐ上の小さな 1 行で、面の右端にそろえる
-          // （right-14 = マイク 48px ＋ 間 8px。重ねて出し、出し入れで入力欄の位置が動かない。オーナーの確認 11）。
-          // 狭い画面では出さず、入力欄の上のチップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
           <button
             type="button"
             aria-label="提案を入力"
             onClick={accept}
-            className="absolute right-14 bottom-full mb-1 hidden items-center rounded-chip px-2 py-0.5 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
+            className="flex items-center rounded-chip px-2 py-0.5 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200"
           >
             <kbd className={KEY_CLASS}>→</kbd>
             {'・'}
@@ -292,6 +297,8 @@ export function Composer({
             {' のどれかで入力'}
           </button>
         )}
+      </div>
+      <div className="flex w-full items-center gap-2">
         <div className="jv-glass jv-glass-input flex min-w-0 grow items-end gap-1 rounded-field border border-sky-400/35 p-0.5 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <div className="relative flex min-w-0 grow items-center self-stretch">
             <textarea

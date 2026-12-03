@@ -87,7 +87,7 @@ export function MermaidDiagram({ code }: { code: string }) {
   }
 
   return (
-    <div className="relative max-w-full min-w-0">
+    <div className="relative w-full max-w-full min-w-0">
       <figure
         aria-label="図"
         aria-busy={view.kind === 'drawing'}
