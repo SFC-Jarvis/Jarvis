@@ -427,7 +427,8 @@ export function ChatView({
           // 測る大きさ（球体の大きさ）も同じ画面なら一定（オーナーの確認 9）
           className="jv-depth-content jv-main-frame flex min-h-0 min-w-0 grow flex-col"
         >
-          <div className="flex min-h-0 grow flex-col wide:flex-row">
+          {/* 中身（図・表・コード）の幅で列を広げないよう、本体の中の flex の子にはすべて min-w-0 を付ける（はみ出しは箱の中のスクロール） */}
+          <div className="flex min-h-0 min-w-0 grow flex-col wide:flex-row">
             <section
               aria-label="JARVIS の状態"
               // 球体の下の余白はとらず、会話の場所を広げる（状態の表示は球体のすぐ下。オーナーの確認 7）。
@@ -437,8 +438,8 @@ export function ChatView({
               <JarvisCore mode={mode} compact={compact} size={coreSize} />
             </section>
 
-            <div className="flex min-h-0 grow flex-col">
-              <div ref={logBoxRef} className="relative flex min-h-0 grow flex-col">
+            <div className="flex min-h-0 min-w-0 grow flex-col">
+              <div ref={logBoxRef} className="relative flex min-h-0 min-w-0 grow flex-col">
                 <ConversationLog
                   key={active?.id}
                   messages={messages}

@@ -798,6 +798,21 @@ describe('ChatView', () => {
     }
   });
 
+  it('幅の広い図・表・コードでも、会話の列と入力欄を広げない（本体から返事までの flex の子に min-w-0）', async () => {
+    setup(vi.fn().mockResolvedValue('| a | b |\n| - | - |\n| 1 | 2 |'));
+    await userEvent.type(box(), '図にして{Enter}');
+    await within(latest()).findByRole('table');
+    const main = screen.getByRole('main');
+    // 会話の一覧から本体（main）までの祖先はすべて min-w-0（中身の最小の幅で列が押し広げられない）
+    for (let el = latest() as HTMLElement | null; el && el !== main; el = el.parentElement) {
+      expect(el).toHaveClass('min-w-0');
+    }
+    expect(main).toHaveClass('min-w-0');
+    // 一覧（ol）と発言（li）も
+    for (const el of within(latest()).getAllByRole('listitem')) expect(el).toHaveClass('min-w-0');
+    expect(within(latest()).getAllByRole('list')[0]).toHaveClass('min-w-0');
+  });
+
   describe('会話の題名（オーナーの確認 11）', () => {
     const titleIn = (name: RegExp) => within(history()).queryByRole('button', { name });
 

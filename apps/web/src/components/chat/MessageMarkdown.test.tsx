@@ -54,10 +54,17 @@ describe('MessageMarkdown', () => {
     for (const b of boxes) expect(b).toBeDisabled();
   });
 
+  it('コードブロックの箱も列の幅を超えず、中で横にスクロールする', () => {
+    const { container } = md(`\`\`\`js\nconst a = '${'x'.repeat(200)}';\n\`\`\``);
+    const pre = container.querySelector('pre');
+    expect(pre).toHaveClass('overflow-x-auto');
+    expect(pre?.parentElement).toHaveClass('min-w-0', 'max-w-full');
+  });
+
   it('表は横にスクロールする箱に入れ、数字の列だけ右寄せで数字の幅をそろえる', () => {
     md('| 予定 | 時間 |\n| --- | --- |\n| 授業 | 90分 |\n| バイト | 4時間 |');
     const table = screen.getByRole('table');
-    expect(table.parentElement).toHaveClass('overflow-x-auto');
+    expect(table.parentElement).toHaveClass('overflow-x-auto', 'max-w-full', 'min-w-0');
     expect(screen.getByRole('columnheader', { name: '時間' })).toHaveClass(
       'text-right',
       'tabular-nums',
@@ -191,6 +198,10 @@ describe('MessageMarkdown', () => {
       const holder = svg.parentElement as HTMLElement;
       expect(holder.style.minWidth).toBe('600px');
       expect(screen.getByRole('figure', { name: '図' })).toHaveClass('overflow-x-auto');
+      // 図の箱と外側は列の幅を超えない（はみ出しは箱の中の横スクロールに閉じ込める）
+      const fig = screen.getByRole('figure', { name: '図' });
+      expect(fig).toHaveClass('max-w-full');
+      expect(fig.parentElement).toHaveClass('min-w-0', 'max-w-full');
       // 中央寄せ（flex の justify-center）だと、はみ出した左側へスクロールできないので使わない
       expect(screen.getByRole('figure', { name: '図' })).not.toHaveClass('justify-center');
     });

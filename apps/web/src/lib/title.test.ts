@@ -1,4 +1,12 @@
-import { cleanTitle, requestTitle, TITLE_PROMPT, titleMessages, titleSessionKey } from './title';
+import {
+  cleanTitle,
+  requestTitle,
+  TITLE_CLIENT_TIMEOUT_MS,
+  TITLE_PROMPT,
+  TITLE_TIMEOUT_MS,
+  titleMessages,
+  titleSessionKey,
+} from './title';
 
 describe('cleanTitle（AI が返した題名を整える）', () => {
   it('1 行目だけを使い、前後の空白を除く', () => {
@@ -66,7 +74,26 @@ describe('requestTitle（画面から /api/title を呼ぶ）', () => {
     expect(await requestTitle('c1', 'a', broken)).toBeNull();
   });
 
-  it('時間切れ（既定 10 秒）になったら通信を止めて null', async () => {
+  it('画面は route の時間切れ（10 秒）より 2 秒長く待ち、route が 10 秒ぎりぎりで返した題名を捨てない', async () => {
+    expect(TITLE_TIMEOUT_MS).toBe(10_000);
+    expect(TITLE_CLIENT_TIMEOUT_MS).toBe(12_000);
+    vi.useFakeTimers();
+    try {
+      const late = vi.fn(
+        () =>
+          new Promise<Response>((res) =>
+            setTimeout(() => res(new Response(JSON.stringify({ title: '機能の図' }))), 10_500),
+          ),
+      );
+      const result = requestTitle('c1', 'a', late as unknown as typeof fetch);
+      await vi.advanceTimersByTimeAsync(10_500);
+      expect(await result).toBe('機能の図');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('時間切れ（既定 12 秒）になったら通信を止めて null', async () => {
     vi.useFakeTimers();
     try {
       let seen: AbortSignal | undefined;
@@ -79,6 +106,8 @@ describe('requestTitle（画面から /api/title を呼ぶ）', () => {
       );
       const result = requestTitle('c1', 'a', slow as unknown as typeof fetch);
       await vi.advanceTimersByTimeAsync(10_000);
+      expect(seen?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
       expect(await result).toBeNull();
       expect(seen?.aborted).toBe(true);
     } finally {

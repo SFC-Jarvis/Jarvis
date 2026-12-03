@@ -126,7 +126,7 @@ const COMPONENTS: Components = {
     markNumericCells(node);
     return (
       // 狭い画面では表の箱だけ横にスクロールする
-      <div className="max-w-full overflow-x-auto rounded-field border border-white/10">
+      <div className="max-w-full min-w-0 overflow-x-auto rounded-field border border-white/10">
         <table className="w-full border-collapse text-meta">{children}</table>
       </div>
     );

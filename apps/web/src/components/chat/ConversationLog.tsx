@@ -46,13 +46,13 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
   const fade = dim ? 'opacity-60 wide:opacity-100' : '';
   if (message.role === 'user') {
     return {
-      item: `flex flex-col items-end ${fade}`,
+      item: `flex min-w-0 flex-col items-end ${fade}`,
       // 平らなガラスの面（ぼかしなし。発言が多くても重くならない）に水色を薄く重ねる（オーナーの確認 3）
       text: 'jv-glass-flat max-w-4/5 rounded-field border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
     };
   }
   return {
-    item: `flex flex-col items-start gap-1 ${fade}`,
+    item: `flex min-w-0 flex-col items-start gap-1 ${fade}`,
     text: `max-w-full text-slate-100 ${lead ? 'text-lead wide:text-body' : 'text-body'}`,
   };
 }
@@ -224,7 +224,7 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
       }}
       // 上の余白は 8px（球体との間を詰める。上端のぼかしは続きがあるときだけ。オーナーの確認 7）。
       // relative: 固定の発言の位置（offsetTop）をこの領域の中で測る
-      className="jv-fade relative flex min-h-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
+      className="jv-fade relative flex min-h-0 min-w-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
     >
       {messages.length === 0 ? (
         // 挨拶と例は、空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）。
@@ -246,7 +246,7 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
         </div>
       ) : (
         <>
-          <ol className="mx-auto mt-auto flex w-full max-w-chat flex-col">
+          <ol className="mx-auto mt-auto flex w-full max-w-chat min-w-0 flex-col">
             {messages.flatMap((m, i) => {
               const caption = !full && i >= latestFrom;
               const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
