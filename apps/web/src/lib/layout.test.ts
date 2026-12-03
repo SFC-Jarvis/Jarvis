@@ -267,6 +267,38 @@ describe('画面の外周の余白（オーナーの確認 6・7）', () => {
   });
 });
 
+describe('大きさのトークン（オーナーの確認 9）', () => {
+  it('ボタンの見える大きさは 3 段階（sm 32px・md 40px・lg 48px）、会話の列の幅は 50rem', () => {
+    expect(css).toMatch(/--spacing-btn-sm: 32px;/);
+    expect(css).toMatch(/--spacing-btn-md: 40px;/);
+    expect(css).toMatch(/--spacing-btn-lg: 48px;/);
+    expect(css).toMatch(/--container-chat: 50rem;/);
+  });
+
+  const dir = join(process.cwd(), 'src', 'components');
+  const sources = () =>
+    (readdirSync(dir, { recursive: true }) as string[])
+      .filter((f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'))
+      .map((f) => [f, readFileSync(join(dir, f), 'utf8')] as const);
+
+  it('丸いアイコンのボタンの見た目は、トークン（size-btn-*）だけを使う（size-8・size-9・size-13 などを使わない）', () => {
+    for (const [f, source] of sources()) {
+      expect(source, f).not.toMatch(/\bsize-(?:7|8|9|10|12|13|14)\b/);
+    }
+  });
+
+  it('会話の列と入力欄は同じ幅のトークンを使い、古い幅（max-w-160・max-w-measure・max-w-3xl）を残さない', () => {
+    for (const [f, source] of sources()) {
+      expect(source, f).not.toMatch(/max-w-(?:160|measure|3xl)\b/);
+    }
+  });
+
+  it('2 列のときの球体の列は本体の 40%（会話の列を広くする）。光の中心もその列の中央', () => {
+    expect(css).toContain('(100% - var(--frame-gap) * 2) * 0.2)');
+    expect(css).toContain('(100% - 320px - var(--frame-gap) * 2) * 0.2)');
+  });
+});
+
 describe('角の半径（オーナーの確認 7）', () => {
   const px = (name: string) => Number(css.match(new RegExp(`--radius-${name}: (\\d+)px;`))?.[1]);
 

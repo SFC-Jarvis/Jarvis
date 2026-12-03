@@ -69,8 +69,8 @@ export function coreTargetSize(width: number, height: number, compact: boolean):
  * （測る大きさに入らない）。確認 7 で入力欄の上の余白を +8px。2 列では球体の下に入力欄がないので使わない
  */
 export const COMPOSER_RESERVE = 72;
-/** 2 列のときの球体の列の幅（本体の 45%。ChatView の wide:w-9/20 と同じ） */
-const WIDE_COLUMN = 0.45;
+/** 2 列のときの球体の列の幅（本体の 40%。ChatView の wide:w-2/5 と同じ。会話の列を広くする: オーナーの確認 9） */
+const WIDE_COLUMN = 0.4;
 
 /** 使える領域（ヘッダーと記録の列を除いた本体）の大きさ。ResizeObserver で測る */
 export type CoreArea = { width: number; height: number };

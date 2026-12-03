@@ -252,7 +252,7 @@ describe('ConversationLog', () => {
     expect(log()).toHaveAttribute('tabindex', '0');
   });
 
-  it('返答は長さにかかわらず左寄せで、1 行は 38 字くらいまで', () => {
+  it('返答は長さにかかわらず左寄せで、会話の列の幅いっぱいまで使う（オーナーの確認 9）', () => {
     const long = 'あ'.repeat(60);
     render(
       <ConversationLog
@@ -263,9 +263,22 @@ describe('ConversationLog', () => {
     );
     for (const text of [long, '短い']) {
       expect(bubble(text)?.parentElement).toHaveClass('items-start');
-      expect(bubble(text)).toHaveClass('max-w-measure');
+      expect(bubble(text)).toHaveClass('max-w-full');
+      expect(bubble(text)).not.toHaveClass('max-w-measure');
       expect(bubble(text)).not.toHaveClass('text-center');
     }
+  });
+
+  it('会話の列は入力欄と同じ幅（max-w-chat）で、左右の端がそろう（オーナーの確認 9）', () => {
+    render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+    expect(within(log()).getByRole('list')).toHaveClass('mx-auto', 'w-full', 'max-w-chat');
+  });
+
+  it('空の会話の挨拶と例は、一覧の空いた場所（球体の下・入力欄の上）の中央に置く（オーナーの確認 9）', () => {
+    render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
+    const greeting = screen.getByText('何をしましょうか？').parentElement;
+    expect(greeting).toHaveClass('my-auto');
+    expect(greeting?.parentElement).toBe(log());
   });
 
   it('開いたときは一番下を見せる。上を読んでいるときは、返事が来ても動かさない', () => {

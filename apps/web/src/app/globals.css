@@ -50,8 +50,20 @@
   --motion-slow: 400ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  /* 長い文の 1 行の目安（38 字くらい） */
-  --container-measure: 38em;
+  /*
+   * 会話の列の幅（オーナーの確認 9 で 38em から広げた）。会話の一覧・入力欄・知らせで同じ幅を使い、左右の端をそろえる。
+   * 本体の左右の余白（--frame-gap）はそのまま
+   */
+  --container-chat: 50rem;
+
+  /*
+   * 丸いアイコンのボタンの見える大きさは 3 段階（オーナーの確認 9）。部品では size-btn-sm などで使う。
+   * sm: 小さな補助（コピー・全文の開閉）、md: ＋・送信・記録を開く・止める、lg: マイク（押しやすく少し大きく、塗りの面）。
+   * 押せる範囲は外側のボタンで 44px（size-11）をとる
+   */
+  --spacing-btn-sm: 32px;
+  --spacing-btn-md: 40px;
+  --spacing-btn-lg: 48px;
 
   /*
    * 角の半径は 2 種類（丸すぎない。オーナーの確認 7）。部品では rounded-field・rounded-chip で使う。
@@ -386,15 +398,15 @@
 .jv-backdrop[data-compact] {
   --core-size: 96px;
 }
-/* 2 列のときは球体の列（本体の 45%）の中央。縦は球体と状態の文字のかたまりの中心 */
+/* 2 列のときは球体の列（本体の 40%。オーナーの確認 9）の中央。縦は球体と状態の文字のかたまりの中心 */
 @media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
   .jv-backdrop {
-    --glow-x: calc(var(--frame-gap) + (100% - var(--frame-gap) * 2) * 0.225);
+    --glow-x: calc(var(--frame-gap) + (100% - var(--frame-gap) * 2) * 0.2);
     /* 本体はヘッダーの下から、下の余白（外周 + 8px）の上まで。球体は空いたヘッダーの行のぶん 12px 上げる */
     --glow-y: calc(50% + 12px + var(--frame-top) / 2 - var(--frame-gap) / 2);
   }
   .jv-backdrop[data-sidebar] {
-    --glow-x: calc(320px + var(--frame-gap) + (100% - 320px - var(--frame-gap) * 2) * 0.225);
+    --glow-x: calc(320px + var(--frame-gap) + (100% - 320px - var(--frame-gap) * 2) * 0.2);
   }
 }
 

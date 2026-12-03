@@ -48,6 +48,19 @@ function Harness({
 const box = () => screen.getByRole('textbox', { name: 'メッセージ' });
 
 describe('Composer', () => {
+  it('ボタンの大きさはトークン: 送信は 40px の丸（btn-md）、マイクは少し大きい 48px の丸（btn-lg）（オーナーの確認 9）', () => {
+    render(<Harness onSend={vi.fn()} />);
+    const send = screen.getByRole('button', { name: '送信' }).firstElementChild;
+    expect(send).toHaveClass('size-btn-md', 'rounded-full');
+    const mic = screen.getByRole('button', { name: '話す' }).firstElementChild;
+    expect(mic).toHaveClass('size-btn-lg', 'rounded-full');
+  });
+
+  it('入力欄は会話の列と同じ幅（max-w-chat）（オーナーの確認 9）', () => {
+    const { container } = render(<Harness onSend={vi.fn()} />);
+    expect(container.firstElementChild).toHaveClass('mx-auto', 'w-full', 'max-w-chat');
+  });
+
   it('Enter で送り、入力欄が空になる', async () => {
     const onSend = vi.fn();
     render(<Harness onSend={onSend} />);

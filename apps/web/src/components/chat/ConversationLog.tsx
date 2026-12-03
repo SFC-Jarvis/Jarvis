@@ -51,7 +51,7 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
   }
   return {
     item: `flex flex-col items-start gap-1 ${fade}`,
-    text: `max-w-measure text-slate-100 ${lead ? 'text-lead wide:text-body' : 'text-body'}`,
+    text: `max-w-full text-slate-100 ${lead ? 'text-lead wide:text-body' : 'text-body'}`,
   };
 }
 
@@ -241,7 +241,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
         </div>
       ) : (
         <>
-          <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col">
+          <ol className="mx-auto mt-auto flex w-full max-w-chat flex-col">
             {messages.flatMap((m, i) => {
               const caption = !full && i >= latestFrom;
               const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);

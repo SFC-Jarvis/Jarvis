@@ -340,14 +340,16 @@ export function ChatView({
         />
         <main
           ref={bodyRef}
-          className="jv-depth-content jv-main-frame flex min-h-0 min-w-0 flex-col"
+          // grow: 本体は残りの高さをすべて使う。中身（空の会話・会話あり）で高さが変わらないので、入力欄はいつも下、
+          // 測る大きさ（球体の大きさ）も同じ画面なら一定（オーナーの確認 9）
+          className="jv-depth-content jv-main-frame flex min-h-0 min-w-0 grow flex-col"
         >
           <div className="flex min-h-0 grow flex-col wide:flex-row">
             <section
               aria-label="JARVIS の状態"
               // 球体の下の余白はとらず、会話の場所を広げる（状態の表示は球体のすぐ下。オーナーの確認 7）。
               // 2 列のときは、本体の上の空いた行（56px）のぶん中央を 12px 上げる（上 12px・下 36px）
-              className="flex shrink-0 flex-col items-center justify-center px-4 pt-2 pb-0 wide:w-9/20 wide:pt-3 wide:pb-9"
+              className="flex shrink-0 flex-col items-center justify-center px-4 pt-2 pb-0 wide:w-2/5 wide:pt-3 wide:pb-9"
             >
               <JarvisCore mode={mode} compact={compact} size={coreSize} />
             </section>
@@ -366,7 +368,7 @@ export function ChatView({
                   onRetry={retry}
                   voiceProblem={voiceChat.problemText}
                 />
-                <div className="w-full max-w-160">
+                <div className="w-full max-w-chat">
                   <Composer
                     value={input}
                     onChange={setInput}

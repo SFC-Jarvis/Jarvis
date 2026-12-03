@@ -17,6 +17,14 @@ describe('ChatHeader', () => {
     expect(screen.getByRole('button', { name: '会話の記録' })).toBeInTheDocument();
   });
 
+  it('記録を開くボタンの見た目は 40px の丸（btn-md。＋・送信と同じ。オーナーの確認 9）', () => {
+    render(<ChatHeader mode="idle" menu={{ open: false, onToggle: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: '会話の記録' }).firstElementChild).toHaveClass(
+      'size-btn-md',
+      'rounded-full',
+    );
+  });
+
   it('ロゴだけを出し、説明の文は置かない。幅 640px 未満では小さくする', () => {
     render(<ChatHeader mode="idle" menu={{ open: false, onToggle: vi.fn() }} />);
     const logo = screen.getByRole('heading', { level: 1, name: 'JARVIS' });

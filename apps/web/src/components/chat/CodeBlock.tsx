@@ -43,7 +43,7 @@ export function CodeBlock({ code, language = '' }: Props) {
               onBlur={() => setCopied(false)}
               className="group/copy flex size-11 items-center justify-center rounded-full"
             >
-              <span className="jv-raise-ghost flex size-8 items-center justify-center rounded-full text-slate-300 group-hover/copy:bg-white/10">
+              <span className="jv-raise-ghost flex size-btn-sm items-center justify-center rounded-full text-slate-300 group-hover/copy:bg-white/10">
                 <svg
                   aria-hidden="true"
                   width="14"

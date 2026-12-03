@@ -49,7 +49,7 @@ export function ChatHeader({ mode, menu }: Props) {
                   onClick={menu.onToggle}
                   className="group/menu flex size-11 items-center justify-center rounded-full"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-full jv-raise-ghost text-sky-300 group-hover/menu:bg-sky-400/10">
+                  <span className="flex size-btn-md items-center justify-center rounded-full jv-raise-ghost text-sky-300 group-hover/menu:bg-sky-400/10">
                     {/* サイドバーのアイコン（左に細い列のある四角） */}
                     <svg
                       aria-hidden="true"

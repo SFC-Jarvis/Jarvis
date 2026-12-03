@@ -416,6 +416,22 @@ describe('ChatView', () => {
     expect(container.firstElementChild).not.toHaveAttribute('data-sidebar');
   });
 
+  it('入力欄はいつも画面の下: 本体は残りの高さをすべて使い、会話の一覧が空いた場所を埋める（オーナーの確認 9）', () => {
+    setup(vi.fn());
+    // 本体が中身の高さに縮まないので、測る大きさ（球体の大きさ）も中身で変わらない
+    expect(screen.getByRole('main')).toHaveClass('grow');
+    // 空の会話の挨拶は一覧の中（球体の下・入力欄の上）
+    expect(latest()).toContainElement(screen.getByText('何をしましょうか？'));
+    expect(latest().compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('2 列のときは、球体の列を本体の 40% にして会話の列を広くする（オーナーの確認 9）', () => {
+    setup(vi.fn());
+    const region = screen.getByRole('region', { name: 'JARVIS の状態' });
+    expect(region).toHaveClass('wide:w-2/5');
+    expect(region).not.toHaveClass('wide:w-9/20');
+  });
+
   it('2 列のときは、本体の上に残る空いた行（56px）のぶん、球体を 12px 上げる（Web デザイナーのレビュー）', () => {
     setup(vi.fn());
     const region = screen.getByRole('region', { name: 'JARVIS の状態' });
@@ -519,6 +535,17 @@ describe('ChatView', () => {
       resize(900, 700);
       // 縦長の計算（214px）ではなく、768px 以上の計算: min(0.4 × (700 − 72), 0.33 × 900)
       expect(coreSize(container.firstElementChild)).toBe('251px');
+    });
+
+    it('球体の大きさは、同じ画面なら新しい会話でも会話があっても同じ（オーナーの確認 9）', async () => {
+      stubScreen(SIDEBAR_QUERY, MEDIUM_QUERY);
+      const { container } = setup(vi.fn().mockResolvedValueOnce('はい'));
+      resize(1000, 700);
+      const empty = coreSize(container.firstElementChild);
+      expect(empty).toBe('251px');
+      await userEvent.type(box(), '1 つ目{Enter}');
+      await within(latest()).findByText('はい');
+      expect(coreSize(container.firstElementChild)).toBe(empty);
     });
 
     it('全文を開いたときは、今までどおり 96px に小さくする', async () => {

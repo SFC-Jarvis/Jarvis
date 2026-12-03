@@ -45,7 +45,8 @@ const MIC: Record<MicKind, { name: string; tip: string }> = {
 
 /** マイクの色は状態の色（待機 sky・聞いている emerald・考え中 violet・話し中 amber） */
 const MIC_CLASS: Record<MicKind, string> = {
-  idle: 'border-sky-400/70 bg-sky-400/10 text-sky-300 group-hover/mic:bg-sky-400/20',
+  // マイクは ＋・送信より少し大きく（btn-lg）、塗りの面で区別する（オーナーの確認 9）
+  idle: 'border-sky-400/70 bg-sky-400/20 text-sky-200 group-hover/mic:bg-sky-400/30',
   // 録音中は押し込んだ見た目（内側の影・浮かせない）
   listening:
     'border-emerald-300 bg-emerald-400/20 text-emerald-300 ring-4 ring-emerald-400/30 shadow-[inset_0_1px_3px_rgb(0_0_0/0.3)] transform-none',
@@ -186,7 +187,7 @@ export function Composer({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-160 flex-col gap-1">
+    <div className="mx-auto flex w-full max-w-chat flex-col gap-1">
       {partial !== '' && (
         <p className="px-4 text-meta text-slate-300">
           <span className="mr-2 text-emerald-300">聞き取り中</span>
@@ -259,7 +260,7 @@ export function Composer({
           )}
           <Tooltip label="送信（Enter）">
             {(tip) => (
-              // 見た目は 36px、押せる範囲は余白で 44px
+              // 見た目は 40px（btn-md）、押せる範囲は余白で 44px
               <button
                 {...tip}
                 type="button"
@@ -268,8 +269,8 @@ export function Composer({
                 disabled={!canSend}
                 className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3） */}
-                <span className="flex size-9 items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
+                {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3）。＋ と同じ 40px の丸（確認 9） */}
+                <span className="flex size-btn-md items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
                   <Icon kind="send" />
                 </span>
               </button>
@@ -297,7 +298,7 @@ export function Composer({
               className="group/mic relative flex shrink-0 flex-col items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait"
             >
               <span
-                className={`relative flex size-13 items-center justify-center jv-raise rounded-full border [--jv-raise-color-duration:var(--motion-base)] ${MIC_CLASS[kind]}`}
+                className={`relative flex size-btn-lg items-center justify-center jv-raise rounded-full border [--jv-raise-color-duration:var(--motion-base)] ${MIC_CLASS[kind]}`}
               >
                 {kind === 'listening' && (
                   <span

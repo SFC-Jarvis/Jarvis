@@ -167,7 +167,7 @@ export function HistoryPanel({
                 onClick={onNew}
                 className="group/new flex size-11 items-center justify-center rounded-full"
               >
-                <span className="flex size-9 items-center justify-center rounded-full jv-raise border border-sky-400/30 text-sky-300 group-hover/new:bg-sky-400/10">
+                <span className="flex size-btn-md items-center justify-center rounded-full jv-raise border border-sky-400/30 text-sky-300 group-hover/new:bg-sky-400/10">
                   <svg
                     aria-hidden="true"
                     width="16"

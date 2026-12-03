@@ -61,6 +61,14 @@ describe('HistoryPanel', () => {
     expect(button).toHaveAccessibleDescription('新しい会話');
   });
 
+  it('＋ の見た目は 40px の丸（btn-md。送信・記録を開くボタンと同じ。オーナーの確認 9）', () => {
+    setup({ open: true, overlay: false });
+    expect(screen.getByRole('button', { name: '新しい会話' }).firstElementChild).toHaveClass(
+      'size-btn-md',
+      'rounded-full',
+    );
+  });
+
   it('選んでいる会話は、JARVIS の色（sky）の左の線と薄い面で示す', () => {
     setup();
     expect(screen.getByRole('button', { name: /今日の予定/ })).toHaveClass(

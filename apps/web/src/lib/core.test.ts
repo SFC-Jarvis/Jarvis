@@ -229,12 +229,12 @@ describe('coreSizeForArea（使える領域に合わせた球体の大きさ）'
     expect(coreSizeForArea({ width: 680, height: 700 }, layout)).toBe(224);
   });
 
-  it('2 列では、球体の列（本体の 45%）の 59% と、高さの 40% の小さい方（190〜420px）', () => {
+  it('2 列では、球体の列（本体の 40%。オーナーの確認 9）の 59% と、高さの 40% の小さい方（190〜420px）', () => {
     const wide = { ...layout, wide: true };
     // 1366×768: ヘッダー 56px・下の余白 32px・左右 24px を除いた本体は 1318×680（確認 7）
     expect(coreSizeForArea({ width: 1318, height: 680 }, wide)).toBe(272);
     // サイドバーを開いて本体の幅が狭くなると、球体も小さくなる
-    expect(coreSizeForArea({ width: 800, height: 712 }, wide)).toBe(212);
+    expect(coreSizeForArea({ width: 900, height: 712 }, wide)).toBe(212);
     expect(coreSizeForArea({ width: 3840, height: 2100 }, wide)).toBe(420);
   });
 
