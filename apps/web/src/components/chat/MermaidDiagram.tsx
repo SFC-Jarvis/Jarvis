@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { diagramMinWidth, stripMermaidStyles } from '@/lib/diagram';
+import { diagramMinWidth, repairMermaid, stripMermaidStyles } from '@/lib/diagram';
 import { createMermaidLoader, diagramMinHeight, isSafeSvg } from '@/lib/markdown';
 import { Tooltip } from '../ui/Tooltip';
 import { CodeBlock } from './CodeBlock';
@@ -50,17 +50,26 @@ export function MermaidDiagram({ code }: { code: string }) {
   useEffect(() => {
     let alive = true;
     setView({ kind: 'drawing' });
+    // モデルが書いた色の指定を取り除き、画面のテーマの色だけで描く（lib/diagram.ts）
+    const source = stripMermaidStyles(code);
+    const repaired = repairMermaid(source);
     loadMermaid()
-      // モデルが書いた色の指定を取り除き、画面のテーマの色だけで描く（lib/diagram.ts）
-      .then((mermaid) => mermaid.render(id, stripMermaidStyles(code)))
+      .then((mermaid) =>
+        mermaid.render(id, source).catch((first: unknown) => {
+          // 書き方の誤りで描けなかったら、よくある誤りを直して 1 回だけ描き直す（第5回）
+          if (repaired === source) throw first;
+          return mermaid.render(`${id}-r`, repaired);
+        }),
+      )
       .then(({ svg }) => {
         // 念のため: 許すもの（図の中の参照だけ）以外が入っていたら図にしない（lib/markdown.ts の isSafeSvg）
         if (!isSafeSvg(svg)) throw new Error('図に許していない要素・外への参照が含まれています');
         if (alive) setView({ kind: 'done', svg });
       })
       .catch((e: unknown) => {
-        // 原因は開発者向けにコンソールへ。画面には日本語の短い知らせとコードを出す
-        console.error('図を描けませんでした', e);
+        // モデルの書き方の誤りは想定内の失敗なので warn にする（error だと開発時の赤いバッジが出る）。
+        // 原因は開発者向けにコンソールへ。画面には日本語の短い知らせと元のコードを出す
+        console.warn('図を描けませんでした', e);
         if (alive) setView({ kind: 'failed' });
       });
     return () => {

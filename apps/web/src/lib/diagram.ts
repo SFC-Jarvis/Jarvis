@@ -89,3 +89,69 @@ export function panBy(view: ZoomView, dx: number, dy: number): ZoomView {
 export function wheelFactor(deltaY: number): number {
   return Math.exp(-deltaY * 0.0015);
 }
+
+/** ラベルを引用符で囲まないと mermaid が読めない文字 */
+const NEEDS_QUOTE = /[:()/<>#;"|]/;
+/** 全角の矢印・ダッシュの矢印 */
+const BAD_ARROW = /\s*(?:→|⟶|—>|–>|－＞|ー>)\s*/g;
+/** ID[ラベル](補足)（ID は英数字・_・日本語） */
+const LABEL_WITH_NOTE = /([\w぀-ヿ㐀-鿿]+)\[([^\]"\n]*)\]\(([^)\n]*)\)/g;
+/** ID のすぐ後ろの、引用符のない [ラベル]・(ラベル)・{ラベル}（[( (( {{ などの形の指定は除く） */
+const PLAIN_LABELS = [
+  /([\w぀-ヿ㐀-鿿])\[(?![("[/\\])([^[\]\n]*)\]/g,
+  /([\w぀-ヿ㐀-鿿])\((?![(["])([^()\n]*)\)/g,
+  /([\w぀-ヿ㐀-鿿])\{(?![{"])([^{}\n]*)\}/g,
+];
+const OPEN_CLOSE: Record<string, [string, string]> = {
+  '[': ['[', ']'],
+  '(': ['(', ')'],
+  '{': ['{', '}'],
+};
+
+/** その位置が引用符の外か（それまでの " の数が偶数） */
+const outsideQuotes = (line: string, at: number) =>
+  (line.slice(0, at).match(/"/g)?.length ?? 0) % 2 === 0;
+const quoted = (label: string) => `"${label.replace(/"/g, '#quot;')}"`;
+
+/** flowchart の 1 行を直す */
+function repairLine(line: string): string {
+  let s = line.replace(BAD_ARROW, (m: string, at: number, str: string) =>
+    outsideQuotes(str, at) ? ' --> ' : m,
+  );
+  // (a) ID[ラベル](補足) → ID["ラベル（補足）"]
+  s = s.replace(
+    LABEL_WITH_NOTE,
+    (m: string, id: string, label: string, note: string, at: number, str: string) =>
+      outsideQuotes(str, at) ? `${id}[${quoted(`${label}（${note}）`)}]` : m,
+  );
+  // (b) 読めない文字を含む、引用符のないラベルを囲む
+  for (const re of PLAIN_LABELS) {
+    s = s.replace(re, (m: string, id: string, label: string, at: number, str: string) => {
+      if (!outsideQuotes(str, at) || !NEEDS_QUOTE.test(label)) return m;
+      const [open, close] = OPEN_CLOSE[m.charAt(id.length)] ?? ['[', ']'];
+      return `${id}${open}${quoted(label)}${close}`;
+    });
+  }
+  return s;
+}
+
+/**
+ * モデルがよく書く mermaid の誤りを直す（第5回）。描けなかったときに 1 回だけ、直したコードで描き直す。
+ * - ID[ラベル](補足) → ID["ラベル（補足）"]
+ * - 引用符のない [] () {} のラベルに : ( ) / < > # ; " | があれば "..." で囲む（中の " は #quot;）
+ * - 全角の矢印・ダッシュの矢印（→ —> など）を --> にする
+ * flowchart（graph）だけを直す。正しいコードは変えない
+ */
+export function repairMermaid(code: string): string {
+  if (!/^(flowchart|graph)\b/.test(firstStatement(code))) return code;
+  return code
+    .split('\n')
+    .map((line) => {
+      const t = line.trim();
+      if (t === '' || t.startsWith('%%') || /^(flowchart|graph|subgraph|end)\b/.test(t)) {
+        return line;
+      }
+      return repairLine(line);
+    })
+    .join('\n');
+}

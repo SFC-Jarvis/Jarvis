@@ -3,6 +3,7 @@ import {
   DIAGRAM_MIN_SCALE,
   diagramMinWidth,
   panBy,
+  repairMermaid,
   stripMermaidStyles,
   wheelFactor,
   ZOOM_MAX,
@@ -97,5 +98,57 @@ describe('拡大表示の計算（オーナーの確認 11）', () => {
 
   it('チャット欄の図の文字は、縮めても 12px 以上（文字 16px × 下限 0.75 倍）', () => {
     expect(DIAGRAM_FONT_PX * DIAGRAM_MIN_SCALE).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe('repairMermaid（よくある書き方の誤りを直す。第5回）', () => {
+  it('実例: 箱の後ろの (補足) を括弧ごとラベルに入れ、: を含むラベルを引用符で囲む', () => {
+    const code = [
+      'graph TD',
+      '    A[OpenClaw アーキテクチャ] --> B[JARVIS](大学生のための AI 相棒)',
+      '    B --> C[タスク管理ツール jarvis-tools]',
+      '    C --> E[list_tasks: タスク一覧表示]',
+    ].join('\n');
+    expect(repairMermaid(code)).toBe(
+      [
+        'graph TD',
+        '    A[OpenClaw アーキテクチャ] --> B["JARVIS（大学生のための AI 相棒）"]',
+        '    B --> C[タスク管理ツール jarvis-tools]',
+        '    C --> E["list_tasks: タスク一覧表示"]',
+      ].join('\n'),
+    );
+  });
+
+  it('引用符のないラベルに ( ) / < > # ; " などがあれば引用符で囲む（中の " は #quot;）', () => {
+    expect(repairMermaid('flowchart LR\n  A[予定 (授業)] --> B(締切/提出)')).toBe(
+      'flowchart LR\n  A["予定 (授業)"] --> B("締切/提出")',
+    );
+    expect(repairMermaid('flowchart LR\n  A{条件 <3日} --> B[say "hi"; ok]')).toBe(
+      'flowchart LR\n  A{"条件 <3日"} --> B["say #quot;hi#quot;; ok"]',
+    );
+  });
+
+  it('全角の矢印・ダッシュの矢印を --> にする', () => {
+    expect(repairMermaid('flowchart LR\n  A → B\n  B —> C\n  C ⟶ D')).toBe(
+      'flowchart LR\n  A --> B\n  B --> C\n  C --> D',
+    );
+  });
+
+  it('正しいコードは変えない（引用符のラベル・形の指定・辺のラベル）', () => {
+    const code = [
+      'flowchart LR',
+      '  A["予定 (授業): 月曜"] --> B[(DB)]',
+      '  B -->|保存 (毎日)| C([開始]) --> D{{判断}}',
+      '  D --> E[[サブルーチン]] --> F[/入力/]',
+      '  subgraph 集める',
+      '    G[タスク] --> H(予定)',
+      '  end',
+    ].join('\n');
+    expect(repairMermaid(code)).toBe(code);
+  });
+
+  it('flowchart 以外（シーケンス図など）は変えない', () => {
+    const code = 'sequenceDiagram\n  A->>B: やあ (挨拶)\n  B → A: はい';
+    expect(repairMermaid(code)).toBe(code);
   });
 });

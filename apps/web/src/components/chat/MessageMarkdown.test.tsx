@@ -154,7 +154,7 @@ describe('MessageMarkdown', () => {
     });
 
     it('図にできなかったら、コードとして出し、小さく知らせる', async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       fake.render.mockRejectedValueOnce(new Error('Parse error'));
       const { container } = md('```mermaid\nflowchart LR\n  A -->\n```');
       expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
@@ -163,7 +163,7 @@ describe('MessageMarkdown', () => {
     });
 
     it('描いた SVG に外への通信（url(https…)・@import）があれば、図にせずコードとして出す', async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       fake.render.mockResolvedValueOnce({
         svg: '<svg data-testid="diagram"><style>.a{background:url(https://x.example/a.png)}</style></svg>',
       });
@@ -182,7 +182,7 @@ describe('MessageMarkdown', () => {
     });
 
     it('図にできなかったときのコードは、色の指定を取り除く前の元のコードを出す', async () => {
-      vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       fake.render.mockRejectedValueOnce(new Error('Parse error'));
       const { container } = md('```mermaid\nflowchart LR\n  A -->\n  style A fill:#f00\n```');
       expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
@@ -239,6 +239,45 @@ describe('MessageMarkdown', () => {
         await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: '図を拡大' })).toHaveFocus();
+      });
+    });
+
+    describe('書き方の誤りを直して描き直す（第5回）', () => {
+      const broken = 'graph TD\n    B[JARVIS](大学生の相棒) --> E[list_tasks: 一覧]';
+      const fixed = 'graph TD\n    B["JARVIS（大学生の相棒）"] --> E["list_tasks: 一覧"]';
+
+      it('描けなかったら、よくある誤りを直したコードで 1 回だけ描き直す。開発時のエラーにはしない', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const error = vi.spyOn(console, 'error');
+        fake.render.mockRejectedValueOnce(new Error('Parse error'));
+        md(`\`\`\`mermaid\n${broken}\n\`\`\``);
+        expect(await screen.findByTestId('diagram')).toBeInTheDocument();
+        expect(fake.render).toHaveBeenCalledTimes(2);
+        expect(fake.render).toHaveBeenLastCalledWith(expect.stringMatching(/-r$/), fixed);
+        expect(warn).not.toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+      });
+
+      it('直しても描けなければ、元のコードを出し、console.warn で知らせる（console.error は使わない）', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const error = vi.spyOn(console, 'error');
+        fake.render
+          .mockRejectedValueOnce(new Error('Parse error'))
+          .mockRejectedValueOnce(new Error('Parse error'));
+        const { container } = md(`\`\`\`mermaid\n${broken}\n\`\`\``);
+        expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
+        expect(fake.render).toHaveBeenCalledTimes(2);
+        expect(container.querySelector('pre')).toHaveTextContent('B[JARVIS](大学生の相棒)');
+        expect(warn).toHaveBeenCalled();
+        expect(error).not.toHaveBeenCalled();
+      });
+
+      it('直すところがなければ描き直さない', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        fake.render.mockRejectedValueOnce(new Error('Parse error'));
+        md('```mermaid\nflowchart LR\n  A -->\n```');
+        expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
+        expect(fake.render).toHaveBeenCalledTimes(1);
       });
     });
 
