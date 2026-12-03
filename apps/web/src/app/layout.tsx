@@ -12,10 +12,11 @@ export const viewport: Viewport = {
   colorScheme: 'dark',
 };
 
+// 背景色は画面の決まり（globals.css の --color-ink）にそろえる
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja">
-      <body className="min-h-screen bg-neutral-950 text-neutral-100 antialiased">{children}</body>
+      <body className="min-h-screen bg-ink text-slate-100 antialiased">{children}</body>
     </html>
   );
 }

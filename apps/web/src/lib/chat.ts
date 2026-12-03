@@ -41,6 +41,40 @@ export function formatUpdatedAt(iso: string, now: Date): string {
     : `${d.getFullYear()}/${day} ${time}`;
 }
 
+export type DayGroup = { label: '今日' | '昨日' | 'それより前'; conversations: Conversation[] };
+
+/** 会話の記録を「今日・昨日・それより前」に分ける。どの組も新しい順。空の組は出さない */
+export function groupByDay(conversations: Conversation[], now: Date): DayGroup[] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const groups: DayGroup[] = [
+    { label: '今日', conversations: [] },
+    { label: '昨日', conversations: [] },
+    { label: 'それより前', conversations: [] },
+  ];
+  const sorted = conversations.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  for (const c of sorted) {
+    const d = new Date(c.updatedAt);
+    const index = d >= today ? 0 : d >= yesterday ? 1 : 2;
+    groups[index]?.conversations.push(c);
+  }
+  return groups.filter((g) => g.conversations.length > 0);
+}
+
+/** 字幕で 1 行に収まる目安の文字数（これより長い返答は左寄せにする） */
+export const LINE_CHARS = 38;
+
+/** 長い文か（目安の文字数を超える、または改行を含む） */
+export function isLongText(text: string): boolean {
+  return Array.from(text).length > LINE_CHARS || text.includes('\n');
+}
+
+/** 録音の経過時間を「0:05」の形にする */
+export function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(total / 60)}:${pad2(total % 60)}`;
+}
+
 export function createConversation(id: string, now: Date): Conversation {
   return { id, title: UNTITLED, messages: [], updatedAt: now.toISOString() };
 }
@@ -59,14 +93,24 @@ export class ChatRequestError extends Error {
 
 type ChatResponse = { reply?: unknown; error?: unknown };
 
-/** 会話のメッセージをすべて /api/chat に送り、返答の文字列を返す */
+/** 止めたときのエラー（AbortError）か */
+export function isAbortError(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && 'name' in e && e.name === 'AbortError';
+}
+
+/**
+ * 会話のメッセージをすべて /api/chat に送り、返答の文字列を返す。
+ * signal で止められる（オーナーの確認 9）。止めたときは AbortError をそのまま投げる（失敗にしない）
+ */
 export async function sendChat(
   conversation: Conversation,
   fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<string> {
   let res: Response;
   try {
     res = await fetchFn('/api/chat', {
+      signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -75,6 +119,7 @@ export async function sendChat(
       }),
     });
   } catch (e) {
+    if (isAbortError(e)) throw e;
     throw new ChatRequestError(`/api/chat に接続できません: ${String(e)}`);
   }
 

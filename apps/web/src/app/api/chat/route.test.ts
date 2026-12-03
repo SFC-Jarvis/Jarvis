@@ -20,6 +20,19 @@ describe('POST /api/chat', () => {
     expect((await res.json()).reply).toContain('テスト');
   });
 
+  it('ブラウザが止めたら（req.signal）、OpenClaw への通信も止めて 499 を返す（オーナーの確認 9）', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const res = await POST(
+      new Request('http://localhost/api/chat', {
+        method: 'POST',
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'テスト' }], sessionKey: 's' }),
+        signal: controller.signal,
+      }),
+    );
+    expect(res.status).toBe(499);
+  });
+
   it('OpenClaw のエラーは 502', async () => {
     vi.stubEnv('JARVIS_MOCK', '0');
     vi.stubEnv('OPENCLAW_GATEWAY_TOKEN', '');

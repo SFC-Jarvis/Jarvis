@@ -55,6 +55,16 @@ describe('createMockVoiceClient', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('取り消すと、話した内容を送らず、そのあと止めても何も起きない', async () => {
+    const client = createMockVoiceClient({ sleep: () => Promise.resolve() });
+    const listener = vi.fn();
+    client.onEvent(listener);
+    await client.start('voice:c1');
+    await client.cancel();
+    await client.stop();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it('録音していないときに止めても何も起きない', async () => {
     const client = createMockVoiceClient({ sleep: () => Promise.resolve() });
     const listener = vi.fn();
