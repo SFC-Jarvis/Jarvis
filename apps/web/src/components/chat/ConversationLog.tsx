@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { Message } from '@/lib/chat';
+import { MessageMarkdown } from './MessageMarkdown';
 
 /**
  * 空の会話で押すと入力欄に入る例（R-S3）。今ちゃんと答えられるものだけにする。
@@ -126,10 +127,16 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                     JARVIS
                   </span>
                 )}
-                <p className={c.text}>
-                  <span className="sr-only">{m.role === 'user' ? 'あなた: ' : 'JARVIS: '}</span>
-                  <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
-                </p>
+                {m.role === 'user' ? (
+                  // 自分の発言は書いたままの文字で出す（Markdown にしない）
+                  <p className={c.text}>
+                    <span className="sr-only">あなた: </span>
+                    <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
+                  </p>
+                ) : (
+                  // JARVIS の返事は Markdown として整えて出す（オーナーの確認 5）
+                  <MessageMarkdown content={m.content} className={c.text} label="JARVIS: " />
+                )}
               </li>
             );
           })}

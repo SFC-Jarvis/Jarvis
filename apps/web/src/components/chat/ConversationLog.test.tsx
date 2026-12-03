@@ -76,6 +76,21 @@ describe('ConversationLog', () => {
     for (const text of ['1 つ目', 'はい']) expect(bubble(text)?.className).not.toMatch(/tracking-/);
   });
 
+  it('JARVIS の返事は Markdown として整えて出し、自分の発言は書いたままの文字で出す', () => {
+    render(
+      <ConversationLog
+        messages={[user('**太字** と # 見出し'), jarvis('**大事**なこと\n\n- 1 つ目')]}
+        full
+        onPick={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('**太字** と # 見出し').tagName).toBe('SPAN');
+    expect(within(log()).queryByText('太字')).not.toBeInTheDocument();
+    expect(screen.getByText('大事').tagName).toBe('STRONG');
+    // 会話の一覧（ol）と、返事の中のリスト（ul）
+    expect(within(log()).getAllByRole('list')).toHaveLength(2);
+  });
+
   it('空の会話の例のほかに、説明の文は置かない', () => {
     render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
     expect(screen.queryByText('押すと入力欄に入ります')).not.toBeInTheDocument();
