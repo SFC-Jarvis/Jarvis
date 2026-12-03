@@ -4,7 +4,7 @@ import {
   createMermaidLoader,
   diagramMinHeight,
   isNumericCell,
-  isUnsafeSvg,
+  isSafeSvg,
   languageOf,
   type MermaidApi,
   mermaidConfig,
@@ -134,6 +134,7 @@ describe('mermaidConfig（図の設定）', () => {
         'altFontFamily',
         'darkMode',
         'htmlLabels',
+        'dompurifyConfig',
       ]),
     );
     expect(config.suppressErrorRendering).toBe(true);
@@ -161,20 +162,66 @@ describe('createMermaidLoader が mermaid に渡す設定', () => {
   });
 });
 
-describe('isUnsafeSvg（描いた図に外への通信が入っていないか）', () => {
-  it('url(http…)・url(//…)・@import があれば危ない', () => {
-    expect(
-      isUnsafeSvg('<svg><style>.a{background:url(https://x.example/a.png)}</style></svg>'),
-    ).toBe(true);
-    expect(isUnsafeSvg('<svg><style>.a{background:url( "HTTP://x.example")}</style></svg>')).toBe(
-      true,
+describe('isSafeSvg（描いた図が外へ通信しないか。許すものだけ通す）', () => {
+  const svg = (inner: string, attrs = '') =>
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${attrs}>${inner}</svg>`;
+
+  it('ふつうの mermaid の図（図の中の # への参照・foreignObject の文字）は通す', () => {
+    const normal = svg(
+      [
+        '<style>#jv-mermaid-1{font-family:"Noto Sans JP",sans-serif;fill:#e2e8f0;}',
+        '#jv-mermaid-1 .edge{stroke-width:2px;}#jv-mermaid-1 :root{--mermaid-font-family:sans-serif;}</style>',
+        '<defs><marker id="arrowhead"><path d="M0,0 L10,5"/></marker>',
+        '<linearGradient id="g"><stop offset="0"/></linearGradient></defs>',
+        '<g class="node" style="fill:#0f1a33;stroke:#38bdf8"><rect width="10" height="10" fill="url(#g)"/>',
+        '<foreignObject width="80" height="24"><div xmlns="http://www.w3.org/1999/xhtml" style="display:inline-block">',
+        '<span class="nodeLabel">締切</span></div></foreignObject></g>',
+        '<path marker-end="url(#arrowhead)" d="M0,0 L1,1"/><use href="#arrowhead"/>',
+      ].join(''),
+      ' style="max-width: 400px;" aria-roledescription="flowchart-v2" role="graphics-document document"',
     );
-    expect(isUnsafeSvg("<svg><style>.a{background:url('//x.example/a')}</style></svg>")).toBe(true);
-    expect(isUnsafeSvg('<svg><style>@import "x.css";</style></svg>')).toBe(true);
+    expect(isSafeSvg(normal)).toBe(true);
   });
 
-  it('図の中の参照（url(#arrowhead)）は危なくない', () => {
-    expect(isUnsafeSvg('<svg><path marker-end="url(#arrowhead)"/></svg>')).toBe(false);
+  it.each([
+    ['style の url(https…)', svg('<style>.a{background:url(https://x.example/a.png)}</style>')],
+    ['大文字・引用符・空白の url', svg('<style>.a{background:url( "HTTP://x.example")}</style>')],
+    ['// で始まる url', svg("<style>.a{background:url('//x.example/a')}</style>")],
+    ['@import', svg('<style>@import "x.css";</style>')],
+    ['CSS のエスケープ u\\72l(', svg('<style>.a{background:u\\72l(https://x.example)}</style>')],
+    ['CSS のエスケープ url(\\68ttp', svg('<style>.a{background:url(\\68ttp://x.example)}</style>')],
+    ['CSS のエスケープ @\\69mport', svg('<style>@\\69mport "x.css";</style>')],
+    ['image-set', svg('<style>.a{background:image-set("https://x.example/a.png" 1x)}</style>')],
+    ['style 属性の url', svg('<g style="background:url(https://x.example/a)"></g>')],
+    [
+      'style 属性の文字参照 &#104;ttp',
+      svg('<g style="background:url(&#104;ttps://x.example)"></g>'),
+    ],
+    ['塗りの属性の url', svg('<rect fill="url(https://x.example/p.svg#p)"/>')],
+    ['image の href', svg('<image href="https://x.example/a.png"/>')],
+    ['image の xlink:href', svg('<image xlink:href="https://x.example/a.png"/>')],
+    ['文字参照の href', svg('<image href="&#104;ttps://x.example/a.png"/>')],
+    ['feImage の href', svg('<filter id="f"><feImage href="https://x.example/a.png"/></filter>')],
+    ['use の外部の href', svg('<use href="https://x.example/s.svg#a"/>')],
+    ['a の href', svg('<a href="https://x.example"><text>x</text></a>')],
+    ['script', svg('<script>1</script>')],
+    [
+      'あとから href を書き換えるアニメーション',
+      svg('<a><set attributeName="href" to="https://x.example"/></a>'),
+    ],
+    ['on* 属性', svg('<g onload="1"></g>')],
+    [
+      'foreignObject の中の img',
+      svg(
+        '<foreignObject><img xmlns="http://www.w3.org/1999/xhtml" src="https://x.example/a.png"/></foreignObject>',
+      ),
+    ],
+    [
+      'foreignObject の中の iframe',
+      svg('<foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml"></iframe></foreignObject>'),
+    ],
+  ])('%s は拒む', (_, unsafe) => {
+    expect(isSafeSvg(unsafe)).toBe(false);
   });
 });
 

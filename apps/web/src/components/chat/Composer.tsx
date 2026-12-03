@@ -151,16 +151,6 @@ export function Composer({
     onChange(shownSuggestion);
     boxRef.current?.focus();
   };
-  // 薄い文字（提案）をタップ・クリックしても入れる（狭い画面には案内のボタンを出さないため）。
-  // 薄い文字は読み上げから隠しているので、キー操作は入力欄の →・Tab・Enter で受ける
-  const ghostRef = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    const ghost = ghostRef.current;
-    if (!ghost) return;
-    const onTap = () => accept();
-    ghost.addEventListener('click', onTap);
-    return () => ghost.removeEventListener('click', onTap);
-  });
 
   const send = () => {
     if (!canSend) return;
@@ -203,6 +193,20 @@ export function Composer({
           {partial}
         </p>
       )}
+      {shownSuggestion && (
+        // 狭い画面だけ: 入力欄の上に提案を 1 行のチップで出し、タップで入れる（広い画面は右端の案内）。
+        // 押せる範囲は 44px、見える囲み（32px）は小さな部品の角
+        <button
+          type="button"
+          aria-label={`${shownSuggestion}（タップで入力）`}
+          onClick={accept}
+          className="flex min-h-11 max-w-full items-center self-start md:hidden"
+        >
+          <span className="flex h-8 max-w-full items-center rounded-chip border border-sky-400/30 bg-surface/80 px-3 text-meta text-slate-300">
+            <span className="truncate">{`↳ ${shownSuggestion}`}</span>
+          </span>
+        </button>
+      )}
       <div className="flex items-center gap-2">
         {/* 入力欄はガラスの面（半透明・ぼかし・上端の光の線・影。オーナーの確認 3） */}
         <div className="jv-glass jv-glass-input flex min-h-11 grow items-center gap-1 rounded-field border border-sky-400/35 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
@@ -223,10 +227,10 @@ export function Composer({
               <>
                 {/* 入力欄の中の薄い文字（ゴーストテキスト）。タップで入る。読み上げは下の説明で伝える */}
                 <span
-                  ref={ghostRef}
                   aria-hidden="true"
                   data-testid="suggestion-ghost"
-                  className="pointer-events-auto absolute inset-0 cursor-text truncate py-1 text-body text-slate-400"
+                  // タップは下の入力欄に通す（入力欄をタップしただけで提案が入らないように）
+                  className="pointer-events-none absolute inset-0 truncate py-1 text-body text-slate-400"
                 >
                   {shownSuggestion}
                 </span>
@@ -238,7 +242,7 @@ export function Composer({
           </div>
           {shownSuggestion && (
             // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さず、
-            // 薄い文字のタップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
+            // 入力欄の上のチップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
             <button
               type="button"
               aria-label="提案を入力"

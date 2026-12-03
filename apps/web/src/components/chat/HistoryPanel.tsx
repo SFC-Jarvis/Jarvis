@@ -150,7 +150,7 @@ export function HistoryPanel({
         // 本体との境目は右側の薄い線だけ（forced-colors でも線として残る）。中の余白は .jv-sidebar
         className={`jv-glass jv-depth-sidebar jv-sidebar flex-col gap-2 overflow-hidden border-r border-white/8 ${place}`}
       >
-        <div className="flex items-center justify-between gap-2 pr-2 pl-4">
+        <div className="flex items-center justify-between gap-2 pr-2 pl-4 md:pl-6">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>
           <Tooltip label="新しい会話" side="bottom" align="end">
             {(tip) => (
@@ -185,11 +185,11 @@ export function HistoryPanel({
           className="flex grow flex-col gap-4 overflow-y-auto"
         >
           {groups.length === 0 && (
-            <p className="px-4 text-meta text-slate-400">まだ会話はありません</p>
+            <p className="px-4 text-meta text-slate-400 md:px-6">まだ会話はありません</p>
           )}
           {groups.map((g) => (
             <section key={g.label} aria-label={g.label} className="flex flex-col">
-              <h3 className="px-4 pb-1 text-caption text-slate-400">{g.label}</h3>
+              <h3 className="px-4 pb-1 text-caption text-slate-400 md:px-6">{g.label}</h3>
               <div className="flex flex-col divide-y divide-white/10 border-y border-white/10">
                 {g.conversations.map((c) => {
                   const active = c.id === activeId;
@@ -199,7 +199,7 @@ export function HistoryPanel({
                       type="button"
                       aria-current={active ? 'true' : undefined}
                       onClick={() => onSelect(c.id)}
-                      className={`flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left transition-colors duration-(--motion-fast) ease-standard ${
+                      className={`flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left md:pl-6 transition-colors duration-(--motion-fast) ease-standard ${
                         active
                           ? 'border-l-sky-400 bg-sky-400/10 text-slate-100'
                           : 'border-l-transparent text-slate-300 hover:bg-white/5'

@@ -74,6 +74,7 @@ const SECURE_KEYS = [
   'altFontFamily',
   'darkMode',
   'htmlLabels',
+  'dompurifyConfig',
 ] as const;
 
 /** 図の設定。暗い画面になじむ色と、画面と同じフォント */
@@ -175,12 +176,76 @@ export function mermaidConfig(fontFamily: string) {
   } satisfies MermaidConfig;
 }
 
+/** 図に入っていてはいけない要素（スクリプト・埋め込み・外のファイルを読むもの） */
+const BANNED_TAGS = new Set([
+  'script',
+  'iframe',
+  'object',
+  'embed',
+  'img',
+  'video',
+  'audio',
+  'source',
+  'link',
+  'meta',
+  'base',
+  'form',
+  'input',
+  'button',
+  // SMIL のアニメーションは href などを後から書き換えられる
+  'animate',
+  'set',
+  'animatemotion',
+  'animatetransform',
+]);
+/** 行き先を書く属性。図の中の参照（#id）だけ許す */
+const URL_ATTRS = new Set([
+  'href',
+  'xlink:href',
+  'src',
+  'srcset',
+  'action',
+  'formaction',
+  'data',
+  'poster',
+  'background',
+]);
+
+/** CSS（<style> の中身・style 属性・塗りなどの属性の値）が外を指していないか */
+function isSafeCss(css: string): boolean {
+  // エスケープ（u\72l( など）・image-set・@import は、抜け道になるので一律に拒む
+  if (/[\\]|image-set|@import/i.test(css)) return false;
+  // url( は図の中の参照（#id）だけ許す
+  for (const m of css.matchAll(/url\(\s*(['"]?)\s*(.)/gi)) {
+    if (m[2] !== '#') return false;
+  }
+  return true;
+}
+
 /**
- * 描いた SVG に外への通信になるもの（url(http…)・url(//…)・@import）が入っていないか。
- * secure で防いでいるが、念のため入っていたら図にしない。図の中の参照（url(#id)）は通す
+ * 描いた SVG が外へ通信しないか（許すものだけ通す。Web デザイナーのレビュー）。
+ * 画面に入れるときと同じ HTML のパーサーで読み、文字参照（&#104; など）を戻したあとの値で調べる。
+ * - スクリプト・埋め込み・画像などの要素、on* 属性があれば拒む
+ * - すべての要素の href・xlink:href・src などは # で始まるものだけ（image・feImage・use も含む）
+ * - <style> の中身と、すべての属性の値（style・fill・marker-end など）の CSS は isSafeCss で調べる
+ * mermaid の secure・strict と、ブラウザの CSP（lib/csp.ts）と重ねて守る
  */
-export function isUnsafeSvg(svg: string): boolean {
-  return /url\(\s*['"]?\s*(https?:|\/\/)/i.test(svg) || /@import/i.test(svg);
+export function isSafeSvg(
+  svg: string,
+  parse: (html: string) => Document = (html) => new DOMParser().parseFromString(html, 'text/html'),
+): boolean {
+  const doc = parse(svg);
+  for (const el of Array.from(doc.body.querySelectorAll('*'))) {
+    if (BANNED_TAGS.has(el.localName.toLowerCase())) return false;
+    if (el.localName.toLowerCase() === 'style' && !isSafeCss(el.textContent ?? '')) return false;
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith('on')) return false;
+      if (URL_ATTRS.has(name) && !attr.value.trim().startsWith('#')) return false;
+      if (!isSafeCss(attr.value)) return false;
+    }
+  }
+  return true;
 }
 
 /** 図の種類ごとの、描いている間の最低の高さ（画面がガタつかないように。Tailwind のクラス） */

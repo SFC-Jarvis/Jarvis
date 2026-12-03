@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Message } from '@/lib/chat';
 import { MessageMarkdown } from './MessageMarkdown';
 
@@ -66,11 +66,11 @@ export function ConversationLog({ messages, full, onPick }: Props) {
 
   /** 上・下に続きがあるか（その側の端だけぼかす。オーナーの確認 7） */
   const [fade, setFade] = useState({ top: false, bottom: false });
-  const updateFade = (el: HTMLElement) => {
+  const updateFade = useCallback((el: HTMLElement) => {
     const top = el.scrollTop > 1;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
     setFade((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
-  };
+  }, []);
   // 描画のたびに、一番下を見ていたら一番下へ（上を読んでいるときは動かさない）。そのあとの位置でぼかしを決める
   useEffect(() => {
     const el = ref.current;
@@ -78,6 +78,21 @@ export function ConversationLog({ messages, full, onPick }: Props) {
     if (stick.current) el.scrollTop = el.scrollHeight;
     updateFade(el);
   });
+  // 描画しなくても高さは変わる（図が描けた・画面の大きさが変わった）。スクロールの領域と中の一覧を見て、
+  // 一番下を見ていたら一番下へ動かし、ぼかしを決め直す（Web デザイナーのレビュー）
+  const hasList = messages.length > 0;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+      updateFade(el);
+    });
+    observer.observe(el);
+    const list = hasList ? el.querySelector('ol') : null;
+    if (list) observer.observe(list);
+    return () => observer.disconnect();
+  }, [hasList, updateFade]);
 
   // 最新の 1 往復（最後の自分の発言から後ろ）は字幕の形、それより前は上に薄く並べる
   const latestFrom = Math.max(
@@ -114,7 +129,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                 key={s}
                 type="button"
                 onClick={() => onPick(s)}
-                className="min-h-11 rounded-chip border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
+                className="min-h-11 rounded-field border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
               >
                 {s}
               </button>

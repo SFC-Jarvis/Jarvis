@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { createMermaidLoader, diagramMinHeight, isUnsafeSvg } from '@/lib/markdown';
+import { createMermaidLoader, diagramMinHeight, isSafeSvg } from '@/lib/markdown';
 import { CodeBlock } from './CodeBlock';
 
 /** 画面と同じフォントを図にも使う */
@@ -30,8 +30,8 @@ export function MermaidDiagram({ code }: { code: string }) {
     loadMermaid()
       .then((mermaid) => mermaid.render(id, code))
       .then(({ svg }) => {
-        // 念のため: 外への通信になるもの（url(https…)・@import）が入っていたら図にしない
-        if (isUnsafeSvg(svg)) throw new Error('図に外への通信が含まれています');
+        // 念のため: 許すもの（図の中の参照だけ）以外が入っていたら図にしない（lib/markdown.ts の isSafeSvg）
+        if (!isSafeSvg(svg)) throw new Error('図に許していない要素・外への参照が含まれています');
         if (alive) setView({ kind: 'done', svg });
       })
       .catch((e: unknown) => {

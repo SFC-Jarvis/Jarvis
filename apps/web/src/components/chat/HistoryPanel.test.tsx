@@ -225,6 +225,16 @@ describe('HistoryPanel', () => {
     );
   });
 
+  it('記録の文字の左端は、本体の左端（縦長 16px・768px 以上 24px）と ☰ にそろえる', () => {
+    setup({ open: true, overlay: false });
+    expect(screen.getByRole('heading', { level: 2, name: '会話の記録' }).parentElement).toHaveClass(
+      'pl-4',
+      'md:pl-6',
+    );
+    expect(screen.getByRole('heading', { level: 3, name: '今日' })).toHaveClass('px-4', 'md:px-6');
+    expect(screen.getByRole('button', { name: /今日の予定/ })).toHaveClass('pl-4', 'md:pl-6');
+  });
+
   it('本体との境目は右側の薄い線だけ（forced-colors でも線として残る）', () => {
     setup({ open: true, overlay: false });
     const panel = screen.getByRole('complementary', { name: '会話の記録' });

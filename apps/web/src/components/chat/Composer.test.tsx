@@ -280,15 +280,27 @@ describe('Composer', () => {
       expect(box()).toHaveValue(SUGGESTION);
     });
 
-    it('薄い文字（提案）をタップしても入る。読み上げの伝え方は変えない', async () => {
+    it('入力欄をタップしただけでは提案は入らない（薄い文字はタップを受けない）', async () => {
       render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
-      const g = ghost();
-      expect(g).toHaveClass('pointer-events-auto');
-      expect(g).toHaveAttribute('aria-hidden', 'true');
-      if (!g) throw new Error('提案が出ていない');
-      await userEvent.click(g);
+      expect(ghost()).toHaveClass('pointer-events-none');
+      expect(ghost()).toHaveAttribute('aria-hidden', 'true');
+      await userEvent.click(box());
+      expect(box()).toHaveValue('');
+      expect(box()).toHaveFocus();
+    });
+
+    it('狭い画面では入力欄の上に「↳ 提案」のチップを出し、タップで入る（広い画面では出さない）', async () => {
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      const name = `${SUGGESTION}（タップで入力）`;
+      const chip = screen.getByRole('button', { name });
+      expect(chip).toHaveTextContent(`↳ ${SUGGESTION}`);
+      expect(chip).toHaveClass('md:hidden', 'min-h-11');
+      // 見える囲み（高さ 32px）は小さな部品の角。押せる範囲は 44px
+      expect(chip.querySelector('.rounded-chip')).not.toBeNull();
+      await userEvent.click(chip);
       expect(box()).toHaveValue(SUGGESTION);
       expect(box()).toHaveFocus();
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     });
 
     it('打ち始めたら提案は消え、文字があるときの Enter はこれまでどおり送信', async () => {

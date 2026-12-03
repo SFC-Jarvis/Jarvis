@@ -207,10 +207,11 @@ describe('画面の外周の余白（オーナーの確認 6・7）', () => {
     }
   });
 
-  it('入力欄と画面の下端の間は、外周の余白より 8px 広い（確認 7）', () => {
+  it('入力欄と画面の下端の間は、外周の余白より 8px 広い。ホームバーがあっても、その上に 8px は空ける', () => {
     expect(block('.jv-main-frame')).toContain(
-      'max(calc(var(--frame-gap) + 8px), env(safe-area-inset-bottom))',
+      'max(calc(var(--frame-gap) + 8px), calc(env(safe-area-inset-bottom) + 8px))',
     );
+    expect(block('.jv-sidebar')).toContain('calc(env(safe-area-inset-bottom) + 8px)');
   });
 
   it('ヘッダーは帯にせず背景の上に直接置き、ノッチの分だけ下げる（確認 7）', () => {
@@ -219,6 +220,15 @@ describe('画面の外周の余白（オーナーの確認 6・7）', () => {
     expect(header).toContain('padding-top: var(--frame-top)');
     expect(header).toContain('env(safe-area-inset-left)');
     expect(header).toContain('env(safe-area-inset-right)');
+  });
+
+  it('端の位置をそろえる: ☰ の丸（押せる範囲 44px の中の 36px）の左端と状態の札の右端が、本体の左右の端（外周の余白）にそろう', () => {
+    const header = block('.jv-header');
+    // ☰ の見える丸は押せる範囲の 4px 内側にあるので、そのぶん外側から始める
+    expect(header).toContain('max(calc(var(--frame-gap) - 4px), env(safe-area-inset-left))');
+    expect(header).toContain('max(var(--frame-gap), env(safe-area-inset-right))');
+    // 幅ごとの値を別に書かない（--frame-gap が 16px→24px に変わるのに合わせて動く）
+    expect(css).not.toMatch(/@media \(min-width: 768px\) \{\s*\.jv-header/);
   });
 
   it('重ねて開く記録は、ヘッダーのすぐ下から画面の下まで、左端に接して出す（確認 7）', () => {
@@ -243,17 +253,32 @@ describe('角の半径（オーナーの確認 7）', () => {
     expect(px('field')).toBeLessThanOrEqual(12);
     expect(px('chip')).toBeGreaterThanOrEqual(6);
     expect(px('chip')).toBeLessThanOrEqual(8);
+    // コードの中のインラインコードはさらに小さく 4px
+    expect(px('code')).toBe(4);
   });
 
-  it('部品は大きな角丸（rounded-lg〜3xl）を使わない（トークンの rounded-field・rounded-chip を使う）', () => {
-    const dir = join(process.cwd(), 'src', 'components');
+  const dir = join(process.cwd(), 'src', 'components');
+  const sources = () => {
     const files = (readdirSync(dir, { recursive: true }) as string[]).filter(
       (f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'),
     );
     expect(files.length).toBeGreaterThan(0);
-    for (const f of files) {
-      const source = readFileSync(join(dir, f), 'utf8');
+    return files.map((f) => [f, readFileSync(join(dir, f), 'utf8')] as const);
+  };
+
+  it('部品は大きな角丸（rounded-lg〜3xl）を使わない（トークンの rounded-field・rounded-chip を使う）', () => {
+    for (const [f, source] of sources()) {
       expect(source, f).not.toMatch(/rounded-(?:[trbl]{1,2}-)?(?:lg|xl|2xl|3xl)\b/);
+    }
+  });
+
+  it('高さ 40px 以上の部品は rounded-field、それより小さいものだけ rounded-chip', () => {
+    // クラスの文字列ごとに見る（高さ 40px 以上 = h-10 以上・min-h-10 以上・size-10 以上）
+    const tall = /(?:^|\s)(?:min-h|h|size)-(?:1[0-9]|[2-9][0-9])(?:\s|$)/;
+    for (const [f, source] of sources()) {
+      for (const [, cls = ''] of source.matchAll(/className=[{`"']+([^"`']*)/g)) {
+        if (cls.includes('rounded-chip')) expect(tall.test(cls), `${f}: ${cls}`).toBe(false);
+      }
     }
   });
 });

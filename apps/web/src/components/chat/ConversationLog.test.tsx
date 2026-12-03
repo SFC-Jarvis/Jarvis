@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMessage, type Message } from '@/lib/chat';
 import { ConversationLog, SUGGESTIONS } from './ConversationLog';
@@ -70,15 +70,20 @@ describe('ConversationLog', () => {
     expect(bubble('1 つ目')).not.toHaveClass('jv-glass');
   });
 
-  it('丸すぎない: 吹き出しは 8〜12px の角（rounded-field）、例のチップは小さな部品の角（rounded-chip）', () => {
+  it('丸すぎない: 吹き出しと例のボタン（高さ 44px）は 8〜12px の角（rounded-field）', () => {
     const { unmount } = render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
     expect(bubble('1 つ目')).toHaveClass('rounded-field');
     unmount();
     render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
     for (const s of SUGGESTIONS) {
-      expect(screen.getByRole('button', { name: s })).toHaveClass('rounded-chip');
+      expect(screen.getByRole('button', { name: s })).toHaveClass('rounded-field', 'min-h-11');
       expect(screen.getByRole('button', { name: s })).not.toHaveClass('rounded-full');
     }
+  });
+
+  it('インラインコードの角は 4px（rounded-code）', () => {
+    render(<ConversationLog messages={[jarvis('`npm test` を実行')]} full onPick={vi.fn()} />);
+    expect(screen.getByText('npm test')).toHaveClass('rounded-code');
   });
 
   describe('上下のぼかし（オーナーの確認 7）', () => {
@@ -111,6 +116,62 @@ describe('ConversationLog', () => {
       scrollTo(el, 0, 300, 300);
       expect(el).not.toHaveAttribute('data-fade-top');
       expect(el).not.toHaveAttribute('data-fade-bottom');
+    });
+
+    it('中身の高さが変わったら（図が描けたなど）、一番下を見ていれば下へ動かし、ぼかしも決め直す', () => {
+      const observed: Element[] = [];
+      let notify: () => void = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            notify = cb;
+          }
+          observe(el: Element) {
+            observed.push(el);
+          }
+          disconnect() {}
+        },
+      );
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = log();
+      // スクロールの領域と、中の一覧の両方を見る
+      expect(observed).toContain(el);
+      expect(observed).toContain(within(el).getByRole('list'));
+      // 図が描けて中身が高くなった（スクロールの位置は変わらない）
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      act(() => notify());
+      expect(el.scrollTop).toBe(1000);
+      expect(el).toHaveAttribute('data-fade-top');
+    });
+
+    it('上を読んでいるときは、中身の高さが変わっても動かさない（ぼかしは決め直す）', () => {
+      let notify: () => void = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            notify = cb;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = log();
+      scrollTo(el, 100);
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+      act(() => notify());
+      expect(el.scrollTop).toBe(100);
+      expect(el).toHaveAttribute('data-fade-top');
+      expect(el).toHaveAttribute('data-fade-bottom');
     });
 
     it('球体との間を詰める: 一覧の上の余白は 8px（上端のぼかしは続きがあるときだけ出す）', () => {

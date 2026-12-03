@@ -29,7 +29,7 @@ export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
           <button
             type="button"
             onClick={onRetry}
-            className="min-h-11 shrink-0 rounded-chip bg-slate-100 px-4 text-meta font-medium text-slate-950 hover:bg-white"
+            className="min-h-11 shrink-0 rounded-field bg-slate-100 px-4 text-meta font-medium text-slate-950 hover:bg-white"
           >
             もう一度送る
           </button>
