@@ -166,6 +166,35 @@ describe('MessageMarkdown', () => {
       expect(screen.queryByTestId('diagram')).not.toBeInTheDocument();
     });
 
+    it('モデルが書いた色の指定（style・classDef・class・linkStyle・:::）は取り除いて描く（オーナーの確認 10）', async () => {
+      md(
+        '```mermaid\nflowchart LR\n  A:::hot --> B\n  style A fill:#f00\n  classDef hot fill:#ff0\n```',
+      );
+      expect(await screen.findByTestId('diagram')).toBeInTheDocument();
+      expect(fake.render).toHaveBeenCalledWith(expect.any(String), 'flowchart LR\n  A --> B');
+    });
+
+    it('図にできなかったときのコードは、色の指定を取り除く前の元のコードを出す', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      fake.render.mockRejectedValueOnce(new Error('Parse error'));
+      const { container } = md('```mermaid\nflowchart LR\n  A -->\n  style A fill:#f00\n```');
+      expect(await screen.findByText('図にできませんでした')).toBeInTheDocument();
+      expect(container.querySelector('pre')).toHaveTextContent('style A fill:#f00');
+    });
+
+    it('図は自然な大きさの 0.75 倍より小さくせず、それ以上は図の箱だけ横にスクロールする', async () => {
+      fake.render.mockResolvedValueOnce({
+        svg: '<svg data-testid="diagram" viewBox="0 0 800 400"><text>図</text></svg>',
+      });
+      md('```mermaid\nflowchart LR\n  A --> B\n```');
+      const svg = await screen.findByTestId('diagram');
+      const holder = svg.parentElement as HTMLElement;
+      expect(holder.style.minWidth).toBe('600px');
+      expect(screen.getByRole('figure', { name: '図' })).toHaveClass('overflow-x-auto');
+      // 中央寄せ（flex の justify-center）だと、はみ出した左側へスクロールできないので使わない
+      expect(screen.getByRole('figure', { name: '図' })).not.toHaveClass('justify-center');
+    });
+
     it('シーケンス図は、描いている間の最低の高さを図の種類に合わせる', () => {
       md('```mermaid\nsequenceDiagram\n  A->>B: やあ\n```');
       expect(screen.getByRole('figure', { name: '図' })).toHaveClass('min-h-60');
