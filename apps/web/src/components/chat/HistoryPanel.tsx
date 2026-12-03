@@ -16,7 +16,7 @@ type Props = {
   /** 狭い画面（幅 768px 未満）か。狭い画面では上に重ねて開き（dialog）、広い画面では本体を押し出す */
   overlay: boolean;
   /**
-   * 重ねて開いた記録を取りやめで閉じる（Esc・外側のクリック）。
+   * 記録を取りやめで閉じる（どの幅でも Esc・記録の空いた場所のクリック。重ねて開いたときは外側のクリックも）。
    * 閉じたあとのフォーカスの移し先は呼ぶ側が決める（取りやめは ☰、会話を選んだら会話の一覧）
    */
   onClose: () => void;
@@ -44,6 +44,8 @@ function trapTab(panel: HTMLElement, e: KeyboardEvent): void {
 /**
  * 会話の記録。どの幅でもヘッダーの左のアイコンで開閉する（初期は閉じる。オーナーの確認 2）。
  * 広い画面では左の列として本体を押し出し、狭い画面では重ねて開く窓（dialog）にする（R-E4）。
+ * どちらもヘッダーの下から出し、仕切りは半透明の面と細い光の線（オーナーの確認 3）。
+ * 列として開いたときは外側を押しても閉じない（入力欄などを使うたびに閉じないように）。
  * 発言のある会話を「今日・昨日・それより前」に分けて新しい順に並べる（U-15）
  */
 export function HistoryPanel({
@@ -65,34 +67,65 @@ export function HistoryPanel({
   onCloseRef.current = onClose;
   const modal = open && overlay;
 
-  // 重ねて開いている間は、Esc で閉じ、Tab を中で回す。開いたら中へフォーカスを移す
+  // 開いている間は、どの幅でも Esc か、記録の中の空いた場所（会話の項目やボタン以外）を押すと閉じる
+  // （✕ のボタンは置かない。オーナーの確認 3）
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    const onEmptyClick = (e: MouseEvent) => {
+      if (e.target instanceof Element && e.target.closest('button, a, input, textarea, select'))
+        return;
+      onCloseRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    panel?.addEventListener('click', onEmptyClick);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      panel?.removeEventListener('click', onEmptyClick);
+    };
+  }, [open]);
+
+  // 重ねて開いている間は、Tab を中で回し、外側（暗くした部分・ヘッダー）のどこを押しても閉じる。
+  // 開閉のボタン（aria-controls）は自分で開閉するので除く。開いたら中へフォーカスを移す
   useEffect(() => {
     if (!modal) return;
     const panel = panelRef.current;
     panel?.querySelector<HTMLElement>('button')?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
-      else if (e.key === 'Tab' && panel) trapTab(panel, e);
+      if (e.key === 'Tab' && panel) trapTab(panel, e);
+    };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target;
+      if (!(target instanceof Node) || panel?.contains(target)) return;
+      if (target instanceof Element && target.closest('[aria-controls="history-panel"]')) return;
+      onCloseRef.current();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('click', onClick);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('click', onClick);
+    };
   }, [modal]);
 
+  // ヘッダー（h-14）の下から出す。重ねて開くときも、ヘッダーは覆わない（オーナーの確認 3）
   const place = !open
     ? 'hidden'
     : overlay
-      ? 'fixed inset-y-0 left-0 z-30 flex w-80 max-w-[85vw] shadow-2xl shadow-black/60'
-      : 'flex h-dvh';
+      ? 'fixed top-14 bottom-0 left-0 flex w-80 max-w-[85vw]'
+      : 'flex min-h-0';
 
   return (
     <>
       {modal && (
-        // 外側（暗くした部分）のクリックで閉じる。キーボードでは Esc で閉じる
+        // 外側を暗くする幕（押すと閉じる処理は document の click で受ける）
         <div
           aria-hidden="true"
           data-testid="history-backdrop"
-          onClick={onClose}
-          className="fixed inset-0 z-20 bg-black/60"
+          className="jv-depth-sidebar fixed inset-x-0 top-14 bottom-0 bg-black/60"
         />
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: 重ねて開いている間だけ role="dialog" になり、aria-modal もそのときだけ付ける */}
@@ -102,7 +135,7 @@ export function HistoryPanel({
         aria-label="会話の記録"
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? 'true' : undefined}
-        className={`flex-col gap-2 border-r border-sky-400/15 bg-panel py-2 ${place}`}
+        className={`jv-glass jv-depth-sidebar jv-edge-light flex-col gap-2 py-2 ${place}`}
       >
         <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>

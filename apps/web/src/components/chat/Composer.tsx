@@ -134,7 +134,8 @@ export function Composer({
         </p>
       )}
       <div className="flex items-center gap-2">
-        <div className="flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/20 bg-surface/90 py-1 pr-1 pl-4 shadow-lg shadow-black/40 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+        {/* 入力欄はガラスの面（半透明・ぼかし・上端の光の線・影。オーナーの確認 3） */}
+        <div className="jv-glass flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/20 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <textarea
             ref={inputRef}
             aria-label="メッセージ"
@@ -156,7 +157,8 @@ export function Composer({
                 disabled={!canSend}
                 className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <span className="flex size-9 items-center justify-center rounded-full bg-linear-to-br from-sky-400 to-violet-400 text-ink transition-opacity duration-(--motion-fast) ease-standard group-hover/send:opacity-90">
+                {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3） */}
+                <span className="flex size-9 items-center justify-center rounded-full bg-sky-400 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.4)] transition-opacity duration-(--motion-fast) ease-standard group-hover/send:opacity-90">
                   <Icon kind="send" />
                 </span>
               </button>

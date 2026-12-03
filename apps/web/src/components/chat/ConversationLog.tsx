@@ -34,13 +34,23 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
   if (message.role === 'user') {
     return {
       item: `flex flex-col items-end ${fade}`,
-      text: 'max-w-4/5 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
+      // ガラスの面に水色を薄く重ねる（オーナーの確認 3）
+      text: 'jv-glass max-w-4/5 rounded-2xl border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
     };
   }
   return {
     item: `flex flex-col items-start gap-1 ${fade}`,
     text: `max-w-measure text-slate-100 ${lead ? 'text-lead wide:text-body' : 'text-body'}`,
   };
+}
+
+/**
+ * 発言の上の間隔（オーナーの確認 3）。同じ話し手が続くときは 20px、話し手が替わるときは 28px。
+ * 最初の発言には付けない
+ */
+function gapBefore(prev: Message | undefined, message: Message): string {
+  if (!prev) return '';
+  return prev.role === message.role ? 'mt-5' : 'mt-7';
 }
 
 /**
@@ -98,13 +108,16 @@ export function ConversationLog({ messages, full, onPick }: Props) {
           </div>
         </div>
       ) : (
-        <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col gap-4">
+        <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col">
           {messages.map((m, i) => {
             const caption = !full && i >= latestFrom;
             const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
             return (
               // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
-              <li key={m.id} className={`${c.item} motion-safe:animate-rise`}>
+              <li
+                key={m.id}
+                className={`${c.item} ${gapBefore(messages[i - 1], m)} motion-safe:animate-rise`}
+              >
                 {m.role === 'assistant' && (
                   <span
                     aria-hidden="true"

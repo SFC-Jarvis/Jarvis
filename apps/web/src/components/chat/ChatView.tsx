@@ -8,12 +8,13 @@ import {
   makeTitle,
   sendChat,
 } from '@/lib/chat';
-import { announcementFor, type CoreMode, tabTitle } from '@/lib/core';
+import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import { browserStorage, loadSidebarOpen, saveSidebarOpen } from '@/lib/prefs';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
+import { useElementSize } from '../ui/useElementSize';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { ChatHeader } from './ChatHeader';
 import { ChatNotices } from './ChatNotices';
@@ -187,10 +188,17 @@ export function ChatView({
     el?.focus();
   }, [focusTarget]);
 
-  /** 重ねて開いた記録を取りやめで閉じる（Esc・外側のクリック）。フォーカスは ☰ に戻す */
+  /**
+   * 記録を取りやめで閉じる（Esc・空いた場所や外側のクリック）。列として開いていたら閉じたことを保存する。
+   * フォーカスは開いたボタン（☰）に戻す。ただし入力欄など本体の部品にあるときは動かさない
+   */
   const closeHistory = () => {
     setHistoryOpen(false);
-    setFocusTarget({ to: 'menu' });
+    if (sidebar) saveSidebarOpen(browserStorage(), false);
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.closest('#history-panel')) {
+      setFocusTarget({ to: 'menu' });
+    }
   };
 
   /**
@@ -266,78 +274,96 @@ export function ChatView({
   /** 記録を左の列として開いているか（広い画面。本体を押し出す） */
   const pushed = historyOpen && sidebar;
 
+  // 球体の大きさは、使える領域（ヘッダーと記録の列を除いた本体）を測って決める（オーナーの確認 3）。
+  // 測れないとき（テスト・サーバー側の描画）は globals.css の --core-size に任せる
+  const rootRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLElement>(null);
+  const area = useElementSize(bodyRef);
+  const coreSize = coreSizeForArea(area, { wide, narrow: !sidebar, compact });
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (coreSize === null) root.style.removeProperty('--core-size');
+    else root.style.setProperty('--core-size', `${coreSize}px`);
+  }, [coreSize]);
+
   return (
     <div
+      ref={rootRef}
       data-state={mode}
       data-compact={compact ? '' : undefined}
       data-sidebar={pushed ? '' : undefined}
-      className={`jv-backdrop grid h-dvh overflow-hidden text-slate-100 ${
-        pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
-      }`}
+      className="jv-backdrop flex h-dvh flex-col overflow-hidden text-slate-100"
     >
       <p role="status" className="sr-only">
         {announce}
       </p>
-      <HistoryPanel
-        conversations={conversations}
-        activeId={activeId}
-        onSelect={select}
-        onNew={startNew}
-        now={now()}
-        open={historyOpen}
-        overlay={!sidebar}
-        onClose={closeHistory}
+      {/* ヘッダーは一番上に固定し、記録を開いても押しのけない（記録と本体はその下の段に並ぶ） */}
+      <ChatHeader
+        mode={mode}
+        historyOpen={historyOpen}
+        onToggleHistory={toggleHistory}
+        menuRef={menuRef}
       />
-      <main className="flex min-h-0 min-w-0 flex-col">
-        <ChatHeader
-          mode={mode}
-          historyOpen={historyOpen}
-          onToggleHistory={toggleHistory}
-          menuRef={menuRef}
+      <div
+        className={`grid min-h-0 grow grid-rows-[minmax(0,1fr)] ${
+          pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
+        }`}
+      >
+        <HistoryPanel
+          conversations={conversations}
+          activeId={activeId}
+          onSelect={select}
+          onNew={startNew}
+          now={now()}
+          open={historyOpen}
+          overlay={!sidebar}
+          onClose={closeHistory}
         />
+        <main ref={bodyRef} className="jv-depth-content flex min-h-0 min-w-0 flex-col">
+          <div className="flex min-h-0 grow flex-col wide:flex-row">
+            <section
+              aria-label="JARVIS の状態"
+              className="flex shrink-0 flex-col items-center justify-center px-4 py-2 wide:w-9/20 wide:py-6"
+            >
+              <JarvisCore mode={mode} compact={compact} size={coreSize} />
+            </section>
 
-        <div className="flex min-h-0 grow flex-col wide:flex-row">
-          <section
-            aria-label="JARVIS の状態"
-            className="flex shrink-0 flex-col items-center justify-center px-4 py-2 wide:w-9/20 wide:py-6"
-          >
-            <JarvisCore mode={mode} compact={compact} />
-          </section>
-
-          <div className="flex min-h-0 grow flex-col">
-            <div ref={logBoxRef} className="relative flex min-h-0 grow flex-col">
-              <ConversationLog key={active?.id} messages={messages} full={full} onPick={pick} />
-              {messages.length > 0 && !wide && (
-                <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
-              )}
-            </div>
-            <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-1 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:pb-4">
-              <ChatNotices
-                sendFailed={errorId === activeId}
-                onRetry={retry}
-                voiceProblem={voiceChat.problemText}
-              />
-              <div className="w-full max-w-160">
-                <Composer
-                  value={input}
-                  onChange={setInput}
-                  onSend={send}
-                  busy={
-                    pendingId !== null ||
-                    voiceChat.state === 'waiting' ||
-                    voiceChat.state === 'speaking'
-                  }
-                  voiceState={voiceChat.state}
-                  micLocked={voiceChat.locked}
-                  partial={partial}
-                  onMic={toggleMic}
-                  inputRef={inputRef}
+            <div className="flex min-h-0 grow flex-col">
+              <div ref={logBoxRef} className="relative flex min-h-0 grow flex-col">
+                <ConversationLog key={active?.id} messages={messages} full={full} onPick={pick} />
+                {messages.length > 0 && !wide && (
+                  <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
+                )}
+              </div>
+              <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-1 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:pb-4">
+                <ChatNotices
+                  sendFailed={errorId === activeId}
+                  onRetry={retry}
+                  voiceProblem={voiceChat.problemText}
                 />
+                <div className="w-full max-w-160">
+                  <Composer
+                    value={input}
+                    onChange={setInput}
+                    onSend={send}
+                    busy={
+                      pendingId !== null ||
+                      voiceChat.state === 'waiting' ||
+                      voiceChat.state === 'speaking'
+                    }
+                    voiceState={voiceChat.state}
+                    micLocked={voiceChat.locked}
+                    partial={partial}
+                    onMic={toggleMic}
+                    inputRef={inputRef}
+                  />
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

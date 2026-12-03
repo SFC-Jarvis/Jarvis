@@ -183,6 +183,17 @@ describe('JarvisCore の描画ループ', () => {
       expect(ctx.arc.mock.calls.length).toBeLessThan(big);
     });
 
+    it('本体に合わせた目標の大きさ（size）を渡すと、点の数をその大きさで決める', () => {
+      setMotionPref(true);
+      const { rerender } = render(<JarvisCore mode="idle" size={400} />);
+      const big = ctx.arc.mock.calls.length;
+
+      // サイドバーを開いて本体が狭くなり、目標の大きさが小さくなった
+      ctx.arc.mockClear();
+      rerender(<JarvisCore mode="idle" size={144} />);
+      expect(ctx.arc.mock.calls.length).toBeLessThan(big);
+    });
+
     it('点の数が変わっても、揺れの種を作り直さない', () => {
       setMotionPref(true);
       const random = vi.spyOn(Math, 'random');

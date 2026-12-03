@@ -193,4 +193,10 @@ describe('Composer', () => {
     expect(screen.getByText('今日の')).toBeInTheDocument();
     expect(screen.getByText('聞き取り中')).toBeInTheDocument();
   });
+  it('入力欄は半透明の面（ガラス）で、送信ボタンに強いグラデーションを使わない', () => {
+    render(<Harness onSend={vi.fn()} />);
+    expect(box().parentElement).toHaveClass('jv-glass');
+    const send = screen.getByRole('button', { name: '送信' });
+    expect(send.innerHTML).not.toMatch(/bg-linear|from-sky/);
+  });
 });

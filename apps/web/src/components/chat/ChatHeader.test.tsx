@@ -30,6 +30,11 @@ describe('ChatHeader', () => {
     );
   });
 
+  it('奥行きと透明感: 一番手前（ヘッダーの深さ）の半透明の面', () => {
+    render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
+    expect(screen.getByRole('banner')).toHaveClass('jv-glass', 'jv-depth-header');
+  });
+
   it('状態の札を出す（見えるのは球体が小さいときだけ）', () => {
     render(<ChatHeader mode="thinking" historyOpen={false} onToggleHistory={vi.fn()} />);
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');

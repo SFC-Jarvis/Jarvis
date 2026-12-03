@@ -347,6 +347,88 @@ describe('ChatView', () => {
     expect(box()).toHaveFocus();
   });
 
+  it('ヘッダーは一番上に固定し、記録を開いても押しのけない（記録はヘッダーの下に出す）', async () => {
+    stubScreen(SIDEBAR_QUERY);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
+    const { container } = setup(vi.fn());
+    const root = container.firstElementChild;
+    await userEvent.click(screen.getByRole('button', { name: '会話の記録' }));
+    const banner = screen.getByRole('banner');
+    // ヘッダーは画面全体の直下。記録と本体は、ヘッダーの下の段に並ぶ
+    expect(banner.parentElement).toBe(root);
+    expect(history().parentElement).not.toBe(root);
+    expect(screen.getByRole('main').contains(banner)).toBe(false);
+    expect(
+      banner.compareDocumentPosition(history()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('重ねて開いた記録の空いた場所を押すと閉じ、☰ にフォーカスが戻る', async () => {
+    setup(vi.fn());
+    const toggle = screen.getByRole('button', { name: '会話の記録' });
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+  });
+
+  it('重ねて開いた記録は、ヘッダーのロゴを押しても閉じる', async () => {
+    setup(vi.fn());
+    const toggle = screen.getByRole('button', { name: '会話の記録' });
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('heading', { level: 1, name: 'JARVIS' }));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+  });
+
+  describe('球体の大きさ（使える領域に合わせる）', () => {
+    /** 本体（ヘッダーと記録を除いた部分）の大きさを知らせる偽の ResizeObserver */
+    let resize: (width: number, height: number) => void;
+    beforeEach(() => {
+      resize = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: (entries: { contentRect: { width: number; height: number } }[]) => void) {
+            resize = (width, height) => act(() => cb([{ contentRect: { width, height } }]));
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
+    const coreSize = (root: Element | null) =>
+      root instanceof HTMLElement ? root.style.getPropertyValue('--core-size') : '';
+
+    it('測れないうちは CSS の大きさに任せ、測れたら本体の幅と高さから決める', () => {
+      stubScreen(SIDEBAR_QUERY);
+      const { container } = setup(vi.fn());
+      const root = container.firstElementChild;
+      expect(coreSize(root)).toBe('');
+      resize(1000, 700);
+      expect(coreSize(root)).toBe('211px');
+      // 記録の列を開いて本体の幅が狭くなると、球体も小さくなる
+      resize(680, 700);
+      expect(coreSize(root)).toBe('190px');
+    });
+
+    it('全文を開いたときは、今までどおり 96px に小さくする', async () => {
+      const { container } = setup(vi.fn().mockResolvedValueOnce('はい'));
+      resize(390, 788);
+      await userEvent.type(box(), '1 つ目{Enter}');
+      await within(latest()).findByText('はい');
+      await userEvent.click(screen.getByRole('button', { name: '会話の全文を見る' }));
+      expect(coreSize(container.firstElementChild)).toBe('96px');
+    });
+  });
+
   describe('会話の記録の列（広い画面）', () => {
     beforeEach(() => {
       localStorage.clear();
@@ -355,6 +437,32 @@ describe('ChatView', () => {
     afterEach(() => {
       vi.unstubAllGlobals();
       localStorage.clear();
+    });
+
+    it('列は空いた場所を押すか Esc で閉じ、☰ にフォーカスが戻り、閉じたことを保存する', async () => {
+      localStorage.setItem(SIDEBAR_KEY, 'open');
+      setup(vi.fn());
+      const toggle = screen.getByRole('button', { name: '会話の記録' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+      expect(localStorage.getItem(SIDEBAR_KEY)).toBe('closed');
+
+      await userEvent.click(toggle);
+      await userEvent.keyboard('{Escape}');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+    });
+
+    it('列を開いたまま入力欄を押しても閉じない', async () => {
+      localStorage.setItem(SIDEBAR_KEY, 'open');
+      setup(vi.fn());
+      await userEvent.click(box());
+      expect(screen.getByRole('button', { name: '会話の記録' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
     });
 
     it('初期は閉じていて、左のアイコンで開くと本体を押し出す列になり、開閉を保存する', async () => {

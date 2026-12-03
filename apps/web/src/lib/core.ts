@@ -64,6 +64,38 @@ export function coreTargetSize(width: number, height: number, compact: boolean):
     : clamp(160, Math.min(0.3 * height, 0.28 * width), 360);
 }
 
+/** 本体の下の入力欄（マイク 52px と上下の余白）に取っておく高さ。2 列では球体の下に入力欄がないので使わない */
+export const COMPOSER_RESERVE = 80;
+/** 2 列のときの球体の列の幅（本体の 45%。ChatView の wide:w-9/20 と同じ） */
+const WIDE_COLUMN = 0.45;
+
+/** 使える領域（ヘッダーと記録の列を除いた本体）の大きさ。ResizeObserver で測る */
+export type CoreArea = { width: number; height: number };
+
+/**
+ * 使える領域に合わせた球体の大きさ（CSS の px・整数。オーナーの確認 3）。
+ * 画面の幅ではなく本体の大きさで決めるので、記録の列を開閉すると球体も変わる。
+ * compact（全文を開いた・高さが低い）は 96px。測れないとき（テスト・サーバー側の描画）は null を返し、
+ * globals.css の --core-size（画面の幅と高さからの計算）に任せる
+ */
+export function coreSizeForArea(
+  area: CoreArea | null,
+  layout: { wide: boolean; narrow: boolean; compact: boolean },
+): number | null {
+  if (layout.compact) return COMPACT_SIZE;
+  if (!area || area.width <= 0 || area.height <= 0) return null;
+  if (layout.wide) {
+    const column = WIDE_COLUMN * area.width;
+    return Math.round(clamp(160, Math.min(0.32 * area.height, 0.5 * column), 360));
+  }
+  const height = area.height - COMPOSER_RESERVE;
+  return Math.round(
+    layout.narrow
+      ? clamp(120, Math.min(0.28 * height, 0.5 * area.width), 240)
+      : clamp(160, Math.min(0.34 * height, 0.28 * area.width), 360),
+  );
+}
+
 export type Vec3 = { x: number; y: number; z: number };
 export type CorePoint = Vec3 & { seed: number };
 export type Rgb = [number, number, number];

@@ -104,9 +104,35 @@
 }
 
 /*
+ * 奥行き（オーナーの確認 3）。重なりの順と影を 4 段階で決め、部品では .jv-depth-* で使う。
+ * 手前から: ヘッダー → サイドバー（会話の記録）→ 本体（球体とチャット）→ 背景の光（一番奥）。
+ * 影は「近い影（輪郭）」と「遠い影（広がり）」の 2 段を重ね、手前ほど強く広くする
+ */
+:root {
+  --depth-glow-z: 0;
+  --depth-content-z: 10;
+  --depth-sidebar-z: 20;
+  --depth-header-z: 30;
+  --depth-glow-shadow: none;
+  --depth-content-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 12px rgb(0 0 0 / 0.2);
+  --depth-sidebar-shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+  --depth-header-shadow: 0 2px 6px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.45);
+
+  /*
+   * 透明感（ガラスの面）。ヘッダー・サイドバー・入力欄・吹き出しで同じものを使う。
+   * 面は紺の半透明（下が一番明るい背景の光でも、slate-400 の文字が 4.5:1 以上。layout.test.ts で確かめる）
+   */
+  --glass-bg: rgb(10 16 32 / 0.62);
+  --glass-blur: 16px;
+  /* 上端の 1px の細い光の線 */
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+/*
  * 背景: ほぼ黒に方眼と、球体の中心に合わせた光（U-16・R-D4）。光は状態の色で薄く染める。
  * 球体の大きさ（--core-size）もここで決め、光の位置と球体の大きさが同じ値から決まるようにする。
- * 値は lib/core.ts の coreTargetSize と同じ計算
+ * ここの値は測れないとき（最初の描画）の大きさ。測れたら ChatView が本体の大きさから決めた値
+ * （lib/core.ts の coreSizeForArea）を style で上書きする
  */
 .jv-backdrop {
   /* 縦長: 球体は上に小さく */
@@ -114,19 +140,79 @@
   --glow-x: 50%;
   /* ヘッダー 56px と球体の上の余白 8px の下、球体の中心 */
   --glow-y: calc(64px + var(--core-size) / 2);
+  position: relative;
+  isolation: isolate;
   background-color: var(--color-ink);
   background-image:
-    radial-gradient(
-      circle at var(--glow-x) var(--glow-y),
-      color-mix(in srgb, var(--state) 10%, transparent),
-      transparent 55%
-    ),
     linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgb(148 163 184 / 0.04) 1px, transparent 1px);
   background-size:
-    auto,
     48px 48px,
     48px 48px;
+}
+/* 背景の光は一番奥の層（ヘッダー・サイドバー・本体のガラスの面の後ろで透けて見える） */
+.jv-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--depth-glow-z);
+  pointer-events: none;
+  box-shadow: var(--depth-glow-shadow);
+  background-image: radial-gradient(
+    circle at var(--glow-x) var(--glow-y),
+    color-mix(in srgb, var(--state) 10%, transparent),
+    transparent 55%
+  );
+}
+
+/*
+ * 奥行き・ガラスの面・仕切りの線。components の層に置き、部品の Tailwind のクラス（utilities の層）で
+ * 上書きできるようにする（例: 重ねて開く記録の fixed、自分の発言の水色の bg-*）
+ */
+@layer components {
+  /* 重なりの順と影（上の 4 段階）。ガラスの面は --jv-shadow を自分の影に使う */
+  .jv-depth-header {
+    position: relative;
+    z-index: var(--depth-header-z);
+    --jv-shadow: var(--depth-header-shadow);
+  }
+  .jv-depth-sidebar {
+    z-index: var(--depth-sidebar-z);
+    --jv-shadow: var(--depth-sidebar-shadow);
+  }
+  .jv-depth-content {
+    position: relative;
+    z-index: var(--depth-content-z);
+    --jv-shadow: var(--depth-content-shadow);
+  }
+
+  /* ガラスの面（半透明 + ぼかし + 上端の光の線 + 影） */
+  .jv-glass {
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+    box-shadow: var(--glass-highlight), var(--jv-shadow, var(--depth-content-shadow));
+  }
+
+  /* サイドバーの仕切り: 太い線ではなく、上下が消えていく細い光の線（右端に 1px） */
+  .jv-edge-light {
+    position: relative;
+  }
+  .jv-edge-light::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+    background-image: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(125 211 252 / 0.28) 30%,
+      rgb(125 211 252 / 0.28) 70%,
+      transparent
+    );
+  }
 }
 @media (min-width: 768px) {
   .jv-backdrop {

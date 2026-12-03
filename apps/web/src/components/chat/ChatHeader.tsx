@@ -16,11 +16,12 @@ type Props = {
 
 /**
  * 画面の上の帯。左に記録の開閉ボタン（どの幅でも）とロゴ、右に状態の札（球体が小さいときだけ見える）。
- * 説明の文は置かず、名前は aria-label とツールチップに任せる（オーナーの確認 2）
+ * 説明の文は置かず、名前は aria-label とツールチップに任せる（オーナーの確認 2）。
+ * 画面の一番上に固定し、記録を開いても押しのけられない。重なりは一番手前で、影も一番強い（オーナーの確認 3）
  */
 export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Props) {
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
+    <header className="jv-glass jv-depth-header flex h-14 shrink-0 items-center justify-between gap-2 px-2 md:px-4">
       <div className="flex min-w-0 items-center gap-2">
         <Tooltip
           label={historyOpen ? '会話の記録を閉じる' : '会話の記録を開く'}

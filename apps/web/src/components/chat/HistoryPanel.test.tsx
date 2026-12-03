@@ -78,15 +78,78 @@ describe('HistoryPanel', () => {
   });
 
   describe('広い画面で開いたとき（本体を押し出す）', () => {
-    it('窓（dialog）にせず列として出し、Esc でも閉じず、外側の幕も出さない', async () => {
-      const h = setup({ open: true, overlay: false });
+    it('窓（dialog）にせず列として出し、外側の幕も出さない', () => {
+      setup({ open: true, overlay: false });
       const panel = screen.getByRole('complementary', { name: '会話の記録' });
       expect(panel).not.toHaveClass('hidden');
       expect(panel).not.toHaveAttribute('aria-modal');
-      await userEvent.keyboard('{Escape}');
-      expect(h.onClose).not.toHaveBeenCalled();
       expect(screen.queryByTestId('history-backdrop')).not.toBeInTheDocument();
     });
+
+    it('Esc で閉じる', async () => {
+      const h = setup({ open: true, overlay: false });
+      await userEvent.keyboard('{Escape}');
+      expect(h.onClose).toHaveBeenCalled();
+    });
+
+    it('列の外（本体）を押しても閉じない（入力欄などを操作するたびに閉じないように）', async () => {
+      const h = setup({ open: true, overlay: false });
+      await userEvent.click(document.body);
+      expect(h.onClose).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('閉じ方（オーナーの確認 3）', () => {
+    it('✕ の閉じるボタンは置かない', () => {
+      setup({ open: true });
+      expect(screen.queryByRole('button', { name: /閉じる/ })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['重ねて開いた', true],
+      ['列として開いた', false],
+    ] as const)('%sとき、空いた場所（見出しなど）を押すと閉じる', async (_, overlay) => {
+      const h = setup({ open: true, overlay });
+      await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+      expect(h.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('会話の項目や ＋ を押しても、閉じる処理は呼ばない', async () => {
+      const h = setup({ open: true });
+      await userEvent.click(screen.getByRole('button', { name: /買い物リスト/ }));
+      await userEvent.click(screen.getByRole('button', { name: '新しい会話' }));
+      expect(h.onClose).not.toHaveBeenCalled();
+    });
+
+    it('閉じている間は、空いた場所を押しても何もしない', async () => {
+      const h = setup({ open: false });
+      await userEvent.click(screen.getByRole('heading', { level: 2, name: '会話の記録' }));
+      expect(h.onClose).not.toHaveBeenCalled();
+    });
+
+    it('重ねて開いたとき、外側のどこ（ヘッダーなど）を押しても閉じる。開閉のボタンは除く', async () => {
+      const h = setup({ open: true });
+      const toggle = document.createElement('button');
+      toggle.setAttribute('aria-controls', 'history-panel');
+      document.body.append(toggle);
+      try {
+        await userEvent.click(toggle);
+        expect(h.onClose).not.toHaveBeenCalled();
+        await userEvent.click(document.body);
+        expect(h.onClose).toHaveBeenCalledTimes(1);
+      } finally {
+        toggle.remove();
+      }
+    });
+  });
+
+  it('奥行きと透明感: 半透明の面で、ヘッダーの次（サイドバーの深さ）に重ねる', () => {
+    setup({ open: true, overlay: false });
+    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass(
+      'jv-glass',
+      'jv-depth-sidebar',
+      'jv-edge-light',
+    );
   });
 
   it('見出しは日本語で、「＋ 新しい会話」を押すと onNew が呼ばれる', async () => {
@@ -126,7 +189,13 @@ describe('HistoryPanel', () => {
     it('外側（暗くした部分）を押すと閉じる', async () => {
       const h = setup({ open: true });
       await userEvent.click(screen.getByTestId('history-backdrop'));
-      expect(h.onClose).toHaveBeenCalled();
+      expect(h.onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('ヘッダーの下から出す（ヘッダーを覆わない）', () => {
+      setup({ open: true });
+      expect(screen.getByRole('dialog')).toHaveClass('top-14');
+      expect(screen.getByTestId('history-backdrop')).toHaveClass('top-14');
     });
 
     it('閉じている間は Esc に反応せず、外側の幕も出さない', async () => {

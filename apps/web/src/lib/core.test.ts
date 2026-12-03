@@ -1,8 +1,10 @@
 import {
   announcementFor,
   blendStateColor,
+  COMPOSER_RESERVE,
   type CoreCanvas,
   type CoreMode,
+  coreSizeForArea,
   coreTargetSize,
   displacement,
   drawCore,
@@ -186,6 +188,45 @@ describe('coreTargetSize', () => {
   it('縦長（幅 768px 未満）は高さの 24% と幅の 50% の小さい方（120〜240px）', () => {
     expect(coreTargetSize(390, 844, false)).toBeCloseTo(195);
     expect(coreTargetSize(200, 600, false)).toBe(120);
+  });
+});
+
+describe('coreSizeForArea（使える領域に合わせた球体の大きさ）', () => {
+  const layout = { wide: false, narrow: false, compact: false };
+
+  it('測れないとき（テスト・サーバー側の描画）は null を返し、CSS の大きさに任せる', () => {
+    expect(coreSizeForArea(null, layout)).toBeNull();
+    expect(coreSizeForArea({ width: 0, height: 0 }, layout)).toBeNull();
+  });
+
+  it('全文を開いたとき・高さが低い画面（compact）は、測れなくても 96px', () => {
+    expect(coreSizeForArea(null, { ...layout, compact: true })).toBe(96);
+    expect(coreSizeForArea({ width: 1200, height: 900 }, { ...layout, compact: true })).toBe(96);
+  });
+
+  it('縦長は、入力欄の分を除いた高さの 28% と幅の 50% の小さい方（120〜240px）', () => {
+    const narrow = { ...layout, narrow: true };
+    // 390×844 の画面: ヘッダーを除いた本体は 390×788
+    expect(coreSizeForArea({ width: 390, height: 788 }, narrow)).toBe(195);
+    // 幅に余裕があれば、入力欄の分を除いた高さで決まる
+    expect(coreSizeForArea({ width: 500, height: 788 }, narrow)).toBe(
+      Math.round(0.28 * (788 - COMPOSER_RESERVE)),
+    );
+    expect(coreSizeForArea({ width: 200, height: 500 }, narrow)).toBe(120);
+    expect(coreSizeForArea({ width: 900, height: 2000 }, narrow)).toBe(240);
+  });
+
+  it('横長（2 列でない）は、入力欄の分を除いた高さの 34% と幅の 28% の小さい方（160〜360px）', () => {
+    expect(coreSizeForArea({ width: 1000, height: 700 }, layout)).toBe(211);
+    expect(coreSizeForArea({ width: 680, height: 700 }, layout)).toBe(190);
+  });
+
+  it('2 列では、球体の列（本体の 45%）の半分と、高さの 32% の小さい方（160〜360px）', () => {
+    const wide = { ...layout, wide: true };
+    expect(coreSizeForArea({ width: 1366, height: 712 }, wide)).toBe(228);
+    // サイドバーを開いて本体の幅が狭くなると、球体も小さくなる
+    expect(coreSizeForArea({ width: 800, height: 712 }, wide)).toBe(180);
+    expect(coreSizeForArea({ width: 3840, height: 2100 }, wide)).toBe(360);
   });
 });
 

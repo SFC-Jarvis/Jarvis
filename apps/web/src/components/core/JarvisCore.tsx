@@ -25,6 +25,11 @@ type Props = {
   mode: CoreMode;
   /** 球体を小さく（96px）する（全文を開いたとき・高さが低い画面） */
   compact?: boolean;
+  /**
+   * 使える領域に合わせた目標の大きさ（px。lib/core.ts の coreSizeForArea）。点の数をこれで決める。
+   * 測れないとき（null・省略）は画面の大きさから計算する（coreTargetSize）
+   */
+  size?: number | null;
 };
 
 const prefersReducedMotion = () =>
@@ -40,7 +45,12 @@ type View = {
 };
 
 /** 描画の操作（effect の外から、状態や大きさが変わったときに呼ぶ） */
-type CoreApi = { setMode: (m: CoreMode) => void; setCompact: (c: boolean) => void };
+type CoreApi = {
+  setMode: (m: CoreMode) => void;
+  setCompact: (c: boolean) => void;
+  /** 目標の大きさが変わったとき、点の数を合わせて描き直す */
+  retarget: () => void;
+};
 
 /** canvas を表示の大きさ（CSS の px × devicePixelRatio）に合わせる。大きさが変わったときだけ true */
 function fitCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, view: View): boolean {
@@ -55,14 +65,16 @@ function fitCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, vie
 }
 
 /** 真ん中の粒子の球体。状態（mode）で動きと色が変わり、切り替わりは滑らかにつなぐ */
-export function JarvisCore({ mode, compact = false }: Props) {
+export function JarvisCore({ mode, compact = false, size = null }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef(mode);
   const compactRef = useRef(compact);
+  const sizeRef = useRef(size);
   const apiRef = useRef<CoreApi | null>(null);
   const label = MODE_LABELS[mode];
   modeRef.current = mode;
   compactRef.current = compact;
+  sizeRef.current = size;
 
   // 描画は 1 つだけ動かし続ける。状態が変わっても作り直さず、動きと色を少しずつ寄せる。
   // 表示の大きさが変わったら（画面の大きさ・全文の開閉）、最後の動きのまますぐ描き直す（ちらつかない）
@@ -83,7 +95,8 @@ export function JarvisCore({ mode, compact = false }: Props) {
 
     /** 点の数は「目標の大きさ」で決める。大きさが変わっている途中では変えない */
     const updatePoints = () => {
-      const target = coreTargetSize(window.innerWidth, window.innerHeight, view.compact);
+      const target =
+        sizeRef.current ?? coreTargetSize(window.innerWidth, window.innerHeight, view.compact);
       const count = pointCountFor(target);
       if (view.points.length === count) return;
       let i = 0;
@@ -124,6 +137,10 @@ export function JarvisCore({ mode, compact = false }: Props) {
         updatePoints();
         paint();
       },
+      retarget: () => {
+        updatePoints();
+        paint();
+      },
     };
 
     let raf = 0;
@@ -155,6 +172,10 @@ export function JarvisCore({ mode, compact = false }: Props) {
   useEffect(() => {
     apiRef.current?.setCompact(compact);
   }, [compact]);
+
+  useEffect(() => {
+    if (size !== null) apiRef.current?.retarget();
+  }, [size]);
 
   return (
     <div data-mode={mode} className="flex flex-col items-center gap-2">

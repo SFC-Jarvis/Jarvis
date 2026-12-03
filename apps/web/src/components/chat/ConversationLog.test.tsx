@@ -50,6 +50,25 @@ describe('ConversationLog', () => {
     }
   });
 
+  it('同じ話し手が続くときは 20px、話し手が替わるときは 28px あける（最初の発言は 0）', () => {
+    const list = [user('1 つ目'), user('続き'), jarvis('はい'), jarvis('補足'), user('2 つ目')];
+    render(<ConversationLog messages={list} full onPick={vi.fn()} />);
+    const items = within(log()).getAllByRole('listitem');
+    expect(items[0]).not.toHaveClass('mt-5');
+    expect(items[0]).not.toHaveClass('mt-7');
+    expect(items[1]).toHaveClass('mt-5');
+    expect(items[2]).toHaveClass('mt-7');
+    expect(items[3]).toHaveClass('mt-5');
+    expect(items[4]).toHaveClass('mt-7');
+    // 間隔は発言ごとに決めるので、一覧の gap は使わない
+    expect(within(log()).getByRole('list')).not.toHaveClass('gap-4');
+  });
+
+  it('自分の発言の吹き出しは、半透明の面（ガラス）で描く', () => {
+    render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+    expect(bubble('1 つ目')).toHaveClass('jv-glass');
+  });
+
   it('空の会話の例のほかに、説明の文は置かない', () => {
     render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
     expect(screen.queryByText('押すと入力欄に入ります')).not.toBeInTheDocument();
