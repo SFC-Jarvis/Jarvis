@@ -83,6 +83,20 @@ describe('sendChat', () => {
     );
   });
 
+  it('止めるための signal を fetch に渡す（オーナーの確認 9）', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(Response.json({ reply: 'はい' }));
+    const controller = new AbortController();
+    await sendChat(conversationWith('こんにちは'), fetchFn, controller.signal);
+    const [, init] = fetchFn.mock.calls[0] as [string, RequestInit];
+    expect(init.signal).toBe(controller.signal);
+  });
+
+  it('止めたときは AbortError をそのまま投げる（失敗にしない）', async () => {
+    const abort = new DOMException('止めました', 'AbortError');
+    const fetchFn = vi.fn().mockRejectedValue(abort);
+    await expect(sendChat(conversationWith('こんにちは'), fetchFn)).rejects.toBe(abort);
+  });
+
   it('通信そのものに失敗しても ChatRequestError を投げる', async () => {
     const fetchFn = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     await expect(sendChat(conversationWith('こんにちは'), fetchFn)).rejects.toThrow(

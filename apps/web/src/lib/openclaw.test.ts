@@ -70,6 +70,26 @@ describe('chat', () => {
     });
   });
 
+  it('止めるための signal を OpenClaw への通信に渡す（オーナーの確認 9）', async () => {
+    const fetchFn = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'はい' } }] }), {
+        status: 200,
+      }),
+    );
+    const controller = new AbortController();
+    await chat([], 's', real, fetchFn, undefined, controller.signal);
+    const [, init] = fetchFn.mock.calls[0] as [string, RequestInit];
+    expect(init.signal).toBe(controller.signal);
+  });
+
+  it('モックでも、止めたあとは返答を返さず AbortError を投げる', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      chat([], 's', { ...real, mock: true }, vi.fn(), undefined, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
   it('トークンがなければエラー', async () => {
     await expect(chat([], 's', { ...real, token: '' }, vi.fn())).rejects.toBeInstanceOf(
       OpenClawError,

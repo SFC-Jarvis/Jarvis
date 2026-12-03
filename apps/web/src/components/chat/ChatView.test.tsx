@@ -86,6 +86,103 @@ const latest = () => screen.getByRole('log', { name: '会話' });
 const history = () => screen.getByRole('complementary', { name: '会話の記録' });
 const core = () => screen.getByRole('img', { name: /JARVIS のコア/ });
 
+/** 止めるための signal も受け取る、返事を外から返せる送信 */
+function abortableSender() {
+  let resolve: (reply: string) => void = () => {};
+  let signal: AbortSignal | undefined;
+  const send = vi.fn(
+    (_c: Conversation, s?: AbortSignal) =>
+      new Promise<string>((res, rej) => {
+        resolve = res;
+        signal = s;
+        s?.addEventListener('abort', () => rej(new DOMException('止めました', 'AbortError')));
+      }),
+  );
+  return { send, resolve: (r: string) => resolve(r), signal: () => signal };
+}
+
+describe('入力の機能（オーナーの確認 9）', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('↑ で、その会話で自分が送った文を入力欄に戻せる', async () => {
+    setup(vi.fn().mockResolvedValueOnce('はい').mockResolvedValueOnce('どうぞ'));
+    await userEvent.type(box(), '1 つ目{Enter}');
+    await within(latest()).findByText('はい');
+    await userEvent.type(box(), '2 つ目{Enter}');
+    await within(latest()).findByText('どうぞ');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('2 つ目');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('1 つ目');
+  });
+
+  it('「止める」を押すと通信を止め、「止めました」と小さく出す。自分の発言は残り、あとで返事が来ても足さない', async () => {
+    const s = abortableSender();
+    setup(s.send);
+    await userEvent.type(box(), '長い質問{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: '止める' }));
+    expect(s.signal()?.aborted).toBe(true);
+    expect(await screen.findByText('止めました')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(latest()).getByText('長い質問')).toBeInTheDocument();
+    expect(screen.getByText('STANDBY')).toBeInTheDocument();
+    await act(async () => s.resolve('遅れて届いた返事'));
+    expect(within(latest()).queryByText('遅れて届いた返事')).not.toBeInTheDocument();
+    // 次を送ったら「止めました」は消える
+    await userEvent.type(box(), '次{Enter}');
+    expect(screen.queryByText('止めました')).not.toBeInTheDocument();
+  });
+
+  it('返事を待っている間は Esc でも止める', async () => {
+    const s = abortableSender();
+    setup(s.send);
+    await userEvent.type(box(), '長い質問{Enter}');
+    await userEvent.keyboard('{Escape}');
+    expect(s.signal()?.aborted).toBe(true);
+    expect(await screen.findByText('止めました')).toBeInTheDocument();
+  });
+
+  it('「編集」を押すと、その文が入力欄に戻り、その発言と返事を会話から外して送り直せる', async () => {
+    const send = vi.fn().mockResolvedValueOnce('はい').mockResolvedValueOnce('直した返事');
+    setup(send);
+    await userEvent.type(box(), '書き間違い{Enter}');
+    await within(latest()).findByText('はい');
+    await userEvent.click(screen.getByRole('button', { name: '編集' }));
+    expect(box()).toHaveValue('書き間違い');
+    expect(box()).toHaveFocus();
+    expect(within(latest()).queryByText('書き間違い')).not.toBeInTheDocument();
+    expect(within(latest()).queryByText('はい')).not.toBeInTheDocument();
+    await userEvent.clear(box());
+    await userEvent.type(box(), '直した文{Enter}');
+    await within(latest()).findByText('直した返事');
+    const sent = send.mock.calls[1]?.[0] as Conversation;
+    expect(sent.messages.map((m) => m.content)).toEqual(['直した文']);
+  });
+
+  it('返事を待っている間に「編集」を押したら、先に止める', async () => {
+    const s = abortableSender();
+    setup(s.send);
+    await userEvent.type(box(), '長い質問{Enter}');
+    await userEvent.click(screen.getByRole('button', { name: '編集' }));
+    expect(s.signal()?.aborted).toBe(true);
+    expect(box()).toHaveValue('長い質問');
+    expect(within(latest()).queryByText('長い質問')).not.toBeInTheDocument();
+  });
+
+  it('マイクを開けなかったら、斜線の入ったマイクにし、理由を伝える', async () => {
+    const v = fakeVoice();
+    v.client.start = vi.fn(() => Promise.reject(new Error('NotAllowedError')));
+    setup(vi.fn(), undefined, 'id', v.client);
+    await userEvent.click(screen.getByRole('button', { name: '話す' }));
+    const mic = await screen.findByRole('button', { name: '話す（使えません）' });
+    expect(mic.querySelector('svg')).toHaveAttribute('data-icon', 'mic-off');
+    expect(mic).toHaveAccessibleDescription(/許可されていません/);
+  });
+});
+
 describe('ChatView', () => {
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
@@ -114,7 +211,9 @@ describe('ChatView', () => {
 
     expect(within(latest()).getByText('今日の予定は？')).toBeInTheDocument();
     expect(screen.getByText('THINKING')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '送信' })).toBeDisabled();
+    // 待っている間は、送信ボタンが「止める」になる（オーナーの確認 9）
+    expect(screen.queryByRole('button', { name: '送信' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '止める' })).toBeEnabled();
   });
 
   it('文字の返答は字幕に出て、読み上げないので「話しています」にせず待機に戻る', async () => {
@@ -867,7 +966,8 @@ describe('ChatView', () => {
       v.emit({ type: 'error', message: 'STT が落ちました' });
 
       expect(screen.getByRole('alert')).toHaveTextContent('声をうまく聞き取れませんでした');
-      expect(mic('話す')).toBeInTheDocument();
+      // 使えないことは名前にも出す（押せばもう一度試せる。オーナーの確認 9）
+      expect(screen.getByRole('button', { name: '話す（使えません）' })).toBeEnabled();
     });
 
     it('マイクが使えない（許可されない）ときも日本語で知らせる', async () => {
@@ -878,7 +978,7 @@ describe('ChatView', () => {
       await userEvent.click(mic('話す'));
 
       expect(await screen.findByRole('alert')).toHaveTextContent('マイクを使えませんでした');
-      expect(mic('話す')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '話す（使えません）' })).toBeEnabled();
     });
   });
 });

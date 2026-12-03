@@ -5,7 +5,8 @@ import type { CoreMode } from '@/lib/core';
 import { type VoiceClient, voiceSessionKeyOf } from '@/lib/voice';
 
 export type VoiceState = 'off' | 'listening' | 'waiting' | 'speaking';
-type VoiceProblem = 'mic' | 'voice';
+/** 声の問題（mic: マイクの許可がない・開けない、voice: 音声サービスにつながらない） */
+export type VoiceProblem = 'mic' | 'voice';
 
 const PROBLEM_TEXT: Record<VoiceProblem, string> = {
   mic: 'マイクを使えませんでした。ブラウザでマイクの使用を許可してから、もう一度押してください。',
@@ -142,5 +143,12 @@ export function useVoiceChat(voice: VoiceClient, handlers: Handlers, guardMs = M
     return true;
   };
 
-  return { state, locked, problemText: problem ? PROBLEM_TEXT[problem] : null, toggle, cancel };
+  return {
+    state,
+    locked,
+    problem,
+    problemText: problem ? PROBLEM_TEXT[problem] : null,
+    toggle,
+    cancel,
+  };
 }

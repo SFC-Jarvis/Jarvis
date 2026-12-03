@@ -492,6 +492,35 @@ describe('ConversationLog', () => {
     });
   });
 
+  describe('送った文の編集（オーナーの確認 9）', () => {
+    it('最後の自分の発言だけに「編集」を出し、押すとその発言の ID を渡す', async () => {
+      const onEdit = vi.fn();
+      const list = twoRounds();
+      render(<ConversationLog messages={list} full onPick={vi.fn()} onEdit={onEdit} />);
+      const buttons = screen.getAllByRole('button', { name: '編集' });
+      expect(buttons).toHaveLength(1);
+      expect(screen.getByText('2 つ目').closest('li')).toContainElement(buttons[0] ?? null);
+      await userEvent.click(buttons[0] as HTMLElement);
+      expect(onEdit).toHaveBeenCalledWith(list[2]?.id);
+    });
+
+    it('マウスを乗せたときとフォーカスしたときに出し、タッチの端末（hover できない）ではいつも出す', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} onEdit={vi.fn()} />);
+      expect(screen.getByRole('button', { name: '編集' })).toHaveClass(
+        'opacity-0',
+        'group-hover/msg:opacity-100',
+        'focus-visible:opacity-100',
+        '[@media(hover:none)]:opacity-100',
+      );
+      expect(screen.getByText('2 つ目').closest('li')).toHaveClass('group/msg');
+    });
+
+    it('onEdit を渡さなければ出さない', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: '編集' })).not.toBeInTheDocument();
+    });
+  });
+
   describe('返事に混じる道具の呼び出しの文字（オーナーの確認 8）', () => {
     it('表示前に整え、省いたものがあれば返事の下に小さく知らせる', () => {
       const raw = [

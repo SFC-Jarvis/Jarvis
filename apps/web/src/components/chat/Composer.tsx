@@ -3,7 +3,7 @@
 import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { formatElapsed } from '@/lib/chat';
 import { Tooltip } from '../ui/Tooltip';
-import type { VoiceState } from './useVoiceChat';
+import type { VoiceProblem, VoiceState } from './useVoiceChat';
 
 type Props = {
   value: string;
@@ -27,6 +27,20 @@ type Props = {
   suggestion?: string;
   /** Esc で提案を消したとき */
   onDismissSuggestion?: () => void;
+  /** その会話で自分が送った文（古い順）。↑↓ でさかのぼる（オーナーの確認 9） */
+  history?: string[];
+  /** 返事を待っていて止められるか。送信ボタンを同じ大きさの「止める」に替える（オーナーの確認 9） */
+  stoppable?: boolean;
+  /** 「止める」を押したとき */
+  onStop?: () => void;
+  /** マイクが使えない理由（アイコンを斜線の入ったマイクにし、理由を伝える。オーナーの確認 9） */
+  micProblem?: VoiceProblem | null;
+};
+
+/** マイクが使えないときのツールチップ（理由） */
+const MIC_PROBLEM_TIP: Record<VoiceProblem, string> = {
+  mic: 'マイクの使用が許可されていません。ブラウザで許可してから押してください',
+  voice: '音声サービスにつながりません。少し待ってから押してください',
 };
 
 type MicKind = 'idle' | 'listening' | 'busy' | 'speaking';
@@ -77,9 +91,10 @@ function useElapsed(active: boolean, clock: () => number): number {
   return elapsed;
 }
 
-const Icon = ({ kind }: { kind: 'mic' | 'stop' | 'send' }) => (
+const Icon = ({ kind }: { kind: 'mic' | 'mic-off' | 'stop' | 'send' }) => (
   <svg
     aria-hidden="true"
+    data-icon={kind}
     width={kind === 'send' ? 16 : 20}
     height={kind === 'send' ? 16 : 20}
     viewBox="0 0 24 24"
@@ -89,12 +104,14 @@ const Icon = ({ kind }: { kind: 'mic' | 'stop' | 'send' }) => (
     strokeLinecap="round"
     strokeLinejoin="round"
   >
-    {kind === 'mic' && (
+    {(kind === 'mic' || kind === 'mic-off') && (
       <>
         <rect x="9" y="3" width="6" height="11" rx="3" />
         <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
       </>
     )}
+    {/* 使えないときは斜線（色だけでなく形で分かるように） */}
+    {kind === 'mic-off' && <path d="M4 4l16 16" />}
     {kind === 'stop' && <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />}
     {kind === 'send' && <path d="M12 19V5M5 12l7-7 7 7" />}
   </svg>
@@ -117,11 +134,19 @@ export function Composer({
   inputRef,
   suggestion,
   onDismissSuggestion,
+  history = [],
+  stoppable = false,
+  onStop,
+  micProblem = null,
 }: Props) {
   const text = value.trim();
   const canSend = text !== '' && !busy;
   const kind = micKindOf(voiceState, busy);
-  const mic = MIC[kind];
+  // マイクが使えないときは、待機中の見た目に理由を足す（押せばもう一度試せる）
+  const micOff = kind === 'idle' && micProblem !== null;
+  const mic = micOff
+    ? { name: `${MIC.idle.name}（使えません）`, tip: MIC_PROBLEM_TIP[micProblem] }
+    : MIC[kind];
   const elapsed = useElapsed(kind === 'listening', clock);
   const suggestionId = useId();
   /** Esc で消した提案（同じ提案は出し直さない） */
@@ -153,8 +178,37 @@ export function Composer({
     boxRef.current?.focus();
   };
 
+  /** 履歴のどこを見ているか（null はたどっていない）と、たどる前の打ちかけの文 */
+  const [historyAt, setHistoryAt] = useState<number | null>(null);
+  const draft = useRef('');
+  /** 履歴の文を入れ、カーソルを最後に置く */
+  const recall = (at: number | null) => {
+    setHistoryAt(at);
+    caretToEnd.current = true;
+    onChange(at === null ? draft.current : (history[at] ?? ''));
+  };
+  /**
+   * ↑↓ で入力の履歴をたどる（ターミナルのように）。↑ はカーソルが 1 行目にあるとき、
+   * ↓ は履歴をたどっていて、カーソルが最後の行にあるときだけ横取りする。横取りしたら true
+   */
+  const browseHistory = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (history.length === 0 || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    if (e.key === 'ArrowUp' && !value.slice(0, selectionStart).includes('\n')) {
+      if (historyAt === null) draft.current = value;
+      recall(historyAt === null ? history.length - 1 : Math.max(0, historyAt - 1));
+      return true;
+    }
+    if (e.key === 'ArrowDown' && historyAt !== null && !value.slice(selectionEnd).includes('\n')) {
+      recall(historyAt < history.length - 1 ? historyAt + 1 : null);
+      return true;
+    }
+    return false;
+  };
+
   const send = () => {
     if (!canSend) return;
+    setHistoryAt(null);
     onSend(text);
     onChange('');
   };
@@ -180,6 +234,10 @@ export function Composer({
         onDismissSuggestion?.();
         return;
       }
+    }
+    if (browseHistory(e)) {
+      e.preventDefault();
+      return;
     }
     if (e.key !== 'Enter' || e.shiftKey) return;
     e.preventDefault();
@@ -218,7 +276,11 @@ export function Composer({
               aria-describedby={shownSuggestion ? suggestionId : undefined}
               rows={1}
               value={value}
-              onChange={(e) => onChange(e.target.value)}
+              onChange={(e) => {
+                // 自分で書き直したら、履歴をたどるのをやめる（次の ↑ でその文を打ちかけとして残す）
+                setHistoryAt(null);
+                onChange(e.target.value);
+              }}
               onKeyDown={onKeyDown}
               // 提案と重ならないよう、提案を出している間は案内の文を消す
               placeholder={shownSuggestion ? '' : 'JARVIS に話しかける'}
@@ -258,24 +320,43 @@ export function Composer({
               {' のどれかで入力'}
             </button>
           )}
-          <Tooltip label="送信（Enter）">
-            {(tip) => (
-              // 見た目は 40px（btn-md）、押せる範囲は余白で 44px
-              <button
-                {...tip}
-                type="button"
-                aria-label="送信"
-                onClick={send}
-                disabled={!canSend}
-                className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3）。＋ と同じ 40px の丸（確認 9） */}
-                <span className="flex size-btn-md items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
-                  <Icon kind="send" />
-                </span>
-              </button>
-            )}
-          </Tooltip>
+          {stoppable ? (
+            <Tooltip label="返事を止める（Esc）">
+              {(tip) => (
+                // 送信ボタンと同じ場所・同じ大きさで「止める」（■）にする（オーナーの確認 9）
+                <button
+                  {...tip}
+                  type="button"
+                  aria-label="止める"
+                  onClick={onStop}
+                  className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full"
+                >
+                  <span className="flex size-btn-md items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
+                    <Icon kind="stop" />
+                  </span>
+                </button>
+              )}
+            </Tooltip>
+          ) : (
+            <Tooltip label="送信（Enter）">
+              {(tip) => (
+                // 見た目は 40px（btn-md）、押せる範囲は余白で 44px
+                <button
+                  {...tip}
+                  type="button"
+                  aria-label="送信"
+                  onClick={send}
+                  disabled={!canSend}
+                  className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3）。＋ と同じ 40px の丸（確認 9） */}
+                  <span className="flex size-btn-md items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
+                    <Icon kind="send" />
+                  </span>
+                </button>
+              )}
+            </Tooltip>
+          )}
         </div>
         {/* 録音の経過時間はマイクの左に横並び。幅をいつも確保し、出し入れで入力欄が動かないようにする */}
         <span
@@ -306,7 +387,15 @@ export function Composer({
                     className="absolute inset-0 hidden rounded-full border-2 border-emerald-300 motion-safe:block motion-safe:animate-ripple"
                   />
                 )}
-                <Icon kind={kind === 'listening' || kind === 'speaking' ? 'stop' : 'mic'} />
+                <Icon
+                  kind={
+                    kind === 'listening' || kind === 'speaking'
+                      ? 'stop'
+                      : micOff
+                        ? 'mic-off'
+                        : 'mic'
+                  }
+                />
               </span>
             </button>
           )}

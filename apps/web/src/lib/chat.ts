@@ -93,14 +93,24 @@ export class ChatRequestError extends Error {
 
 type ChatResponse = { reply?: unknown; error?: unknown };
 
-/** 会話のメッセージをすべて /api/chat に送り、返答の文字列を返す */
+/** 止めたときのエラー（AbortError）か */
+export function isAbortError(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && 'name' in e && e.name === 'AbortError';
+}
+
+/**
+ * 会話のメッセージをすべて /api/chat に送り、返答の文字列を返す。
+ * signal で止められる（オーナーの確認 9）。止めたときは AbortError をそのまま投げる（失敗にしない）
+ */
 export async function sendChat(
   conversation: Conversation,
   fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<string> {
   let res: Response;
   try {
     res = await fetchFn('/api/chat', {
+      signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -109,6 +119,7 @@ export async function sendChat(
       }),
     });
   } catch (e) {
+    if (isAbortError(e)) throw e;
     throw new ChatRequestError(`/api/chat に接続できません: ${String(e)}`);
   }
 

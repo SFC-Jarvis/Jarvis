@@ -33,6 +33,8 @@ type Props = {
   full: boolean;
   /** 空の会話で、例の質問を押したとき（入力欄に入れる） */
   onPick: (text: string) => void;
+  /** 最後の自分の発言の「編集」を押したとき（発言の ID を渡す。オーナーの確認 9）。渡さなければ出さない */
+  onEdit?: (id: string) => void;
 };
 
 /**
@@ -69,7 +71,7 @@ function gapBefore(prev: Message | undefined, message: Message): string {
  * 発言は 1 つの一覧に並べて key を保ち、字幕の形かどうかは class だけで切り替える
  * （新しい発言が来ても、前の発言をスクリーンリーダーに読み直させない。R-E3）
  */
-export function ConversationLog({ messages, full, onPick }: Props) {
+export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   /** 一覧の最後の空き（最新の自分の発言を一番上まで動かせるように。返事が伸びると縮む。全文の形だけ） */
   const spacerRef = useRef<HTMLDivElement>(null);
@@ -255,7 +257,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                   data-sticky={sticky ? '' : undefined}
                   data-stuck={stuck ? '' : undefined}
                   className={`${c.item} ${sticky ? '' : gap} motion-safe:animate-rise ${
-                    sticky ? `sticky top-0 z-10 ${stuck ? STUCK_BACKDROP : ''}` : ''
+                    sticky ? `group/msg sticky top-0 z-10 ${stuck ? STUCK_BACKDROP : ''}` : ''
                   }`}
                 >
                   {m.role === 'assistant' && (
@@ -273,7 +275,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                       className={
                         stuck
                           ? `${c.text.replace('jv-glass-flat', 'jv-glass')} ${STUCK_SHADOW} relative hover:border-sky-300/60`
-                          : c.text
+                          : `${c.text} ${sticky ? 'relative' : ''}`
                       }
                     >
                       <span className="sr-only">あなた: </span>
@@ -291,6 +293,17 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                           onClick={backToSticky}
                           className="absolute inset-0 cursor-pointer rounded-field"
                         />
+                      )}
+                      {sticky && onEdit && !stuck && (
+                        // 最後の自分の発言の「編集」（オーナーの確認 9）。吹き出しの左に置き、並びの高さは変えない。
+                        // マウスを乗せたとき・フォーカスしたときに出し、タッチの端末（hover できない）ではいつも出す
+                        <button
+                          type="button"
+                          onClick={() => onEdit(m.id)}
+                          className="absolute top-1/2 right-full mr-2 flex h-8 -translate-y-1/2 items-center rounded-chip px-2 text-caption whitespace-nowrap text-slate-400 opacity-0 transition-opacity duration-(--motion-fast) ease-standard hover:text-slate-200 group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                        >
+                          編集
+                        </button>
                       )}
                     </p>
                   ) : (

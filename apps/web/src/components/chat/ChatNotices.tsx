@@ -5,15 +5,22 @@ type Props = {
   onRetry: () => void;
   /** 声の問題の文（日本語）。なければ null */
   voiceProblem: string | null;
+  /** 返事を待つのを止めたか（小さく「止めました」と出す。オーナーの確認 9） */
+  stopped?: boolean;
 };
 
 /**
  * 入力欄のすぐ上に出す知らせ（U-11）。字幕と全文のどちらの形でも同じ場所に出す。
  * 声の問題は rose（琥珀は「話しています」の色なので使わない）
  */
-export function ChatNotices({ sendFailed, onRetry, voiceProblem }: Props) {
+export function ChatNotices({ sendFailed, onRetry, voiceProblem, stopped = false }: Props) {
   return (
     <>
+      {stopped && (
+        <p role="status" className="text-caption text-slate-400">
+          止めました
+        </p>
+      )}
       {sendFailed && (
         <div
           role="alert"

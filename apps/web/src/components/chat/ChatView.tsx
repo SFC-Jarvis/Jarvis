@@ -26,8 +26,8 @@ import { Logo } from './Logo';
 import { MIC_GUARD_MS, useVoiceChat, VOICE_CORE_MODE } from './useVoiceChat';
 
 type Props = {
-  /** 会話を送り、返答を返す。テストではモックを渡す */
-  sendMessage?: (conversation: Conversation) => Promise<string>;
+  /** 会話を送り、返答を返す。signal で止める（オーナーの確認 9）。テストではモックを渡す */
+  sendMessage?: (conversation: Conversation, signal?: AbortSignal) => Promise<string>;
   newId?: () => string;
   now?: () => Date;
   /** 会話の履歴の保存先。テストではメモリの実装を渡す */
@@ -45,7 +45,7 @@ const defaultVoice = createMockVoiceClient();
 
 /** 案 2（コア）の画面全体。会話の一覧・選択中の会話・送信の状態を持つ */
 export function ChatView({
-  sendMessage = (c) => sendChat(c),
+  sendMessage = (c, signal) => sendChat(c, fetch, signal),
   newId = () => crypto.randomUUID(),
   now = () => new Date(),
   history,
@@ -62,6 +62,10 @@ export function ChatView({
   const [partial, setPartial] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
+  /** 返事を待つのを止めた会話（「止めました」を出す。オーナーの確認 9） */
+  const [stoppedId, setStoppedId] = useState<string | null>(null);
+  /** 待っている返事を止めるためのもの */
+  const abortRef = useRef<AbortController | null>(null);
   const [showLog, setShowLog] = useState(false);
   /** 狭い画面で記録を重ねて開いているか（広い画面の記録はいつも列として出す。オーナーの確認 8） */
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -218,17 +222,69 @@ export function ChatView({
   };
 
   const request = async (conv: Conversation) => {
+    const controller = new AbortController();
+    abortRef.current = controller;
     setPendingId(conv.id);
     setErrorId(null);
+    setStoppedId(null);
     try {
-      appendTo(conv.id, 'assistant', await sendMessage(conv));
+      const reply = await sendMessage(conv, controller.signal);
+      // 止めたあとに届いた返事は足さない
+      if (!controller.signal.aborted) appendTo(conv.id, 'assistant', reply);
     } catch (e) {
+      // 止めたのは失敗ではない（「止めました」は stop が出す）
+      if (controller.signal.aborted) return;
       // 原因は開発者向けにコンソールへ。画面には日本語の文言だけを出す
       console.error('返答を受け取れませんでした', e);
       setErrorId(conv.id);
     } finally {
-      setPendingId(null);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setPendingId(null);
+      }
     }
+  };
+
+  /** 待っている返事を止める（「止める」・Esc・編集。オーナーの確認 9）。自分の発言は残す */
+  const stop = () => {
+    const controller = abortRef.current;
+    if (!controller) return;
+    abortRef.current = null;
+    controller.abort();
+    setStoppedId(pendingId);
+    setPendingId(null);
+  };
+
+  // 返事を待っている間は Esc で止める。重ねて開いた記録の中にフォーカスがあれば、記録を閉じる側に任せる
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
+  useEffect(() => {
+    if (pendingId === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (modalRef.current && document.activeElement?.closest('#history-panel')) return;
+      e.preventDefault();
+      stopRef.current();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [pendingId]);
+
+  /**
+   * 送った文を直す（オーナーの確認 9）。待っている返事があれば先に止め、その発言と、それより後ろ（返事）を
+   * 会話から外して、文を入力欄に戻す
+   */
+  const edit = (id: string) => {
+    if (!active) return;
+    const at = active.messages.findIndex((m) => m.id === id);
+    const target = active.messages[at];
+    if (!target) return;
+    if (pendingId === active.id) stop();
+    replace({ ...active, messages: active.messages.slice(0, at) });
+    setInput(target.content);
+    setStoppedId(null);
+    setErrorId(null);
+    setFocusTarget({ to: 'input' });
   };
 
   const send = (text: string) => {
@@ -356,7 +412,13 @@ export function ChatView({
 
             <div className="flex min-h-0 grow flex-col">
               <div ref={logBoxRef} className="relative flex min-h-0 grow flex-col">
-                <ConversationLog key={active?.id} messages={messages} full={full} onPick={pick} />
+                <ConversationLog
+                  key={active?.id}
+                  messages={messages}
+                  full={full}
+                  onPick={pick}
+                  onEdit={edit}
+                />
                 {messages.length > 0 && !wide && (
                   <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
                 )}
@@ -367,6 +429,7 @@ export function ChatView({
                   sendFailed={errorId === activeId}
                   onRetry={retry}
                   voiceProblem={voiceChat.problemText}
+                  stopped={stoppedId !== null && stoppedId === activeId}
                 />
                 <div className="w-full max-w-chat">
                   <Composer
@@ -385,6 +448,10 @@ export function ChatView({
                     inputRef={inputRef}
                     suggestion={suggestion ?? undefined}
                     onDismissSuggestion={() => setDismissedId(last?.id ?? null)}
+                    history={messages.filter((m) => m.role === 'user').map((m) => m.content)}
+                    stoppable={pendingId !== null && pendingId === activeId}
+                    onStop={stop}
+                    micProblem={voiceChat.problem}
                   />
                 </div>
               </div>

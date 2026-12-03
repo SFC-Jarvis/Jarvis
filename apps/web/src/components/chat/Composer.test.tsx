@@ -14,6 +14,10 @@ type HarnessProps = {
   micLocked?: boolean;
   suggestion?: string;
   onDismissSuggestion?: () => void;
+  history?: string[];
+  stoppable?: boolean;
+  onStop?: () => void;
+  micProblem?: 'mic' | 'voice' | null;
 };
 
 function Harness({
@@ -26,6 +30,10 @@ function Harness({
   micLocked,
   suggestion,
   onDismissSuggestion,
+  history,
+  stoppable,
+  onStop,
+  micProblem,
 }: HarnessProps) {
   const [value, setValue] = useState('');
   return (
@@ -41,11 +49,93 @@ function Harness({
       micLocked={micLocked}
       suggestion={suggestion}
       onDismissSuggestion={onDismissSuggestion}
+      history={history}
+      stoppable={stoppable}
+      onStop={onStop}
+      micProblem={micProblem}
     />
   );
 }
 
 const box = () => screen.getByRole('textbox', { name: 'メッセージ' });
+
+describe('入力の履歴（↑↓。オーナーの確認 9）', () => {
+  it('↑ で自分が送った文を新しい順にさかのぼり、↓ で戻る。一番新しいところまで戻ると打ちかけの文に戻す', async () => {
+    render(<Harness onSend={vi.fn()} history={['1 つ目', '2 つ目']} />);
+    await userEvent.type(box(), '打ちかけ');
+    // 1 行目にカーソルがあれば ↑ を横取りする
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('2 つ目');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('1 つ目');
+    // いちばん古い文より前はない
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('1 つ目');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(box()).toHaveValue('2 つ目');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(box()).toHaveValue('打ちかけ');
+  });
+
+  it('入力欄が空なら ↑ ですぐ一番新しい文になる。履歴をたどっていないときの ↓ は何もしない', async () => {
+    render(<Harness onSend={vi.fn()} history={['前の文']} />);
+    box().focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(box()).toHaveValue('');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('前の文');
+  });
+
+  it('2 行目以降にカーソルがあるときの ↑ は、ふつうのカーソル移動のまま（横取りしない）', async () => {
+    render(<Harness onSend={vi.fn()} history={['前の文']} />);
+    await userEvent.type(box(), '1 行目{Shift>}{Enter}{/Shift}2 行目');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(box()).toHaveValue('1 行目\n2 行目');
+  });
+
+  it('日本語の変換中は ↑↓ に何もしない', () => {
+    render(<Harness onSend={vi.fn()} history={['前の文']} />);
+    fireEvent.keyDown(box(), { key: 'ArrowUp', isComposing: true });
+    expect(box()).toHaveValue('');
+  });
+});
+
+describe('送信の途中で止める（オーナーの確認 9）', () => {
+  it('返事を待っている間は、送信ボタンが同じ大きさの「止める」（■）になり、押すと onStop', async () => {
+    const onStop = vi.fn();
+    render(<Harness onSend={vi.fn()} busy stoppable onStop={onStop} />);
+    expect(screen.queryByRole('button', { name: '送信' })).not.toBeInTheDocument();
+    const stop = screen.getByRole('button', { name: '止める' });
+    expect(stop).toBeEnabled();
+    expect(stop.firstElementChild).toHaveClass('size-btn-md', 'rounded-full');
+    expect(stop).toHaveAccessibleDescription('返事を止める（Esc）');
+    await userEvent.click(stop);
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('マイクが使えないとき（オーナーの確認 9）', () => {
+  it.each([
+    ['mic', 'マイクの使用が許可されていません。ブラウザで許可してから押してください'],
+    ['voice', '音声サービスにつながりません。少し待ってから押してください'],
+  ] as const)(
+    '%s: 色だけでなく、斜線の入ったマイクのアイコンにし、理由を名前と説明で伝える',
+    (problem, tip) => {
+      render(<Harness onSend={vi.fn()} micProblem={problem} />);
+      const mic = screen.getByRole('button', { name: '話す（使えません）' });
+      expect(mic.querySelector('svg')).toHaveAttribute('data-icon', 'mic-off');
+      expect(mic).toHaveAccessibleDescription(tip);
+    },
+  );
+
+  it('問題がなければ、ふつうのマイクのアイコン', () => {
+    render(<Harness onSend={vi.fn()} />);
+    expect(screen.getByRole('button', { name: '話す' }).querySelector('svg')).toHaveAttribute(
+      'data-icon',
+      'mic',
+    );
+  });
+});
 
 describe('Composer', () => {
   it('ボタンの大きさはトークン: 送信は 40px の丸（btn-md）、マイクは少し大きい 48px の丸（btn-lg）（オーナーの確認 9）', () => {
