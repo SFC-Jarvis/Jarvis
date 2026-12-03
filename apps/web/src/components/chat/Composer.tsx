@@ -1,6 +1,6 @@
 'use client';
 
-import { type KeyboardEvent, type Ref, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from 'react';
 import { formatElapsed } from '@/lib/chat';
 import { Tooltip } from '../ui/Tooltip';
 import type { VoiceState } from './useVoiceChat';
@@ -23,6 +23,10 @@ type Props = {
   clock?: () => number;
   /** 入力欄（例を押したあとにフォーカスを移すため） */
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** 返事のあとの続きの提案（入力欄の中に薄い文字で出す。オーナーの確認 6） */
+  suggestion?: string;
+  /** Esc で提案を消したとき */
+  onDismissSuggestion?: () => void;
 };
 
 type MicKind = 'idle' | 'listening' | 'busy' | 'speaking';
@@ -107,12 +111,43 @@ export function Composer({
   onMic,
   clock = Date.now,
   inputRef,
+  suggestion,
+  onDismissSuggestion,
 }: Props) {
   const text = value.trim();
   const canSend = text !== '' && !busy;
   const kind = micKindOf(voiceState, busy);
   const mic = MIC[kind];
   const elapsed = useElapsed(kind === 'listening', clock);
+  const suggestionId = useId();
+  /** Esc で消した提案（同じ提案は出し直さない） */
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  // 提案は、入力欄が空で、録音中・考え中でないときだけ出す
+  const shownSuggestion =
+    suggestion && suggestion !== dismissed && value === '' && kind === 'idle' ? suggestion : null;
+
+  // 入力欄は呼ぶ側の ref と、提案を入れたあとにカーソルを動かすための ref の両方につなぐ
+  const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  const setBox = (el: HTMLTextAreaElement | null) => {
+    boxRef.current = el;
+    if (typeof inputRef === 'function') inputRef(el);
+    else if (inputRef) inputRef.current = el;
+  };
+  /** 提案を入れたあと、文字の最後にカーソルを置く */
+  const caretToEnd = useRef(false);
+  useEffect(() => {
+    if (!caretToEnd.current) return;
+    caretToEnd.current = false;
+    boxRef.current?.setSelectionRange(value.length, value.length);
+  }, [value]);
+
+  /** 提案を入力欄に入れる（送信はしない） */
+  const accept = () => {
+    if (!shownSuggestion) return;
+    caretToEnd.current = true;
+    onChange(shownSuggestion);
+    boxRef.current?.focus();
+  };
 
   const send = () => {
     if (!canSend) return;
@@ -121,8 +156,28 @@ export function Composer({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // 日本語の変換を確定する Enter では送らない
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // 日本語の変換中のキーは扱わない（変換を確定する Enter で送らない）
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // 提案が出ているときだけ、→・Tab・Enter で入れる（Shift+Tab はふつうのフォーカス移動のまま）
+    if (shownSuggestion) {
+      if (
+        e.key === 'ArrowRight' ||
+        (e.key === 'Tab' && !e.shiftKey) ||
+        (e.key === 'Enter' && !e.shiftKey)
+      ) {
+        e.preventDefault();
+        accept();
+        return;
+      }
+      if (e.key === 'Escape') {
+        // 提案を消す。ほかの Esc の処理（記録を閉じるなど）には渡さない
+        e.preventDefault();
+        setDismissed(shownSuggestion);
+        onDismissSuggestion?.();
+        return;
+      }
+    }
+    if (e.key !== 'Enter' || e.shiftKey) return;
     e.preventDefault();
     send();
   };
@@ -138,16 +193,50 @@ export function Composer({
       <div className="flex items-center gap-2">
         {/* 入力欄はガラスの面（半透明・ぼかし・上端の光の線・影。オーナーの確認 3） */}
         <div className="jv-glass jv-glass-input flex min-h-11 grow items-center gap-1 rounded-3xl border border-sky-400/35 py-1 pr-1 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
-          <textarea
-            ref={inputRef}
-            aria-label="メッセージ"
-            rows={1}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="JARVIS に話しかける"
-            className="field-sizing-content max-h-40 min-w-0 grow resize-none bg-transparent py-1 text-body text-slate-100 placeholder:text-slate-400 focus-visible:outline-none"
-          />
+          <div className="relative flex min-w-0 grow">
+            <textarea
+              ref={setBox}
+              aria-label="メッセージ"
+              aria-describedby={shownSuggestion ? suggestionId : undefined}
+              rows={1}
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={onKeyDown}
+              // 提案と重ならないよう、提案を出している間は案内の文を消す
+              placeholder={shownSuggestion ? '' : 'JARVIS に話しかける'}
+              className="field-sizing-content max-h-40 min-w-0 grow resize-none bg-transparent py-1 text-body text-slate-100 placeholder:text-slate-400 focus-visible:outline-none"
+            />
+            {shownSuggestion && (
+              <>
+                {/* 入力欄の中の薄い文字（ゴーストテキスト）。読み上げは下の説明で伝える */}
+                <span
+                  aria-hidden="true"
+                  data-testid="suggestion-ghost"
+                  className="pointer-events-none absolute inset-0 truncate py-1 text-body text-slate-400"
+                >
+                  {shownSuggestion}
+                </span>
+                <span id={suggestionId} className="sr-only">
+                  {`続きの提案: ${shownSuggestion}（右矢印・Tab・Enter で入力）`}
+                </span>
+              </>
+            )}
+          </div>
+          {shownSuggestion && (
+            // キーの案内。押しても（狭い画面ではタップでも）入れられる
+            <button
+              type="button"
+              aria-label="提案を入力"
+              onClick={accept}
+              className="shrink-0 rounded-full px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200"
+            >
+              <span className="hidden md:inline">
+                <kbd className="mr-1 rounded-sm border border-white/15 px-1 font-mono">→</kbd>
+                Tab で入力
+              </span>
+              <span className="md:hidden">タップで入力</span>
+            </button>
+          )}
           <Tooltip label="送信（Enter）">
             {(tip) => (
               // 見た目は 36px、押せる範囲は余白で 44px

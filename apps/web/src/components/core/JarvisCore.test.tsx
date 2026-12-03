@@ -51,9 +51,9 @@ describe('JarvisCore', () => {
     expect(frame()).toHaveAttribute('data-compact');
   });
 
-  it('上の方に反射のハイライトを置く（飾りなので読み上げない）。接地の影は canvas に描くので要素は置かない', () => {
+  it('接地の影と反射のハイライトは canvas に描くので、CSS の要素は置かない（球体からはみ出さない）', () => {
     const { container } = render(<JarvisCore mode="idle" />);
-    expect(container.querySelector('.jv-core-sheen')).toHaveAttribute('aria-hidden', 'true');
+    expect(container.querySelector('.jv-core-sheen')).toBeNull();
     expect(container.querySelector('.jv-core-ground')).toBeNull();
   });
 
@@ -83,6 +83,7 @@ describe('JarvisCore の描画ループ', () => {
     save: vi.fn(),
     restore: vi.fn(),
     scale: vi.fn(),
+    clip: vi.fn(),
   });
   const setMotionPref = (reduce: boolean) =>
     vi.stubGlobal(

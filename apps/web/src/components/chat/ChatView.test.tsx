@@ -66,10 +66,12 @@ const setup = (
   history: HistoryStore = memoryHistory().store,
   idPrefix = 'id',
   voice: VoiceClient = fakeVoice().client,
+  suggest: (reply: string, previousUser: string) => string | null = () => null,
 ) => {
   let n = 0;
   return render(
     <ChatView
+      suggest={suggest}
       sendMessage={sendMessage}
       history={history}
       voice={voice}
@@ -347,6 +349,49 @@ describe('ChatView', () => {
     expect(box()).toHaveFocus();
   });
 
+  describe('返事のあとの続きの提案（オーナーの確認 6）', () => {
+    it('返事が届くと、最後の返事と直前の自分の発言から作った提案を入力欄に出す。Tab で入る', async () => {
+      const suggest = vi.fn(() => '次はこれ？');
+      setup(vi.fn().mockResolvedValue('はい'), undefined, 'id', undefined, suggest);
+      expect(screen.queryByTestId('suggestion-ghost')).not.toBeInTheDocument();
+      await userEvent.type(box(), '予定は？{Enter}');
+      expect(await screen.findByTestId('suggestion-ghost')).toHaveTextContent('次はこれ？');
+      expect(suggest).toHaveBeenLastCalledWith('はい', '予定は？');
+      box().focus();
+      await userEvent.keyboard('{Tab}');
+      expect(box()).toHaveValue('次はこれ？');
+    });
+
+    it('Esc で消した提案は、次の返事まで出さない', async () => {
+      setup(vi.fn().mockResolvedValue('はい'), undefined, 'id', undefined, () => '次はこれ？');
+      await userEvent.type(box(), '予定は？{Enter}');
+      await screen.findByTestId('suggestion-ghost');
+      box().focus();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByTestId('suggestion-ghost')).not.toBeInTheDocument();
+    });
+
+    it('返事を待っている間は出さない', async () => {
+      const s = deferredSender();
+      setup(s.send, undefined, 'id', undefined, () => '次はこれ？');
+      await userEvent.type(box(), '1 つ目{Enter}');
+      expect(screen.queryByTestId('suggestion-ghost')).not.toBeInTheDocument();
+    });
+  });
+
+  it('画面の外周に余白をとる（ノッチも考える）。ヘッダーと記録は角の丸い浮いた面', async () => {
+    stubScreen(SIDEBAR_QUERY);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      localStorage.clear();
+    });
+    const { container } = setup(vi.fn());
+    expect(container.firstElementChild).toHaveClass('jv-frame');
+    expect(screen.getByRole('banner')).toHaveClass('rounded-2xl');
+    await userEvent.click(screen.getByRole('button', { name: '会話の記録' }));
+    expect(history()).toHaveClass('rounded-2xl');
+  });
+
   it('ヘッダーは一番上に固定し、記録を開いても押しのけない（記録はヘッダーの下に出す）', async () => {
     stubScreen(SIDEBAR_QUERY);
     onTestFinished(() => {
@@ -413,7 +458,7 @@ describe('ChatView', () => {
       const root = container.firstElementChild;
       expect(coreSize(root)).toBe('');
       resize(1000, 700);
-      expect(coreSize(root)).toBe('248px');
+      expect(coreSize(root)).toBe('254px');
       // 記録の列を開いて本体の幅が狭くなると、球体も小さくなる
       resize(680, 700);
       expect(coreSize(root)).toBe('224px');

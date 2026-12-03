@@ -46,7 +46,7 @@ export function languageOf(className: unknown): string {
 }
 
 /** 画面の色（globals.css と同じ値。markdown.test.ts で確かめる） */
-const INK = '#04060a';
+const INK = '#070b14';
 const PANEL = '#0a1020';
 const SURFACE = '#0f1a33';
 const SKY = '#38bdf8';

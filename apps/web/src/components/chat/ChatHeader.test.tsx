@@ -35,9 +35,9 @@ describe('ChatHeader', () => {
     expect(screen.getByRole('banner')).toHaveClass('jv-glass', 'jv-depth-header');
   });
 
-  it('色を強制する設定（forced-colors）でも境目が残るよう、透明な下の線を持つ', () => {
+  it('色を強制する設定（forced-colors）でも輪郭が残るよう、透明な線で囲んだ角の丸い面', () => {
     render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
-    expect(screen.getByRole('banner')).toHaveClass('border-b', 'border-transparent');
+    expect(screen.getByRole('banner')).toHaveClass('border', 'border-transparent', 'rounded-2xl');
   });
 
   it('記録の開閉ボタンは背景のないボタン用の立体（jv-raise-ghost。ふだんは影なし）', () => {

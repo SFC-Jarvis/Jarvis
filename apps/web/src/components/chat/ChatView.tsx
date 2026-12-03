@@ -12,6 +12,7 @@ import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import { browserStorage, loadSidebarOpen, saveSidebarOpen } from '@/lib/prefs';
+import { type Suggester, suggestNext } from '@/lib/suggest';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
 import { useElementSize } from '../ui/useElementSize';
@@ -35,6 +36,8 @@ type Props = {
   voice?: VoiceClient;
   /** マイクを押してから次の押下を受け付けるまで（ミリ秒）。テストでは 0 にする */
   micGuardMs?: number;
+  /** 返事のあとの続きの提案を作る関数（今は決まりで作る。あとで AI に替えられる） */
+  suggest?: Suggester;
 };
 
 /** モックの音声クライアントは画面ごとに 1 つ */
@@ -48,6 +51,7 @@ export function ChatView({
   history,
   voice = defaultVoice,
   micGuardMs = MIC_GUARD_MS,
+  suggest = suggestNext,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),
@@ -271,6 +275,15 @@ export function ChatView({
     inputRef.current?.focus();
   };
 
+  // 返事のあとの続きの提案（オーナーの確認 6）。最後が返事で、待機中のときだけ。Esc で消したら次の返事まで出さない
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
+  const last = messages.at(-1);
+  const previousUser = messages.findLast((m) => m.role === 'user')?.content ?? '';
+  const suggestion =
+    last?.role === 'assistant' && last.id !== dismissedId && mode === 'idle' && pendingId === null
+      ? suggest(last.content, previousUser)
+      : null;
+
   /** 会話を全文の形で出すか（全文を開いたとき・広い画面ではいつも） */
   const full = showLog || wide;
   /** 球体を小さくするか（全文を開いたとき・高さが低い画面）。広い画面では全文でも小さくしない */
@@ -297,7 +310,8 @@ export function ChatView({
       data-state={mode}
       data-compact={compact ? '' : undefined}
       data-sidebar={pushed ? '' : undefined}
-      className="jv-backdrop flex h-dvh flex-col overflow-hidden text-slate-100"
+      // 画面の外周に余白をとり（ノッチも考える）、ヘッダー・記録・入力欄を端から浮かせる（オーナーの確認 6）
+      className="jv-backdrop jv-frame flex h-dvh flex-col gap-(--frame-gap) overflow-hidden text-slate-100"
     >
       <p role="status" className="sr-only">
         {announce}
@@ -310,7 +324,7 @@ export function ChatView({
         menuRef={menuRef}
       />
       <div
-        className={`grid min-h-0 grow grid-rows-[minmax(0,1fr)] ${
+        className={`grid min-h-0 grow grid-rows-[minmax(0,1fr)] gap-(--frame-gap) ${
           pushed ? 'grid-cols-[320px_minmax(0,1fr)]' : 'grid-cols-1'
         }`}
       >
@@ -340,7 +354,7 @@ export function ChatView({
                   <FullToggle open={showLog} onToggle={() => setShowLog((v) => !v)} />
                 )}
               </div>
-              <div className="flex shrink-0 flex-col items-center gap-2 px-4 pt-1 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:pb-4">
+              <div className="flex shrink-0 flex-col items-center gap-2 pt-1">
                 <ChatNotices
                   sendFailed={errorId === activeId}
                   onRetry={retry}
@@ -361,6 +375,8 @@ export function ChatView({
                     partial={partial}
                     onMic={toggleMic}
                     inputRef={inputRef}
+                    suggestion={suggestion ?? undefined}
+                    onDismissSuggestion={() => setDismissedId(last?.id ?? null)}
                   />
                 </div>
               </div>

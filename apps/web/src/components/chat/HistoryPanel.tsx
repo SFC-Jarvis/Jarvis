@@ -126,12 +126,9 @@ export function HistoryPanel({
     };
   }, [modal]);
 
-  // ヘッダー（h-14）の下から出す。重ねて開くときも、ヘッダーは覆わない（オーナーの確認 3）
-  const place = !open
-    ? 'hidden'
-    : overlay
-      ? 'fixed top-14 bottom-0 left-0 flex w-80 max-w-[85vw]'
-      : 'flex min-h-0';
+  // ヘッダーの下から出す（ヘッダーは覆わない。オーナーの確認 3）。どちらも画面の端から離した
+  // 角の丸い浮いたパネル（オーナーの確認 6）。重ねて開くときの位置は globals.css の .jv-overlay-panel
+  const place = !open ? 'hidden' : overlay ? 'jv-overlay-panel flex' : 'flex min-h-0';
 
   return (
     <>
@@ -140,7 +137,7 @@ export function HistoryPanel({
         <div
           aria-hidden="true"
           data-testid="history-backdrop"
-          className="jv-depth-sidebar fixed inset-x-0 top-14 bottom-0 bg-black/60"
+          className="jv-depth-sidebar fixed inset-0 bg-black/60"
         />
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: 重ねて開いている間だけ role="dialog" になり、aria-modal もそのときだけ付ける */}
@@ -150,8 +147,8 @@ export function HistoryPanel({
         aria-label="会話の記録"
         role={modal ? 'dialog' : undefined}
         aria-modal={modal ? 'true' : undefined}
-        // 透明な右の線は、色を強制する設定（forced-colors）で仕切りとして見える
-        className={`jv-glass jv-depth-sidebar jv-edge-light border-r border-transparent flex-col gap-2 py-2 ${place}`}
+        // 透明な線は、色を強制する設定（forced-colors）で輪郭として見える
+        className={`jv-glass jv-depth-sidebar jv-edge-light flex-col gap-2 overflow-hidden rounded-2xl border border-transparent py-2 ${place}`}
       >
         <div className="flex items-center justify-between gap-2 pr-2 pl-4">
           <h2 className="text-meta font-medium text-slate-300">会話の記録</h2>

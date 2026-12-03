@@ -16,7 +16,7 @@ export const MODE_LABELS: Record<CoreMode, { en: string; ja: string; symbol: str
 };
 
 /**
- * 状態の色（背景 #04060a に対してどれも 4.5:1 以上）。
+ * 状態の色（背景 #070b14 に対してどれも 4.5:1 以上）。
  * 待機は JARVIS の水色（聞ける状態・準備ができている）、聞いている間は緑（赤はエラーに見えて焦るため）、
  * 話し中は待機の水色と区別できる琥珀。globals.css の --color-state-* と同じ値にする
  */
@@ -64,8 +64,11 @@ export function coreTargetSize(width: number, height: number, compact: boolean):
     : clamp(190, Math.min(0.35 * height, 0.33 * width), 420);
 }
 
-/** 本体の下の入力欄（マイク 52px と上下の余白）に取っておく高さ。2 列では球体の下に入力欄がないので使わない */
-export const COMPOSER_RESERVE = 80;
+/**
+ * 本体の下の入力欄（マイク 52px と上の余白）に取っておく高さ。下の余白は画面の外周の余白（本体の外）に移した
+ * （オーナーの確認 6）。2 列では球体の下に入力欄がないので使わない
+ */
+export const COMPOSER_RESERVE = 64;
 /** 2 列のときの球体の列の幅（本体の 45%。ChatView の wide:w-9/20 と同じ） */
 const WIDE_COLUMN = 0.45;
 
@@ -86,12 +89,12 @@ export function coreSizeForArea(
   if (!area || area.width <= 0 || area.height <= 0) return null;
   if (layout.wide) {
     const column = WIDE_COLUMN * area.width;
-    return Math.round(clamp(190, Math.min(0.38 * area.height, 0.59 * column), 420));
+    return Math.round(clamp(190, Math.min(0.42 * area.height, 0.59 * column), 420));
   }
   const height = area.height - COMPOSER_RESERVE;
   return Math.round(
     layout.narrow
-      ? clamp(140, Math.min(0.33 * height, 0.59 * area.width), 280)
+      ? clamp(140, Math.min(0.34 * height, 0.64 * area.width), 280)
       : clamp(190, Math.min(0.4 * height, 0.33 * area.width), 420),
   );
 }
@@ -278,6 +281,7 @@ export type CoreCanvas = Pick<
   | 'save'
   | 'restore'
   | 'scale'
+  | 'clip'
 >;
 
 /** 球体の接地の影（canvas の px）。中心・横と縦の半径・色 */
@@ -293,6 +297,39 @@ export function groundShadow(size: number, radius: number, rgb: Rgb): GroundShad
   const cy = Math.min(size / 2 + radius * 1.08, size - ry);
   const [r, g, b] = rgb.map((v) => Math.round(v * 0.12));
   return { cx: size / 2, cy, rx: radius * 0.8, ry, color: `rgba(${r},${g},${b},0.4)` };
+}
+
+/** 球体の反射のハイライト（canvas の px）。中心・半径・色 */
+export type SheenHighlight = { cx: number; cy: number; r: number; color: string };
+
+/**
+ * 球体の左上寄りに置く、ごく薄い反射のハイライト（オーナーの確認 6）。
+ * 描く球体の半径（状態ごとの大きさの変化を含む）から決め、描くときは球体の円で切り抜く（はみ出さない）。
+ * 色は白に状態の色を 30% 混ぜ、不透明度 0.08（ガラス玉に見せない）
+ */
+export function sheenHighlight(size: number, radius: number, rgb: Rgb): SheenHighlight {
+  const c = size / 2;
+  const [r, g, b] = rgb.map((v) => Math.round(255 * 0.7 + v * 0.3));
+  return {
+    cx: c - radius * 0.32,
+    cy: c - radius * 0.38,
+    r: radius * 0.6,
+    color: `rgba(${r},${g},${b},0.08)`,
+  };
+}
+
+/** ハイライトを描く。球体の円（中心・半径）で切り抜いてから、円のグラデーションを塗る */
+function drawSheen(ctx: CoreCanvas, c: number, radius: number, s: SheenHighlight): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(c, c, radius, 0, Math.PI * 2);
+  ctx.clip();
+  const shine = ctx.createRadialGradient(s.cx, s.cy, 0, s.cx, s.cy, s.r);
+  shine.addColorStop(0, s.color);
+  shine.addColorStop(1, s.color.replace(/[\d.]+\)$/, '0)'));
+  ctx.fillStyle = shine;
+  ctx.fillRect(c - radius, c - radius, radius * 2, radius * 2);
+  ctx.restore();
 }
 
 /** 接地の影を描く。円のグラデーションを縦につぶして楕円にする */
@@ -339,6 +376,8 @@ export function drawCore(
   glow.addColorStop(1, color(0));
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
+  // 反射のハイライトは点の下に薄く敷く（点の色はそのまま。球体の円で切り抜く）
+  drawSheen(ctx, c, radius, sheenHighlight(size, radius, rgb));
 
   for (const p of points) {
     const q = rotate(p, motion.angle, 0.38);

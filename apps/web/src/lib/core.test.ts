@@ -19,6 +19,7 @@ import {
   type Rgb,
   rotate,
   STATE_COLORS,
+  sheenHighlight,
   spherePoints,
   stepMotion,
   tabTitle,
@@ -65,6 +66,7 @@ const fakeCanvas = () => {
     save: vi.fn(),
     restore: vi.fn(),
     scale: vi.fn(),
+    clip: vi.fn(),
   };
   return ctx;
 };
@@ -138,11 +140,11 @@ describe('MODE_LABELS', () => {
 });
 
 describe('STATE_COLORS', () => {
-  it('状態ごとに違う色で、どれも背景 #04060a に対して 4.5:1 以上', () => {
+  it('状態ごとに違う色で、どれも背景 #070b14 に対して 4.5:1 以上', () => {
     const colors = Object.values(STATE_COLORS);
     expect(new Set(colors).size).toBe(colors.length);
     for (const c of colors) {
-      expect(contrast(hexToRgb(c), hexToRgb('#04060a'))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hexToRgb(c), hexToRgb('#070b14'))).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
@@ -208,40 +210,43 @@ describe('coreSizeForArea（使える領域に合わせた球体の大きさ）'
     expect(coreSizeForArea({ width: 1200, height: 900 }, { ...layout, compact: true })).toBe(96);
   });
 
-  it('縦長は、入力欄の分を除いた高さの 33% と幅の 59% の小さい方（140〜280px）', () => {
+  it('縦長は、入力欄の分を除いた高さの 34% と幅の 64% の小さい方（140〜280px）', () => {
     const narrow = { ...layout, narrow: true };
-    // 390×844 の画面: ヘッダーを除いた本体は 390×788
-    expect(coreSizeForArea({ width: 390, height: 788 }, narrow)).toBe(230);
+    // 390×844 の画面: 外周の余白 16px・ヘッダー 56px・その下の余白 16px を除いた本体は 358×740
+    expect(coreSizeForArea({ width: 358, height: 740 }, narrow)).toBe(229);
     // 幅に余裕があれば、入力欄の分を除いた高さで決まる
     expect(coreSizeForArea({ width: 500, height: 788 }, narrow)).toBe(
-      Math.round(0.33 * (788 - COMPOSER_RESERVE)),
+      Math.round(0.34 * (788 - COMPOSER_RESERVE)),
     );
     expect(coreSizeForArea({ width: 200, height: 500 }, narrow)).toBe(140);
     expect(coreSizeForArea({ width: 900, height: 2000 }, narrow)).toBe(280);
   });
 
   it('横長（2 列でない）は、入力欄の分を除いた高さの 40% と幅の 33% の小さい方（190〜420px）', () => {
-    expect(coreSizeForArea({ width: 1000, height: 700 }, layout)).toBe(248);
+    expect(coreSizeForArea({ width: 1000, height: 700 }, layout)).toBe(254);
     expect(coreSizeForArea({ width: 680, height: 700 }, layout)).toBe(224);
   });
 
-  it('2 列では、球体の列（本体の 45%）の 59% と、高さの 38% の小さい方（190〜420px）', () => {
+  it('2 列では、球体の列（本体の 45%）の 59% と、高さの 42% の小さい方（190〜420px）', () => {
     const wide = { ...layout, wide: true };
-    expect(coreSizeForArea({ width: 1366, height: 712 }, wide)).toBe(271);
+    // 1366×768: 外周 24px・ヘッダー 56px・その下 24px を除いた本体は 1318×640
+    expect(coreSizeForArea({ width: 1318, height: 640 }, wide)).toBe(269);
     // サイドバーを開いて本体の幅が狭くなると、球体も小さくなる
     expect(coreSizeForArea({ width: 800, height: 712 }, wide)).toBe(212);
     expect(coreSizeForArea({ width: 3840, height: 2100 }, wide)).toBe(420);
   });
 
   it('390×844・1366×768・1920×1080 で、球体と入力欄・ヘッダーが重ならない（本体に収まる）', () => {
-    // 本体 = 画面からヘッダー 56px を除いた部分。縦長は球体の上下の余白 16px と入力欄を除いて会話の領域が残る
-    const narrowSize = coreSizeForArea({ width: 390, height: 788 }, { ...layout, narrow: true });
-    expect(narrowSize).toBe(230);
-    expect(788 - (narrowSize ?? 0) - 16 - COMPOSER_RESERVE).toBeGreaterThanOrEqual(400);
+    // 本体 = 画面から外周の余白・ヘッダー・その下の余白を除いた部分（オーナーの確認 6）。
+    // 縦長は球体の上下の余白 16px と入力欄を除いて会話の領域が残る
+    const narrowSize = coreSizeForArea({ width: 358, height: 740 }, { ...layout, narrow: true });
+    expect(narrowSize).toBe(229);
+    expect(740 - (narrowSize ?? 0) - 16 - COMPOSER_RESERVE).toBeGreaterThanOrEqual(400);
+    expect(COMPOSER_RESERVE).toBe(64);
     // 2 列は球体の列に入力欄がない。球体と状態の文字（上下の余白 48px・文字 28px）が本体の高さに収まる
     for (const [w, h, expected] of [
-      [1366, 712, 271],
-      [1920, 1024, 389],
+      [1318, 640, 269],
+      [1872, 952, 400],
     ] as const) {
       const size = coreSizeForArea({ width: w, height: h }, { ...layout, wide: true });
       expect(size).toBe(expected);
@@ -303,7 +308,21 @@ describe('drawCore', () => {
     const ctx = fakeCanvas();
     drawCore(ctx as unknown as CoreCanvas, spherePoints(40), initialMotion('idle'), 1, SKY, 420);
     expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 420, 420);
-    expect(ctx.arc).toHaveBeenCalledTimes(40);
+    // 点の数 + 反射のハイライトを球体の円で切り抜く 1 回
+    expect(ctx.arc).toHaveBeenCalledTimes(41);
+  });
+
+  it('反射のハイライトは球体の円（半径）で切り抜いて描き、はみ出さない', () => {
+    const ctx = fakeCanvas();
+    drawCore(ctx as unknown as CoreCanvas, spherePoints(1), initialMotion('idle'), 1, SKY, 400);
+    expect(ctx.clip).toHaveBeenCalledTimes(1);
+    // 切り抜きの円は球体の中心・半径（待機は 0.31 × 0.92 倍）
+    const clipArc = ctx.arc.mock.calls.find((c) => Number(c[2]) > 50);
+    expect(clipArc?.[0]).toBe(200);
+    expect(clipArc?.[1]).toBe(200);
+    expect(Number(clipArc?.[2])).toBeCloseTo(400 * 0.31 * 0.92, 0);
+    expect(ctx.save).toHaveBeenCalledTimes(2);
+    expect(ctx.restore).toHaveBeenCalledTimes(2);
   });
 
   it('考えている間・話している間は、周りの粒子の輪も描く', () => {
@@ -324,9 +343,10 @@ describe('drawCore', () => {
   it('点より先に、球体の下に楕円の接地の影を 1 つ描く（縦につぶして描き、元に戻す）', () => {
     const ctx = fakeCanvas();
     drawCore(ctx as unknown as CoreCanvas, spherePoints(1), initialMotion('idle'), 1, SKY, 420);
-    expect(ctx.save).toHaveBeenCalledTimes(1);
+    // save・restore は接地の影と反射のハイライトで 1 回ずつ。縦につぶすのは影だけ
+    expect(ctx.save).toHaveBeenCalledTimes(2);
     expect(ctx.scale).toHaveBeenCalledTimes(1);
-    expect(ctx.restore).toHaveBeenCalledTimes(1);
+    expect(ctx.restore).toHaveBeenCalledTimes(2);
     const [sx, sy] = ctx.scale.mock.calls[0] ?? [];
     expect(sx).toBe(1);
     expect(Number(sy)).toBeLessThan(1);
@@ -355,6 +375,30 @@ describe('drawCore', () => {
     drawCore(small as unknown as CoreCanvas, points, initialMotion('idle'), 1, SKY, 96);
     const radiusOf = (c: ReturnType<typeof fakeCanvas>) => Number(c.arc.mock.calls[0]?.[2]);
     expect(radiusOf(small)).toBeLessThan(radiusOf(big));
+  });
+});
+
+describe('sheenHighlight（球体の反射のハイライト）', () => {
+  it('球体の左上寄りに、球体より小さく置く（中心は球体の中）', () => {
+    const s = sheenHighlight(400, 124, SKY);
+    expect(s.cx).toBeLessThan(200);
+    expect(s.cy).toBeLessThan(200);
+    expect(Math.hypot(s.cx - 200, s.cy - 200)).toBeLessThan(124 * 0.6);
+    expect(s.r).toBeLessThan(124);
+    expect(s.r).toBeGreaterThan(124 * 0.3);
+  });
+
+  it('球体が大きいほど、ハイライトも大きい（状態の大きさの変化に追従）', () => {
+    expect(sheenHighlight(400, 140, SKY).r).toBeGreaterThan(sheenHighlight(400, 110, SKY).r);
+  });
+
+  it('色はごく薄い白（不透明度 0.08）に状態の色を少し混ぜる', () => {
+    const [r, g, b, a] =
+      sheenHighlight(400, 124, SKY)
+        .color.match(/[\d.]+/g)
+        ?.map(Number) ?? [];
+    expect(a).toBe(0.08);
+    expect(Math.min(r ?? 0, g ?? 0, b ?? 0)).toBeGreaterThan(150);
   });
 });
 

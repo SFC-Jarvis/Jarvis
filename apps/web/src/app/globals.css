@@ -33,7 +33,8 @@
   --tracking-mono: 0.1em;
 
   /* 背景と面。面（記録の列・入力欄・自分の発言）には紺〜藍の色味を入れる */
-  --color-ink: #04060a;
+  /* 背景は真っ黒より少し明るい紺（ガラスの面の後ろが透けて見えるように。オーナーの確認 6） */
+  --color-ink: #070b14;
   --color-panel: #0a1020;
   --color-surface: #0f1a33;
   /* 状態の色（lib/core.ts の STATE_COLORS と同じ値）。待機は JARVIS の水色、話し中は琥珀 */
@@ -127,14 +128,42 @@
    * 透明感（ガラスの面）。ヘッダー・サイドバー・入力欄・吹き出しで同じものを使う。
    * 面は紺の半透明（下が一番明るい背景の光でも、slate-400 の文字が 4.5:1 以上。layout.test.ts で確かめる）
    */
-  --glass-bg: rgb(10 16 32 / 0.62);
+  --glass-bg: rgb(10 16 32 / 0.5);
   /* 層ごとの面の明るさ（手前ほど少し明るく、不透明に） */
-  --glass-bg-header: rgb(18 27 50 / 0.72);
-  --glass-bg-sidebar: rgb(13 21 40 / 0.66);
-  --glass-bg-input: rgb(15 26 51 / 0.7);
-  --glass-blur: 16px;
+  --glass-bg-header: rgb(18 27 50 / 0.6);
+  --glass-bg-sidebar: rgb(13 21 40 / 0.54);
+  --glass-bg-input: rgb(15 26 51 / 0.58);
+  --glass-blur: 20px;
   /* 上端の 1px の細い光の線 */
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
+
+  /*
+   * 画面の外周の余白（オーナーの確認 6）。縦長 16px・幅 768px 以上 24px。ノッチ（safe-area）より狭くしない。
+   * ヘッダー・記録・入力欄を画面の端から離し、浮いた島に見せる
+   */
+  --frame-gap: 16px;
+  --frame-top: max(var(--frame-gap), env(safe-area-inset-top));
+}
+@media (min-width: 768px) {
+  :root {
+    --frame-gap: 24px;
+  }
+}
+
+.jv-frame {
+  padding: max(var(--frame-gap), env(safe-area-inset-top))
+    max(var(--frame-gap), env(safe-area-inset-right))
+    max(var(--frame-gap), env(safe-area-inset-bottom))
+    max(var(--frame-gap), env(safe-area-inset-left));
+}
+
+/* 狭い画面で重ねて開く記録: ヘッダーの下から、外周の余白をとった角の丸いパネル */
+.jv-overlay-panel {
+  position: fixed;
+  top: calc(var(--frame-top) + 56px + var(--frame-gap));
+  bottom: max(var(--frame-gap), env(safe-area-inset-bottom));
+  left: max(var(--frame-gap), env(safe-area-inset-left));
+  width: min(320px, calc(100vw - var(--frame-gap) * 2));
 }
 
 /*
@@ -148,15 +177,16 @@
   --core-size: clamp(140px, min(28vh, 58vw), 280px);
   --glow-x: 50%;
   /* ヘッダー 56px と球体の上の余白 8px の下、球体の中心 */
-  --glow-y: calc(64px + var(--core-size) / 2);
+  /* 外周の余白・ヘッダー 56px・その下の余白・球体の上の余白 8px の下、球体の中心 */
+  --glow-y: calc(var(--frame-top) + 56px + var(--frame-gap) + 8px + var(--core-size) / 2);
   position: relative;
   isolation: isolate;
   background-color: var(--color-ink);
   /* 一番奥: 方眼と、周りに向かってごく薄く暗くなる周辺減光（オーナーの確認 4） */
   background-image:
     radial-gradient(ellipse at var(--glow-x) 45%, transparent 55%, rgb(0 0 0 / 0.5) 100%),
-    linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(148 163 184 / 0.04) 1px, transparent 1px);
+    linear-gradient(rgb(148 163 184 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 163 184 / 0.06) 1px, transparent 1px);
   background-size:
     auto,
     48px 48px,
@@ -170,11 +200,23 @@
   z-index: var(--depth-glow-z);
   pointer-events: none;
   box-shadow: var(--depth-glow-shadow);
-  background-image: radial-gradient(
-    circle at var(--glow-x) var(--glow-y),
-    color-mix(in srgb, var(--state) 10%, transparent),
-    transparent 55%
-  );
+  background-image:
+    radial-gradient(
+      circle at var(--glow-x) var(--glow-y),
+      color-mix(in srgb, var(--state) 10%, transparent),
+      transparent 55%
+    ),
+    /* ガラスの面の後ろでぼけて見える、ごく薄い大きな光の玉（左上に sky、右下に violet） */
+    radial-gradient(
+      circle at 12% 18%,
+      color-mix(in srgb, var(--color-state-idle) 10%, transparent),
+      transparent 32%
+    ),
+    radial-gradient(
+      circle at 88% 86%,
+      color-mix(in srgb, var(--color-state-thinking) 8%, transparent),
+      transparent 36%
+    );
 }
 
 /*
@@ -289,8 +331,9 @@
     --core-size: clamp(190px, min(35vh, 33vw), 420px);
   }
   /* 左の記録の列を開いているときは、本体（列を除いた部分）の中央 */
+  /* 左の記録の列を開いているときは、本体（外周の余白・列・その間の余白を除いた部分）の中央 */
   .jv-backdrop[data-sidebar] {
-    --glow-x: calc(320px + (100% - 320px) / 2);
+    --glow-x: calc(50% + 160px + var(--frame-gap) / 2);
   }
 }
 /* 高さが低い画面（横にしたスマートフォンなど）では球体を小さくする */
@@ -306,11 +349,11 @@
 /* 2 列のときは球体の列（本体の 45%）の中央。縦は球体と状態の文字のかたまりの中心 */
 @media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
   .jv-backdrop {
-    --glow-x: 22.5%;
-    --glow-y: calc(50% + 8px);
+    --glow-x: calc(var(--frame-gap) + (100% - var(--frame-gap) * 2) * 0.225);
+    --glow-y: calc(50% + 28px + var(--frame-gap) / 2);
   }
   .jv-backdrop[data-sidebar] {
-    --glow-x: calc(320px + (100% - 320px) * 0.225);
+    --glow-x: calc(var(--frame-gap) * 2 + 320px + (100% - var(--frame-gap) * 3 - 320px) * 0.225);
   }
 }
 
@@ -326,20 +369,9 @@
 }
 
 /*
- * 球体を浮いて見せる（オーナーの確認 4）。上の方に小さな反射のハイライト（白に状態の色を混ぜる。飾り）。
- * 下の接地の影は、球体の大きさの変化に追従させるため canvas に描く（lib/core.ts の groundShadow）
+ * 球体を浮いて見せる接地の影と反射のハイライトは、球体の大きさの変化に追従させ、はみ出さないよう
+ * canvas に描く（lib/core.ts の groundShadow・sheenHighlight。オーナーの確認 4・6）
  */
-.jv-core-sheen {
-  position: absolute;
-  inset: 20%;
-  border-radius: 9999px;
-  pointer-events: none;
-  background-image: radial-gradient(
-    circle at 38% 26%,
-    color-mix(in srgb, var(--state) 30%, rgb(255 255 255 / 0.08)),
-    transparent 32%
-  );
-}
 
 /*
  * 状態の表示は画面の中で 1 か所（R-D8）。ふだんは球体の下だけ。
@@ -437,9 +469,9 @@
   }
 }
 
-/* 色を強制する設定では、飾りの影とハイライトを出さない（境目は透明な線が受け持つ） */
+/* 色を強制する設定では、背景の飾りの光を出さない（境目は透明な線が受け持つ） */
 @media (forced-colors: active) {
-  .jv-core-sheen {
+  .jv-backdrop::before {
     display: none;
   }
 }

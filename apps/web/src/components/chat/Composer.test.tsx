@@ -12,6 +12,8 @@ type HarnessProps = {
   onMic?: () => void;
   clock?: () => number;
   micLocked?: boolean;
+  suggestion?: string;
+  onDismissSuggestion?: () => void;
 };
 
 function Harness({
@@ -22,6 +24,8 @@ function Harness({
   onMic = () => {},
   clock,
   micLocked,
+  suggestion,
+  onDismissSuggestion,
 }: HarnessProps) {
   const [value, setValue] = useState('');
   return (
@@ -35,6 +39,8 @@ function Harness({
       onMic={onMic}
       clock={clock}
       micLocked={micLocked}
+      suggestion={suggestion}
+      onDismissSuggestion={onDismissSuggestion}
     />
   );
 }
@@ -219,8 +225,98 @@ describe('Composer', () => {
 
   it('入力欄は半透明の面（ガラス）で、送信ボタンに強いグラデーションを使わない', () => {
     render(<Harness onSend={vi.fn()} />);
-    expect(box().parentElement).toHaveClass('jv-glass', 'jv-glass-input', 'border-sky-400/35');
+    expect(box().closest('.jv-glass-input')).toHaveClass('jv-glass', 'border-sky-400/35');
     const send = screen.getByRole('button', { name: '送信' });
     expect(send.innerHTML).not.toMatch(/bg-linear|from-sky/);
+  });
+  describe('続きの提案（ゴーストテキスト。オーナーの確認 6）', () => {
+    const SUGGESTION = '明日の予定を全部見せて';
+    const ghost = () => screen.queryByTestId('suggestion-ghost');
+
+    it('入力欄が空なら、提案を薄い文字で出し、スクリーンリーダーには説明で伝える', () => {
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      expect(ghost()).toHaveTextContent(SUGGESTION);
+      expect(ghost()).toHaveClass('text-slate-400');
+      expect(box()).toHaveAccessibleDescription(
+        `続きの提案: ${SUGGESTION}（右矢印・Tab・Enter で入力）`,
+      );
+      // 提案と重ならないよう、案内の文（placeholder）は消す
+      expect(box()).toHaveAttribute('placeholder', '');
+    });
+
+    it.each([
+      ['右矢印', '{ArrowRight}'],
+      ['Tab', '{Tab}'],
+      ['Enter', '{Enter}'],
+    ])('%s で提案を入力欄に入れる（送信はせず、カーソルは最後）', async (_, key) => {
+      const onSend = vi.fn();
+      render(<Harness onSend={onSend} suggestion={SUGGESTION} />);
+      box().focus();
+      await userEvent.keyboard(key);
+      expect(box()).toHaveValue(SUGGESTION);
+      expect(box()).toHaveFocus();
+      expect((box() as HTMLTextAreaElement).selectionStart).toBe(SUGGESTION.length);
+      expect(onSend).not.toHaveBeenCalled();
+      expect(ghost()).not.toBeInTheDocument();
+    });
+
+    it('右端の「入力」の案内を押しても入る（狭い画面ではタップで入れる）', async () => {
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      const hint = screen.getByRole('button', { name: '提案を入力' });
+      expect(hint).toHaveTextContent('Tab で入力');
+      expect(hint).toHaveTextContent('タップで入力');
+      await userEvent.click(hint);
+      expect(box()).toHaveValue(SUGGESTION);
+    });
+
+    it('打ち始めたら提案は消え、文字があるときの Enter はこれまでどおり送信', async () => {
+      const onSend = vi.fn();
+      render(<Harness onSend={onSend} suggestion={SUGGESTION} />);
+      await userEvent.type(box(), 'や');
+      expect(ghost()).not.toBeInTheDocument();
+      await userEvent.keyboard('{Enter}');
+      expect(onSend).toHaveBeenCalledWith('や');
+    });
+
+    it('Esc で提案を消す（ほかの Esc の処理には渡さない）', async () => {
+      const onDismiss = vi.fn();
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} onDismissSuggestion={onDismiss} />);
+      box().focus();
+      const seen = vi.fn();
+      const listen = (e: KeyboardEvent) => seen(e.defaultPrevented);
+      document.addEventListener('keydown', listen);
+      try {
+        await userEvent.keyboard('{Escape}');
+      } finally {
+        document.removeEventListener('keydown', listen);
+      }
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(seen).toHaveBeenCalledWith(true);
+    });
+
+    it('提案がないとき、Tab は横取りせずフォーカスを次へ移す', async () => {
+      render(<Harness onSend={vi.fn()} />);
+      box().focus();
+      await userEvent.tab();
+      expect(box()).not.toHaveFocus();
+      expect(box()).toHaveValue('');
+    });
+
+    it('提案が出ていても、Shift+Tab はふつうにフォーカスを前へ移す', async () => {
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      box().focus();
+      await userEvent.tab({ shift: true });
+      expect(box()).not.toHaveFocus();
+      expect(box()).toHaveValue('');
+    });
+
+    it('録音中・考え中は出さない', () => {
+      const { rerender } = render(
+        <Harness onSend={vi.fn()} suggestion={SUGGESTION} voiceState="listening" />,
+      );
+      expect(ghost()).not.toBeInTheDocument();
+      rerender(<Harness onSend={vi.fn()} suggestion={SUGGESTION} busy />);
+      expect(ghost()).not.toBeInTheDocument();
+    });
   });
 });

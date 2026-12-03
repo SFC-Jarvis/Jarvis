@@ -215,10 +215,15 @@ describe('HistoryPanel', () => {
     ).not.toBeNull();
   });
 
-  it('色を強制する設定（forced-colors）でも仕切りが残るよう、透明な右の線を持つ', () => {
+  it('列として開いたときも、角の丸い浮いたパネル（画面の端にぴったり付けない）', () => {
+    setup({ open: true, overlay: false });
+    expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass('rounded-2xl');
+  });
+
+  it('色を強制する設定（forced-colors）でも輪郭が残るよう、透明な線で囲む', () => {
     setup({ open: true, overlay: false });
     expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass(
-      'border-r',
+      'border',
       'border-transparent',
     );
   });
@@ -263,10 +268,9 @@ describe('HistoryPanel', () => {
       expect(h.onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('ヘッダーの下から出す（ヘッダーを覆わない）', () => {
+    it('ヘッダーの下から、画面の端から離した角の丸い浮いたパネルとして出す', () => {
       setup({ open: true });
-      expect(screen.getByRole('dialog')).toHaveClass('top-14');
-      expect(screen.getByTestId('history-backdrop')).toHaveClass('top-14');
+      expect(screen.getByRole('dialog')).toHaveClass('jv-overlay-panel', 'rounded-2xl');
     });
 
     it('閉じている間は Esc に反応せず、外側の幕も出さない', async () => {

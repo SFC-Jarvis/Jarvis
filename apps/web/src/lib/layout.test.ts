@@ -36,6 +36,8 @@ const contrast = (a: Rgb, b: Rgb) => {
   const [la, lb] = [luminance(a), luminance(b)];
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 };
+/** #rrggbb を数にする */
+const hex = (h: string): Rgb => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as Rgb;
 /** 上の色（alpha）を下の色に重ねた色 */
 const over = (top: Rgb, alpha: number, below: Rgb): Rgb =>
   top.map((c, i) => c * alpha + (below[i] ?? 0) * (1 - alpha)) as Rgb;
@@ -84,7 +86,9 @@ describe('奥行きと透明感（オーナーの確認 3）', () => {
     'ガラスの面（ヘッダー・サイドバー・入力欄）の上でも、状態が「%s」の光の上で補足の文字（slate-400）が 4.5:1 以上（WCAG AA）',
     (state) => {
       // 下が一番明るい場所（背景の光: 状態の色 10% を背景に重ねた色）でも足りるか
-      const glow = over(STATES[state] ?? [0, 0, 0], 0.1, [0x04, 0x06, 0x0a]);
+      // 背景（ink）に、光の玉（sky・violet 最大 10%）と状態の光（10%）が重なった一番明るい所
+      const ink = hex(css.match(/--color-ink: (#[0-9a-f]{6});/)?.[1] ?? '#000000');
+      const glow = over(STATES[state] ?? [0, 0, 0], 0.1, over([0x38, 0xbd, 0xf8], 0.1, ink));
       for (const name of ['glass-bg', 'glass-bg-header', 'glass-bg-sidebar', 'glass-bg-input']) {
         const [r, g, b, a] = glassBg(name);
         // 上端を少し明るくする白 3.5% の重ねも含める
@@ -95,9 +99,11 @@ describe('奥行きと透明感（オーナーの確認 3）', () => {
   );
 
   it('層ごとに面の明るさを変え、上端に薄い光のグラデーションを重ねる', () => {
-    expect(glassBg('glass-bg-header')).toEqual([18, 27, 50, 0.72]);
-    expect(glassBg('glass-bg-sidebar')).toEqual([13, 21, 40, 0.66]);
-    expect(glassBg('glass-bg-input')).toEqual([15, 26, 51, 0.7]);
+    // 後ろが透けて見えるよう、不透明度は 0.5 前後（オーナーの確認 6）
+    expect(glassBg('glass-bg')).toEqual([10, 16, 32, 0.5]);
+    expect(glassBg('glass-bg-header')).toEqual([18, 27, 50, 0.6]);
+    expect(glassBg('glass-bg-sidebar')).toEqual([13, 21, 40, 0.54]);
+    expect(glassBg('glass-bg-input')).toEqual([15, 26, 51, 0.58]);
     const glass = css.match(/\.jv-glass \{([^}]*)\}/)?.[1] ?? '';
     expect(glass).toContain('linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 45%)');
   });
@@ -142,11 +148,9 @@ describe('立体感（オーナーの確認 4）', () => {
     expect(reduced).toContain('transform: none');
   });
 
-  it('球体のハイライトは状態の色を混ぜた、ごく薄い白（0.08。ガラス玉に見せない）', () => {
-    expect(block('.jv-core-sheen')).toContain('var(--state)');
-    expect(block('.jv-core-sheen')).toContain('rgb(255 255 255 / 0.08)');
-    // 接地の影は canvas に描く（CSS では置かない）
+  it('球体の接地の影と反射のハイライトは canvas に描く（CSS では置かない）', () => {
     expect(css).not.toContain('.jv-core-ground');
+    expect(css).not.toContain('.jv-core-sheen');
   });
 
   it('背景の一番奥の周辺減光は、端で黒 0.5。中心は球体の光と同じ横位置（2 列では球体の列）', () => {
@@ -155,9 +159,9 @@ describe('立体感（オーナーの確認 4）', () => {
     );
   });
 
-  it('色を強制する設定では、飾りのハイライトを出さない', () => {
+  it('色を強制する設定では、背景の飾りの光（光の玉・球体の光）を出さない', () => {
     const forced = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(forced).toContain('.jv-core-sheen');
+    expect(forced).toContain('.jv-backdrop::before');
   });
 
   it('背景のないボタン（jv-raise-ghost）は、ふだん影がなく、hover と押したときだけ jv-raise と同じ', () => {
@@ -189,5 +193,48 @@ describe('文字の字間（オーナーの確認 4）', () => {
   it('日本語の本文の字間は広げない（定義しても 0.02em まで）', () => {
     const body = em('body');
     expect(Number.isNaN(body) || body <= 0.02).toBe(true);
+  });
+});
+
+describe('画面の外周の余白（オーナーの確認 6）', () => {
+  it('外周の余白は縦長 16px・768px 以上 24px（4 の倍数）で、ノッチ（safe-area）より狭くしない', () => {
+    expect(css).toMatch(/--frame-gap: 16px;/);
+    expect(css).toMatch(/@media \(min-width: 768px\) \{[^}]*--frame-gap: 24px;/);
+    const frame = block('.jv-frame');
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      expect(frame).toContain(`max(var(--frame-gap), env(safe-area-inset-${side}))`);
+    }
+  });
+
+  it('重ねて開く記録は、ヘッダーの下から外周の余白をとって出す', () => {
+    const panel = block('.jv-overlay-panel');
+    expect(panel).toContain('var(--frame-top)');
+    expect(panel).toContain('56px');
+    expect(panel).toContain('var(--frame-gap)');
+  });
+});
+
+describe('透明感（オーナーの確認 6）', () => {
+  it('背景は真っ黒より少し明るい紺（#04060a より明るく、#0a1020 より暗い）', () => {
+    const ink = hex(css.match(/--color-ink: (#[0-9a-f]{6});/)?.[1] ?? '#000000');
+    expect(luminance(ink)).toBeGreaterThan(luminance([0x04, 0x06, 0x0a]));
+    expect(luminance(ink)).toBeLessThanOrEqual(luminance([0x0a, 0x10, 0x20]));
+  });
+
+  it('背景の一番奥に、sky と violet のごく薄い大きな光の玉を置く', () => {
+    const glow = block('.jv-backdrop::before');
+    expect(glow).toMatch(/color-mix\(in srgb, var\(--color-state-idle\) \d+%, transparent\)/);
+    expect(glow).toMatch(/color-mix\(in srgb, var\(--color-state-thinking\) \d+%, transparent\)/);
+  });
+
+  it('ガラスのぼかしは 20px', () => {
+    expect(css).toMatch(/--glass-blur: 20px;/);
+  });
+
+  it('ガラスの上端のハイライト（白 8%）が面と見分けられる（1.15:1 以上）', () => {
+    const ink = hex(css.match(/--color-ink: (#[0-9a-f]{6});/)?.[1] ?? '#000000');
+    const surface = over([10, 16, 32], 0.5, ink);
+    const line = over([255, 255, 255], 0.08, surface);
+    expect(contrast(line, surface)).toBeGreaterThanOrEqual(1.15);
   });
 });

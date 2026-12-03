@@ -251,8 +251,6 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
           aria-label={`JARVIS のコア（${label.ja}）`}
           className="absolute inset-[8%] size-[84%]"
         />
-        {/* 上の方の小さな反射のハイライト（飾り） */}
-        <span aria-hidden="true" className="jv-core-sheen" />
       </div>
       {/* 狭い列（2 列の幅 1024〜1150px など）では、記号と日本語は 1 行のまま、英語の添え字を 2 行目に回す（R-D11） */}
       <p className="jv-core-label flex flex-wrap items-baseline justify-center gap-x-2 text-center text-meta text-state">
