@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   // モックのときは AI を呼ばず、決まりで作った題名（仮の題名と同じ）を返す
   if (config.mock) return Response.json({ title: makeTitle(text) });
 
-  // 画面が止めたとき、または 10 秒過ぎたら OpenClaw への通信も止める
+  // 画面が止めたとき、または時間切れ（TITLE_TIMEOUT_MS）になったら OpenClaw への通信も止める
   const signal = AbortSignal.any([req.signal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]);
   try {
     const raw = await chat(

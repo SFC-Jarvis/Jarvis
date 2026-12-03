@@ -7,12 +7,12 @@ import { TITLE_MAX } from './chat';
 import type { ChatMessage } from './openclaw';
 
 export const TITLE_PROMPT = '次の依頼の内容を、日本語 15 文字以内の題名にして。題名だけを返す';
-/** 題名を待つ時間（ミリ秒。route が OpenClaw を待つ時間）。過ぎたら仮の題名のまま */
-export const TITLE_TIMEOUT_MS = 10_000;
 /**
- * 画面が /api/title を待つ時間。route の時間切れ（10 秒）より 2 秒長くし、route が 10 秒ぎりぎりで
- * 受け取った題名を画面が先に捨てないようにする（長い返事と並ぶと題名に約 10 秒かかることがあった。Firefox での確認）
+ * 題名を待つ時間（ミリ秒。route が OpenClaw を待つ時間）。過ぎたら仮の題名のまま。
+ * 長い返事と並ぶと題名に約 10 秒かかることがあった（Firefox での確認）ので、オーナーの判断で 20 秒にした
  */
+export const TITLE_TIMEOUT_MS = 20_000;
+/** 画面が /api/title を待つ時間。route の時間切れより 2 秒長くし、route がぎりぎりで受け取った題名を画面が先に捨てないようにする */
 export const TITLE_CLIENT_TIMEOUT_MS = TITLE_TIMEOUT_MS + 2_000;
 /** 題名のために送る発言の長さの上限（文字） */
 const SOURCE_MAX = 1000;

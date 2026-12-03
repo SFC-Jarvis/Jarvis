@@ -74,26 +74,26 @@ describe('requestTitle（画面から /api/title を呼ぶ）', () => {
     expect(await requestTitle('c1', 'a', broken)).toBeNull();
   });
 
-  it('画面は route の時間切れ（10 秒）より 2 秒長く待ち、route が 10 秒ぎりぎりで返した題名を捨てない', async () => {
-    expect(TITLE_TIMEOUT_MS).toBe(10_000);
-    expect(TITLE_CLIENT_TIMEOUT_MS).toBe(12_000);
+  it('画面は route の時間切れ（20 秒）より 2 秒長く待ち、route が 20 秒ぎりぎりで返した題名を捨てない', async () => {
+    expect(TITLE_TIMEOUT_MS).toBe(20_000);
+    expect(TITLE_CLIENT_TIMEOUT_MS).toBe(22_000);
     vi.useFakeTimers();
     try {
       const late = vi.fn(
         () =>
           new Promise<Response>((res) =>
-            setTimeout(() => res(new Response(JSON.stringify({ title: '機能の図' }))), 10_500),
+            setTimeout(() => res(new Response(JSON.stringify({ title: '機能の図' }))), 20_500),
           ),
       );
       const result = requestTitle('c1', 'a', late as unknown as typeof fetch);
-      await vi.advanceTimersByTimeAsync(10_500);
+      await vi.advanceTimersByTimeAsync(20_500);
       expect(await result).toBe('機能の図');
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('時間切れ（既定 12 秒）になったら通信を止めて null', async () => {
+  it('時間切れ（既定 22 秒）になったら通信を止めて null', async () => {
     vi.useFakeTimers();
     try {
       let seen: AbortSignal | undefined;
@@ -105,7 +105,7 @@ describe('requestTitle（画面から /api/title を呼ぶ）', () => {
           }),
       );
       const result = requestTitle('c1', 'a', slow as unknown as typeof fetch);
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(20_000);
       expect(seen?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(2_000);
       expect(await result).toBeNull();
