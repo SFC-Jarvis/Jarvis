@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMessage, type Message } from '@/lib/chat';
-import { ConversationLog, SUGGESTIONS } from './ConversationLog';
+import { BOTTOM_PX, ConversationLog, headTurn, SUGGESTIONS } from './ConversationLog';
 
 const NOW = new Date('2026-11-10T08:41:00');
 let n = 0;
@@ -18,6 +18,15 @@ const bubble = (text: string) => screen.getByText(text).parentElement;
 const labels = () => within(log()).getAllByText('JARVIS');
 
 describe('ConversationLog', () => {
+  // 位置の計算はスクロールの次のフレーム（requestAnimationFrame）で行う。テストではすぐ行う
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      cb(0);
+      return 0;
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
   it('空の会話では挨拶と例を 3 つ出し、押すと onPick に渡す', async () => {
     const onPick = vi.fn();
     render(<ConversationLog messages={[]} full={false} onPick={onPick} />);
@@ -317,175 +326,214 @@ describe('ConversationLog', () => {
     expect(el.scrollTop).toBe(100);
   });
 
-  describe('自分の発言を、その返事を読んでいる間だけ上端に残す（オーナーの確認 12）', () => {
-    type Entry = { target: Element; isIntersecting: boolean; top: number };
-    /** IntersectionObserver の代わり。fire で目印・turn の見え方を知らせる */
-    let io: { options?: IntersectionObserverInit; observed: Element[]; fire: (e: Entry[]) => void };
+  describe('上に消えた自分の発言を、上に重ねた帯に出す（オーナーの確認 12・13）', () => {
+    /** 中身の座標（スクロールしていないときの、一覧の上端からの px）。turn は自分の発言の文で決める */
+    const layout: Record<string, { user: [number, number]; turn: [number, number] }> = {
+      '1 つ目': { user: [0, 40], turn: [0, 400] },
+      '2 つ目': { user: [428, 468], turn: [428, 900] },
+    };
+    const turnText = (el: Element) =>
+      Object.keys(layout).find((t) => el.closest('[data-turn]')?.textContent?.includes(t));
     beforeEach(() => {
-      io = { observed: [], fire: () => {} };
-      vi.stubGlobal(
-        'IntersectionObserver',
-        class {
-          constructor(cb: (entries: unknown[]) => void, options?: IntersectionObserverInit) {
-            io.options = options;
-            io.fire = (entries) =>
-              act(() =>
-                cb(
-                  entries.map((e) => ({
-                    target: e.target,
-                    isIntersecting: e.isIntersecting,
-                    boundingClientRect: { top: e.top },
-                    rootBounds: { top: 8 },
-                  })),
-                ),
-              );
-          }
-          observe(el: Element) {
-            io.observed.push(el);
-          }
-          disconnect() {}
-        },
-      );
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const scroll = screen.queryByRole('log')?.scrollTop ?? 0;
+        const rect = (top: number, bottom: number) =>
+          ({ top: top - scroll, bottom: bottom - scroll }) as DOMRect;
+        const text = turnText(this);
+        const box = text ? layout[text] : undefined;
+        if (box && this.hasAttribute('data-turn-user')) return rect(...box.user);
+        if (box && this.hasAttribute('data-turn')) return rect(...box.turn);
+        return { top: 0, bottom: 0 } as DOMRect;
+      });
     });
-    afterEach(() => {
-      vi.restoreAllMocks();
-      vi.unstubAllGlobals();
-    });
-    const item = (text: string) => screen.getByText(text).closest('[role="listitem"]');
-    const turn = (text: string) => screen.getByText(text).closest('[data-turn]') as HTMLElement;
-    const anchor = (text: string) => turn(text).querySelector('[data-turn-anchor]') as HTMLElement;
-    const rest = (text: string) => turn(text).querySelector('[data-turn-rest]') as HTMLElement;
+    afterEach(() => vi.restoreAllMocks());
     const sized = () => {
       const el = log();
       Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
       Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
       return el;
     };
-    /** turn の目印が上端を過ぎ、turn そのものは見えている（= その turn の自分の発言が貼り付いている） */
-    const stickTurn = (text: string) =>
-      io.fire([
-        { target: anchor(text), isIntersecting: false, top: -40 },
-        { target: turn(text), isIntersecting: true, top: -40 },
-      ]);
-
-    it('会話は turn（自分の発言＋返事）ごとの要素に分かれ、すべての turn の自分の発言が sticky top-0', () => {
-      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
-      expect(turn('1 つ目')).not.toBe(turn('2 つ目'));
-      expect(turn('はい')).toBe(turn('1 つ目'));
-      expect(turn('どうぞ')).toBe(turn('2 つ目'));
-      for (const text of ['1 つ目', '2 つ目']) {
-        expect(item(text)).toHaveClass('sticky', 'top-0');
-        // sticky は自分の turn の中だけで効く（turn の直接の子）
-        expect(item(text)?.parentElement).toBe(turn(text));
-      }
-      for (const text of ['はい', 'どうぞ']) expect(item(text)).not.toHaveClass('sticky');
-      // turn のまとまりは読み上げの区切りにしない
-      expect(turn('1 つ目')).toHaveAttribute('role', 'none');
-      expect(within(log()).getAllByRole('listitem')).toHaveLength(4);
-    });
-
-    it('送ったときに一番上へ動かす空き（spacer）や最後の発言だけの目印は作らない。一番下（新しい返事）を見せる', () => {
-      const first = [user('1 つ目'), jarvis('はい')];
-      const { rerender } = render(<ConversationLog messages={first} full onPick={vi.fn()} />);
-      const el = sized();
-      // 上を読んでいても、自分で送ったら一番下へ
-      el.scrollTop = 100;
+    const scrollTo = (top: number) => {
+      const el = log();
+      el.scrollTop = top;
       fireEvent.scroll(el);
-      rerender(<ConversationLog messages={[...first, user('2 つ目')]} full onPick={vi.fn()} />);
-      expect(el.scrollTop).toBe(2000);
-      expect(log().querySelector('[data-spacer]')).toBeNull();
-      expect(log().querySelector('[data-sticky-anchor]')).toBeNull();
-      // 一番下を見ていれば、返事にも付いていく
-      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2400 });
-      rerender(
-        <ConversationLog
-          messages={[...first, user('2 つ目'), jarvis('長い返事')]}
-          full
-          onPick={vi.fn()}
-        />,
-      );
-      expect(el.scrollTop).toBe(2400);
+    };
+    const head = () => screen.queryByTestId('log-head');
+    const items = () => within(log()).getAllByRole('listitem');
+
+    it('上に出す turn は、自分の発言が上端より上へ消え、返事はまだ見えている turn のうちいちばん下のもの', () => {
+      const boxes = [
+        { key: 'a', userBottom: -300, turnBottom: -10 },
+        { key: 'b', userBottom: -20, turnBottom: 200 },
+        { key: 'c', userBottom: 240, turnBottom: 500 },
+      ];
+      expect(headTurn(boxes)).toBe('b');
+      // 自分の発言がまだ見えている（下端が上端より下）なら出さない
+      expect(headTurn([{ key: 'b', userBottom: 5, turnBottom: 200 }])).toBeNull();
+      // turn ごと上へ消えたら出さない
+      expect(headTurn([{ key: 'a', userBottom: -300, turnBottom: 0 }])).toBeNull();
     });
 
-    it('貼り付きは turn ごとに、各 turn の先頭の目印と turn を IntersectionObserver で見て決める（上 8px 内側）', () => {
+    it('会話は turn ごとの要素に分かれ、流れの中の自分の発言は sticky にしない', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const turnOf = (t: string) => screen.getByText(t).closest('[data-turn]');
+      expect(turnOf('1 つ目')).not.toBe(turnOf('2 つ目'));
+      expect(turnOf('はい')).toBe(turnOf('1 つ目'));
+      expect(turnOf('1 つ目')).toHaveAttribute('role', 'none');
+      for (const el of items()) expect(el).not.toHaveClass('sticky');
+    });
+
+    it('自分の発言が上へ消えたら上の帯に出す。そのとき流れの中の要素の class は 1 つも変えない（配置がずれない）', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      sized();
+      scrollTo(0);
+      expect(head()).toBeNull();
+      const before = items().map((el) => el.className);
+      const bubbles = ['1 つ目', '2 つ目'].map((t) => screen.getByText(t).className);
+      // 1 つ目の返事を読んでいる（1 つ目の発言は上へ消えた）
+      scrollTo(100);
+      expect(within(head() as HTMLElement).getByText('1 つ目')).toHaveClass('line-clamp-2');
+      expect(items().map((el) => el.className)).toEqual(before);
+      expect(['1 つ目', '2 つ目'].map((t) => within(log()).getByText(t).className)).toEqual(
+        bubbles,
+      );
+      // 2 つ目の turn に入ったら、2 つ目に替わる
+      scrollTo(500);
+      expect(within(head() as HTMLElement).getByText('2 つ目')).toBeInTheDocument();
+      expect(within(head() as HTMLElement).queryByText('1 つ目')).toBeNull();
+      // 帯はスクロールの領域の外（流れに入らない）
+      expect(log().contains(head())).toBe(false);
+    });
+
+    it('帯は会話の列の幅のガラスの面で、下端に左右が溶ける 1px の線。押せるのは発言の部分だけ', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      sized();
+      scrollTo(100);
+      const band = head()?.firstElementChild;
+      expect(head()).toHaveClass('pointer-events-none', 'absolute', 'top-0');
+      expect(band).toHaveClass('jv-glass', 'max-w-chat', 'w-full', 'justify-end');
+      expect(band).toHaveClass(
+        'after:h-px',
+        'after:bg-linear-to-r',
+        'after:from-transparent',
+        'after:via-sky-400/20',
+        'after:to-transparent',
+      );
+      const back = screen.getByRole('button', { name: 'この発言の位置へ戻る' });
+      expect(back).toHaveClass('pointer-events-auto', 'bg-sky-500/15', 'rounded-field');
+      expect(back).toHaveAttribute('title', '1 つ目');
+    });
+
+    it('帯を出している間は、一覧の上端のぼかしの代わりに帯の下を溶かす（data-head と --jv-head）', () => {
       render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
       const el = sized();
-      expect(io.options?.root).toBe(el);
-      expect(io.options?.rootMargin).toBe('-8px 0px 0px 0px');
-      expect(io.observed).toEqual(
-        expect.arrayContaining([
-          anchor('1 つ目'),
-          turn('1 つ目'),
-          anchor('2 つ目'),
-          turn('2 つ目'),
-        ]),
-      );
-      // 最初は元の位置に見えている（ふつうの見た目）
-      io.fire([
-        { target: anchor('1 つ目'), isIntersecting: true, top: 100 },
-        { target: turn('1 つ目'), isIntersecting: true, top: 100 },
-      ]);
-      expect(item('1 つ目')).not.toHaveAttribute('data-stuck');
-      expect(screen.getByText('1 つ目').closest('p')).toHaveClass('jv-glass-flat');
-      // 1 つ目の返事を読んでいる: 1 つ目だけが貼り付く
-      stickTurn('1 つ目');
-      expect(item('1 つ目')).toHaveAttribute('data-stuck');
-      expect(item('2 つ目')).not.toHaveAttribute('data-stuck');
-      // 次の turn が来て 1 つ目の turn が上へ消えたら押し出され、2 つ目が貼り付く
-      io.fire([{ target: turn('1 つ目'), isIntersecting: false, top: -500 }]);
-      expect(item('1 つ目')).not.toHaveAttribute('data-stuck');
-      stickTurn('2 つ目');
-      expect(item('2 つ目')).toHaveAttribute('data-stuck');
-      expect(item('1 つ目')).not.toHaveAttribute('data-stuck');
+      scrollTo(100);
+      expect(el).toHaveAttribute('data-head');
+      expect(el).not.toHaveAttribute('data-fade-top');
+      expect(el.style.getPropertyValue('--jv-head')).toMatch(/^\d+px$/);
+      expect(el).toHaveAttribute('data-fade-bottom');
+      scrollTo(0);
+      expect(el).not.toHaveAttribute('data-head');
     });
 
-    it('貼り付いている間はガラスの面・2 行で省略し、押すと元の位置（目印）へ戻る', async () => {
+    it('帯の発言を押すと、その発言のもとの位置へ戻る', async () => {
       vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
         this: HTMLElement,
       ) {
-        return this.hasAttribute('data-turn-anchor') ? 600 : 50;
+        if (this.hasAttribute('data-turn')) return turnText(this) === '2 つ目' ? 428 : 0;
+        return 0;
       });
       render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
-      const el = sized();
-      el.scrollTop = 800;
-      fireEvent.scroll(el);
-      stickTurn('2 つ目');
-      const bubble = screen.getByText('2 つ目').closest('p');
-      expect(bubble).toHaveClass('jv-glass', 'hover:border-sky-300/60');
-      expect(bubble).not.toHaveClass('jv-glass-flat');
-      expect(screen.getByText('2 つ目')).toHaveClass('line-clamp-2');
-      const back = screen.getByRole('button', { name: 'この発言の位置へ戻る' });
-      expect(back).toHaveAttribute('title', '2 つ目');
-      await userEvent.click(back);
-      // 上の余白 8px を残して目印を上端に（貼り付いた発言のずれた位置は使わない）
-      expect(el.scrollTop).toBe(592);
-      expect(item('2 つ目')).not.toHaveAttribute('data-stuck');
-      expect(
-        screen.queryByRole('button', { name: 'この発言の位置へ戻る' }),
-      ).not.toBeInTheDocument();
+      sized();
+      scrollTo(500);
+      await userEvent.click(screen.getByRole('button', { name: 'この発言の位置へ戻る' }));
+      // 上の余白 8px を残して、発言のもとの位置を上端に
+      expect(log().scrollTop).toBe(420);
+      expect(head()).toBeNull();
+    });
+  });
+
+  describe('一番下に付いていく（オーナーの確認 13）', () => {
+    let notify: () => void = () => {};
+    beforeEach(() => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(cb: () => void) {
+            notify = cb;
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const size = (el: HTMLElement, height: number, client = 300) => {
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: height });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: client });
+    };
+
+    it('上へのホイールで、すぐ付いていくのをやめる（中身が伸びても一番下へ戻さない）', () => {
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
+      const el = log();
+      size(el, 1000);
+      act(() => notify());
+      expect(el.scrollTop).toBe(1000);
+      fireEvent.wheel(el, { deltaY: -40 });
+      size(el, 1200);
+      act(() => notify());
+      expect(el.scrollTop).toBe(1000);
     });
 
-    it('ぼかしは貼り付いた発言の下（その turn の返事の上端）に出し、発言そのものと一覧の上端はぼかさない', () => {
-      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
-      const el = sized();
-      el.scrollTop = 800;
+    it('一番下から 4px より上へ少しだけ動かしても、一番下へ戻さない（中身が画面より少しだけ高いとき）', () => {
+      expect(BOTTOM_PX).toBe(4);
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
+      const el = log();
+      // 見える高さ 300、中身 320（一番下は 20）
+      size(el, 320);
+      act(() => notify());
+      el.scrollTop = 10;
       fireEvent.scroll(el);
-      expect(el).toHaveAttribute('data-fade-top');
-      expect(rest('2 つ目')).not.toHaveAttribute('data-cut');
-      stickTurn('2 つ目');
-      // 返事のまとまりに mask（発言の下端の位置 --jv-cut から 28px で溶かす）。発言は返事のまとまりの外
-      expect(rest('2 つ目')).toHaveClass('jv-turn-rest');
-      expect(rest('2 つ目')).toHaveAttribute('data-cut');
-      expect(rest('2 つ目').style.getPropertyValue('--jv-cut')).toMatch(/^\d+px$/);
-      expect(rest('2 つ目').contains(item('2 つ目'))).toBe(false);
-      expect(rest('1 つ目')).not.toHaveAttribute('data-cut');
-      // 一覧の上端の mask は付けない（貼り付いた発言を消さない）。下端のぼかしは残す（入力欄の上で溶ける）
-      expect(el).not.toHaveAttribute('data-fade-top');
-      expect(el).toHaveAttribute('data-fade-bottom');
-      // 貼り付いていなければ、今までどおり一覧の上端のぼかし
-      io.fire([{ target: anchor('2 つ目'), isIntersecting: true, top: 100 }]);
-      expect(rest('2 つ目')).not.toHaveAttribute('data-cut');
-      expect(el).toHaveAttribute('data-fade-top');
+      act(() => notify());
+      expect(el.scrollTop).toBe(10);
+    });
+
+    it('自分で一番下から 4px 以内に戻ったら、また付いていく', () => {
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
+      const el = log();
+      size(el, 1000);
+      el.scrollTop = 400;
+      fireEvent.scroll(el);
+      el.scrollTop = 697;
+      fireEvent.scroll(el);
+      size(el, 1300);
+      act(() => notify());
+      expect(el.scrollTop).toBe(1300);
+    });
+
+    it('上へのキー（↑・PageUp・Home）でも付いていくのをやめる', () => {
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
+      const el = log();
+      size(el, 1000);
+      act(() => notify());
+      fireEvent.keyDown(el, { key: 'PageUp' });
+      size(el, 1200);
+      act(() => notify());
+      expect(el.scrollTop).toBe(1000);
+    });
+
+    it('自分の発言を送ったら、一番下を見せる', () => {
+      const first = [user('1 つ目'), jarvis('はい')];
+      const { rerender } = render(<ConversationLog messages={first} full onPick={vi.fn()} />);
+      const el = log();
+      size(el, 1000);
+      el.scrollTop = 100;
+      fireEvent.scroll(el);
+      size(el, 1100);
+      rerender(<ConversationLog messages={[...first, user('2 つ目')]} full onPick={vi.fn()} />);
+      expect(el.scrollTop).toBe(1100);
     });
   });
 

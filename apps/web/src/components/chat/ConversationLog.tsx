@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Message } from '@/lib/chat';
 import { AssistantReply } from './AssistantReply';
 
@@ -14,12 +14,15 @@ export const SUGGESTIONS = [
   '忙しい週の乗り切り方は？',
 ];
 
-/** 一番下からこの距離（px）より上を読んでいるときは、新しい発言が来ても動かさない */
-const STICK_PX = 48;
+/**
+ * 一番下に付いていくのを再開する距離（px）。自分で一番下から 4px 以内に戻ったときだけ再開する（オーナーの確認 13）。
+ * 前は 48px で「一番下にいる」と見なしていたため、上への小さなスクロールが一番下へ戻されていた
+ */
+export const BOTTOM_PX = 4;
 /** 一覧の上の余白（pt-2） */
 const PAD_TOP = 8;
-/** 上端に貼り付いている自分の発言の下の薄い影 */
-const STUCK_SHADOW = 'shadow-[0_8px_16px_-8px_rgb(0_0_0/0.6)]';
+/** 上へのスクロールに当たるキー */
+const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
 
 type Props = {
   messages: Message[];
@@ -50,6 +53,17 @@ export function toTurns(messages: Message[]): Turn[] {
   return turns;
 }
 
+/** turn の位置（スクロールの領域の上端からの px。上が負） */
+export type TurnBox = { key: string; userBottom: number; turnBottom: number };
+
+/**
+ * 上に出す発言の turn を決める（オーナーの確認 13）。自分の発言が上端より上へ消え、その turn の返事はまだ見えている
+ * turn のうち、いちばん下のもの。なければ null
+ */
+export function headTurn(boxes: TurnBox[], viewTop = 0): string | null {
+  return boxes.findLast((b) => b.userBottom <= viewTop && b.turnBottom > viewTop)?.key ?? null;
+}
+
 /**
  * 発言 1 件の見た目（普通のチャットに近い形。オーナーの確認 2）。
  * 自分の発言はいつも右寄せの色付きの面、JARVIS の返答はいつも左寄せ。字幕の形では、最新の返答だけ少し大きく
@@ -61,7 +75,7 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
     return {
       item: `flex min-w-0 flex-col items-end ${fade}`,
       // 平らなガラスの面（ぼかしなし。発言が多くても重くならない）に水色を薄く重ねる（オーナーの確認 3）
-      text: 'jv-glass-flat max-w-4/5 rounded-field border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100',
+      text: USER_BUBBLE,
     };
   }
   return {
@@ -70,6 +84,8 @@ function itemClass(message: Message, lead: boolean, dim: boolean) {
     text: `w-full max-w-full text-slate-100 ${lead ? 'text-lead wide:text-body' : 'text-body'}`,
   };
 }
+const USER_BUBBLE =
+  'jv-glass-flat max-w-4/5 rounded-field border border-sky-400/30 bg-sky-500/15 px-4 py-2 text-body text-slate-100';
 
 /**
  * 発言の上の間隔（オーナーの確認 3）。同じ話し手が続くときは 20px、話し手が替わるときは 28px。
@@ -82,74 +98,77 @@ function gapBefore(prev: Message | undefined, message: Message): string {
 
 /**
  * 会話の一覧（U-5）。字幕と全文を 1 つにまとめ、スクロールする場所はここだけ。
- * 発言は「自分の発言＋返事」の turn ごとにまとめ、各 turn の自分の発言を sticky（上端 0）にする（オーナーの確認 12）。
- * sticky は自分の turn の中でだけ効くので、返事が見えている間だけ上に残り、次の turn が来たら押し出される。
+ * 発言は「自分の発言＋返事」の turn ごとにまとめる。返事を読んでいる間に自分の発言が上へ消えたら、
+ * スクロールの領域の上に重ねた帯（ヘッダー）にその発言を出す（オーナーの確認 12・13）。
+ * 流れの中の発言の見た目・高さは一切変えない（変えると配置がずれ、スクロールがつっかえる。確認 13）。
  * 発言の要素は key を保ち、字幕の形かどうかは class だけで切り替える（前の発言を読み直させない。R-E3）
  */
 export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  /** 一番下を見ているか（見ていれば、新しい発言が来たら一番下へ動かす） */
+  const headRef = useRef<HTMLDivElement>(null);
+  /** 一番下に付いていくか（上へ動かしたらすぐ外し、一番下から 4px 以内に戻ったら再開。確認 13） */
   const stick = useRef(true);
-  /** 上端に貼り付いている自分の発言の turn（IntersectionObserver が決める） */
-  const stuckRef = useRef<string | null>(null);
+  /** 位置の計算を 1 フレームに 1 回に間引く（次のフレームを待っているか） */
+  const pending = useRef(false);
 
   const lastUserIndex = messages.findLastIndex((m) => m.role === 'user');
   const lastUserId = messages[lastUserIndex]?.id;
   /** 最後に見た自分の発言（新しく送ったら一番下を見せる） */
   const seenUser = useRef(lastUserId);
 
-  /** 上・下に続きがあるか（その側の端だけぼかす。確認 7）と、貼り付いている turn（確認 12） */
-  const [view, setView] = useState<{ top: boolean; bottom: boolean; stuck: string | null }>({
+  /** 上・下に続きがあるか（その側の端だけぼかす。確認 7）と、上の帯に出している turn（確認 13） */
+  const [view, setView] = useState<{ top: boolean; bottom: boolean; head: string | null }>({
     top: false,
     bottom: false,
-    stuck: null,
+    head: null,
   });
-  /**
-   * 貼り付いた発言の下に見えている返事の上端をぼかす（オーナーの確認 12）。返事のまとまりに mask を付け、
-   * 発言の下端から 28px で背景へ溶かす。発言そのもの（mask の外の兄弟）はぼかさず、ガラスのぼかしも効く
-   */
-  const placeCut = useCallback((el: HTMLElement) => {
-    for (const rest of el.querySelectorAll<HTMLElement>('[data-turn-rest][data-cut]')) {
-      if (rest.dataset.turnRest !== stuckRef.current) {
-        rest.removeAttribute('data-cut');
-        rest.style.removeProperty('--jv-cut');
-      }
+  /** スクロールの位置から、上下のぼかしと上の帯に出す turn を決める（読むだけ。レイアウトは変えない） */
+  const measure = useCallback((el: HTMLElement) => {
+    const viewTop = el.getBoundingClientRect().top;
+    const boxes: TurnBox[] = [];
+    for (const turn of el.querySelectorAll<HTMLElement>('[data-turn]')) {
+      const key = turn.dataset.turn ?? '';
+      const user = turn.querySelector<HTMLElement>('[data-turn-user]');
+      if (!user) continue;
+      boxes.push({
+        key,
+        userBottom: user.getBoundingClientRect().bottom - viewTop,
+        turnBottom: turn.getBoundingClientRect().bottom - viewTop,
+      });
     }
-    const id = stuckRef.current;
-    if (!id) return;
-    const rest = el.querySelector<HTMLElement>(`[data-turn-rest="${id}"]`);
-    const msg = el.querySelector<HTMLElement>(`[data-turn-user="${id}"]`);
-    if (!rest || !msg) return;
-    const cut = Math.max(0, msg.getBoundingClientRect().bottom - rest.getBoundingClientRect().top);
-    rest.dataset.cut = '';
-    rest.style.setProperty('--jv-cut', `${Math.round(cut)}px`);
+    const head = headTurn(boxes);
+    // 上の帯を出している間は、一覧の上端のぼかしの代わりに帯の下を溶かす（CSS の data-head）
+    const top = el.scrollTop > 1 && head === null;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
+    setView((prev) =>
+      prev.top === top && prev.bottom === bottom && prev.head === head
+        ? prev
+        : { top, bottom, head },
+    );
   }, []);
-  const updateView = useCallback(
+  /** 次のフレームで測る（スクロールのたびに測らない） */
+  const schedule = useCallback(
     (el: HTMLElement) => {
-      const stuck = stuckRef.current;
-      // 発言が貼り付いている間は、一覧の上端のぼかし（mask）を付けない（貼り付いた発言を消さないため）。
-      // 下端のぼかしは残す: 発言の後ろの返事は返事のまとまりの mask で消えているので、ガラスのぼかしが
-      // 透けなくても読みにくくならない（オーナーの確認 12。確認 9 では下端も外していた）
-      const top = el.scrollTop > 1 && !stuck;
-      const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
-      setView((prev) =>
-        prev.top === top && prev.bottom === bottom && prev.stuck === stuck
-          ? prev
-          : { top, bottom, stuck },
-      );
-      placeCut(el);
+      if (pending.current) return;
+      pending.current = true;
+      requestAnimationFrame(() => {
+        pending.current = false;
+        // 消えたあとは測らない
+        if (el.isConnected) measure(el);
+      });
     },
-    [placeCut],
+    [measure],
   );
-  /** 位置を合わせる: 一番下を見ていたら一番下へ。最後にぼかしを決める */
+  /** 位置を合わせる: 一番下に付いていくなら一番下へ。最後に測る */
   const settle = useCallback(
     (el: HTMLElement) => {
       if (stick.current) el.scrollTop = el.scrollHeight;
-      updateView(el);
+      measure(el);
     },
-    [updateView],
+    [measure],
   );
-  // 描画のたびに位置を合わせる。自分の発言を新しく送ったら、一番下（新しい返事）を見せる
+  // 発言が増えた・変わったときだけ位置を合わせる。自分の発言を新しく送ったら、一番下（新しい返事）を見せる
+  // biome-ignore lint/correctness/useExhaustiveDependencies: messages・full は描画後の高さが変わる合図として使う
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -158,7 +177,7 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
       if (lastUserId !== undefined) stick.current = true;
     }
     settle(el);
-  });
+  }, [messages, full, lastUserId, settle]);
   // 描画しなくても高さは変わる（図が描けた・画面の大きさが変わった）。スクロールの領域と中の一覧を見て、
   // 位置とぼかしを合わせ直す（Web デザイナーのレビュー）
   const hasList = messages.length > 0;
@@ -171,81 +190,49 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
     if (list) observer.observe(list);
     return () => observer.disconnect();
   }, [hasList, settle]);
-  // 貼り付いているかは turn ごとに決める: turn の先頭の目印（高さ 0 = 発言のもとの位置）が上端（上の余白 8px の内側）を
-  // 過ぎ、turn そのものはまだ見えているとき。スクロールのたびに位置を測らない
-  const turnKeys = toTurns(messages)
-    .filter((t) => t.user)
-    .map((t) => t.key)
-    .join(' ');
-  useEffect(() => {
+  // 上の帯の高さを、一覧の上端を溶かす位置（--jv-head）にする。帯は流れの外なので、一覧の配置は変わらない
+  useLayoutEffect(() => {
     const el = ref.current;
-    stuckRef.current = null;
-    if (el) updateView(el);
-    if (!el || turnKeys === '' || typeof IntersectionObserver === 'undefined') return;
-    const above = new Map<string, boolean>();
-    const visible = new Map<string, boolean>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const target = entry.target as HTMLElement;
-          const anchor = target.dataset.turnAnchor;
-          const turn = target.dataset.turn;
-          if (anchor !== undefined) {
-            const rootTop = entry.rootBounds?.top ?? el.getBoundingClientRect().top + PAD_TOP;
-            above.set(anchor, !entry.isIntersecting && entry.boundingClientRect.top < rootTop);
-          } else if (turn !== undefined) {
-            visible.set(turn, entry.isIntersecting);
-          }
-        }
-        // 下にある turn ほど後ろに並ぶので、条件に合う最後の turn
-        const keys = turnKeys.split(' ');
-        stuckRef.current = keys.findLast((k) => above.get(k) && visible.get(k)) ?? null;
-        updateView(el);
-      },
-      { root: el, rootMargin: `-${PAD_TOP}px 0px 0px 0px` },
-    );
-    for (const node of el.querySelectorAll('[data-turn-anchor], [data-turn]')) {
-      const key = (node as HTMLElement).dataset.turnAnchor ?? (node as HTMLElement).dataset.turn;
-      if (key && turnKeys.split(' ').includes(key)) observer.observe(node);
-    }
-    return () => observer.disconnect();
-  }, [turnKeys, updateView]);
-  /** 貼り付いた発言を押したら、その発言のもとの位置（目印）へ戻る */
+    if (!el) return;
+    const height = view.head ? (headRef.current?.offsetHeight ?? 0) : 0;
+    el.style.setProperty('--jv-head', `${height}px`);
+  }, [view.head]);
+
+  /** 上へ動かす操作（ホイール・タッチ・キー）があったら、一番下に付いていくのをすぐやめる */
+  const release = () => {
+    stick.current = false;
+  };
+  /** 上の帯の発言を押したら、その発言のもとの位置へ戻る */
   const backTo = (key: string) => {
     const el = ref.current;
-    const anchor = el?.querySelector<HTMLElement>(`[data-turn-anchor="${key}"]`);
-    if (!el || !anchor) return;
-    el.scrollTop = Math.max(0, anchor.offsetTop - PAD_TOP);
-    stick.current = false;
-    // もとの位置に戻れば目印は上端の内側にある（IntersectionObserver の知らせを待たずに外す）
-    stuckRef.current = null;
-    updateView(el);
+    const user = el?.querySelector<HTMLElement>(`[data-turn-user="${key}"]`);
+    const turn = user?.closest<HTMLElement>('[data-turn]');
+    if (!el || !user || !turn) return;
+    release();
+    el.scrollTop = Math.max(0, turn.offsetTop + user.offsetTop - PAD_TOP);
+    measure(el);
   };
 
   // 最新の 1 往復（最後の自分の発言から後ろ）は字幕の形、それより前は上に薄く並べる
   const latestFrom = Math.max(lastUserIndex, 0);
   const indexOf = new Map(messages.map((m, i) => [m.id, i]));
+  const headMessage = view.head ? messages.find((m) => m.id === view.head) : undefined;
 
-  /** 発言 1 件 */
+  /** 発言 1 件（見た目は貼り付きに関係なくいつも同じ） */
   const renderItem = (m: Message, gap: string, turnKey: string) => {
     const i = indexOf.get(m.id) ?? 0;
     const caption = !full && i >= latestFrom;
     const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
     const isUser = m.role === 'user';
-    const stuck = isUser && view.stuck === turnKey;
     const editable = isUser && i === lastUserIndex && onEdit !== undefined;
     return (
-      // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）。
-      // 自分の発言は turn の中で上端に貼り付く（sticky。オーナーの確認 12）
+      // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
       // biome-ignore lint/a11y/useSemanticElements: turn のまとまり（role="none"）を挟むため、ol・li ではなく role で一覧にする
       <div
         key={m.id}
         role="listitem"
         data-turn-user={isUser ? turnKey : undefined}
-        data-stuck={stuck ? '' : undefined}
-        className={`${c.item} ${gap} motion-safe:animate-rise ${
-          isUser ? 'group/msg sticky top-0 z-10' : ''
-        }`}
+        className={`${c.item} ${gap} motion-safe:animate-rise ${isUser ? 'group/msg' : ''}`}
       >
         {m.role === 'assistant' && (
           <span
@@ -256,30 +243,11 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
           </span>
         )}
         {isUser ? (
-          // 自分の発言は書いたままの文字で出す（Markdown にしない）。
-          // 貼り付いている間だけ、ぼかしのあるガラスの面と影にし、2 行で省略。元の位置に見えている間はふつうの見た目
-          <p
-            className={
-              stuck
-                ? `${c.text.replace('jv-glass-flat', 'jv-glass')} ${STUCK_SHADOW} relative hover:border-sky-300/60`
-                : `${c.text} relative`
-            }
-          >
+          // 自分の発言は書いたままの文字で出す（Markdown にしない）
+          <p className={`${c.text} relative`}>
             <span className="sr-only">あなた: </span>
-            <span className={`jv-phrase whitespace-pre-wrap ${stuck ? 'line-clamp-2' : ''}`}>
-              {m.content}
-            </span>
-            {stuck && (
-              <button
-                type="button"
-                aria-label="この発言の位置へ戻る"
-                // 2 行で省略していても、指を乗せれば全文が読める
-                title={m.content}
-                onClick={() => backTo(turnKey)}
-                className="absolute inset-0 cursor-pointer rounded-field"
-              />
-            )}
-            {editable && !stuck && (
+            <span className="jv-phrase whitespace-pre-wrap">{m.content}</span>
+            {editable && (
               // 最後の自分の発言の「編集」（オーナーの確認 9）。吹き出しの左に置き、並びの高さは変えない。
               // マウスを乗せたとき・フォーカスしたときに出し、タッチの端末（hover できない）ではいつも出す
               <button
@@ -300,83 +268,110 @@ export function ConversationLog({ messages, full, onPick, onEdit }: Props) {
   };
 
   return (
-    <div
-      ref={ref}
-      role="log"
-      aria-live="polite"
-      aria-label="会話"
-      // キーボードでもスクロールできるように、一覧にフォーカスを置けるようにする（R-E10）
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: スクロールする領域はキーボードで動かせる必要がある
-      tabIndex={0}
-      data-full={full ? '' : undefined}
-      data-fade-top={view.top ? '' : undefined}
-      data-fade-bottom={view.bottom ? '' : undefined}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
-        updateView(el);
-      }}
-      // 上の余白は 8px（球体との間を詰める。上端のぼかしは続きがあるときだけ。オーナーの確認 7）。
-      // relative: 目印の位置（offsetTop）をこの領域の中で測る
-      className="jv-fade relative flex min-h-0 min-w-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
-    >
-      {messages.length === 0 ? (
-        // 挨拶と例は、空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）。
-        // 2 列では一覧の上下中央（入力欄の分だけ上にずれた中心が、球体の中心とそろう。オーナーの確認 10）
-        <div className="mt-auto flex flex-col items-center gap-4 pb-4 text-center wide:my-auto wide:pb-0">
-          <p className="text-display font-light text-slate-100">何をしましょうか？</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => onPick(s)}
-                className="min-h-11 rounded-field border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
-              >
-                {s}
-              </button>
-            ))}
+    <div className="relative flex min-h-0 min-w-0 grow flex-col">
+      <div
+        ref={ref}
+        role="log"
+        aria-live="polite"
+        aria-label="会話"
+        // キーボードでもスクロールできるように、一覧にフォーカスを置けるようにする（R-E10）
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: スクロールする領域はキーボードで動かせる必要がある
+        tabIndex={0}
+        data-full={full ? '' : undefined}
+        data-fade-top={view.top ? '' : undefined}
+        data-fade-bottom={view.bottom ? '' : undefined}
+        data-head={view.head ? '' : undefined}
+        onWheel={(e) => {
+          if (e.deltaY < 0) release();
+        }}
+        onTouchMove={release}
+        onKeyDown={(e) => {
+          if (UP_KEYS.has(e.key) || (e.key === ' ' && e.shiftKey)) release();
+        }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+          // 一番下から 4px 以内のときだけ付いていく（スクロールバーを引いて上へ動かしたときも外れる）。
+          // 中身が伸びてもスクロールは起きないので、付いていく間は ResizeObserver が一番下へ動かす
+          stick.current = fromBottom <= BOTTOM_PX;
+          schedule(el);
+        }}
+        // 上の余白は 8px（球体との間を詰める。上端のぼかしは続きがあるときだけ。オーナーの確認 7）。
+        // relative: 発言の位置（offsetTop）をこの領域の中で測る
+        className="jv-fade relative flex min-h-0 min-w-0 grow flex-col overflow-y-auto px-4 pt-2 pb-2"
+      >
+        {messages.length === 0 ? (
+          // 挨拶と例は、空いた場所の下（入力欄のすぐ上）にまとめる（オーナーの確認 9）。
+          // 2 列では一覧の上下中央（入力欄の分だけ上にずれた中心が、球体の中心とそろう。オーナーの確認 10）
+          <div className="mt-auto flex flex-col items-center gap-4 pb-4 text-center wide:my-auto wide:pb-0">
+            <p className="text-display font-light text-slate-100">何をしましょうか？</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onPick(s)}
+                  className="min-h-11 rounded-field border border-sky-400/30 bg-surface/80 px-4 text-meta text-slate-200 transition-colors duration-(--motion-fast) ease-standard hover:border-sky-300/60 hover:text-slate-100"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ) : (
-        // biome-ignore lint/a11y/useSemanticElements: turn のまとまり（role="none"）を挟むため、ol ではなく role で一覧にする
-        <div role="list" className="mx-auto mt-auto flex w-full max-w-chat min-w-0 flex-col">
-          {toTurns(messages).map((t) => {
-            const first = t.user ?? t.replies[0];
-            const prev = first ? messages[(indexOf.get(first.id) ?? 0) - 1] : undefined;
-            return (
-              // turn のまとまり（読み上げでは一覧の中の区切りにしない）。間隔は turn が持つ（目印の位置 = 発言のもとの位置）
-              <div
-                key={t.key}
-                role="none"
-                data-turn={t.user ? t.key : undefined}
-                className={`flex min-w-0 flex-col ${first ? gapBefore(prev, first) : ''}`}
-              >
-                {t.user && <div aria-hidden="true" data-turn-anchor={t.key} className="h-0" />}
-                {t.user && renderItem(t.user, '', t.key)}
-                {t.replies.length > 0 && (
-                  // 返事のまとまり。自分の発言が貼り付いている間は、上端（発言の下）を mask で背景へ溶かす
-                  <div
-                    role="none"
-                    data-turn-rest={t.key}
-                    className="jv-turn-rest flex min-w-0 flex-col"
-                  >
-                    {t.replies.map((m, j) =>
-                      renderItem(
-                        m,
-                        j === 0
-                          ? t.user
-                            ? gapBefore(t.user, m)
-                            : ''
-                          : gapBefore(t.replies[j - 1], m),
-                        t.key,
-                      ),
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        ) : (
+          // biome-ignore lint/a11y/useSemanticElements: turn のまとまり（role="none"）を挟むため、ol ではなく role で一覧にする
+          <div role="list" className="mx-auto mt-auto flex w-full max-w-chat min-w-0 flex-col">
+            {toTurns(messages).map((t) => {
+              const first = t.user ?? t.replies[0];
+              const prev = first ? messages[(indexOf.get(first.id) ?? 0) - 1] : undefined;
+              return (
+                // turn のまとまり（読み上げでは一覧の中の区切りにしない）。間隔は turn が持つ
+                <div
+                  key={t.key}
+                  role="none"
+                  data-turn={t.user ? t.key : undefined}
+                  className={`relative flex min-w-0 flex-col ${first ? gapBefore(prev, first) : ''}`}
+                >
+                  {t.user && renderItem(t.user, '', t.key)}
+                  {t.replies.map((m, j) =>
+                    renderItem(
+                      m,
+                      j === 0
+                        ? t.user
+                          ? gapBefore(t.user, m)
+                          : ''
+                        : gapBefore(t.replies[j - 1], m),
+                      t.key,
+                    ),
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {headMessage && view.head && (
+        // 上に消えた自分の発言を出す帯（オーナーの確認 12・13）。スクロールの領域の外に重ねるので、流れの配置は変わらない。
+        // 帯は会話の列の幅いっぱいのガラスの面で、下端に左右が溶ける 1px の線。押せるのは発言の部分だけ
+        <div
+          ref={headRef}
+          data-testid="log-head"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 px-4"
+        >
+          <div className="jv-glass relative mx-auto flex w-full max-w-chat justify-end px-2 py-2 shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-linear-to-r after:from-transparent after:via-sky-400/20 after:to-transparent after:content-['']">
+            <button
+              type="button"
+              aria-label="この発言の位置へ戻る"
+              // 2 行で省略していても、指を乗せれば全文が読める
+              title={headMessage.content}
+              onClick={() => backTo(view.head ?? '')}
+              className={`${USER_BUBBLE} pointer-events-auto cursor-pointer text-left hover:border-sky-300/60`}
+            >
+              <span className="jv-phrase line-clamp-2 whitespace-pre-wrap">
+                {headMessage.content}
+              </span>
+            </button>
+          </div>
         </div>
       )}
     </div>
