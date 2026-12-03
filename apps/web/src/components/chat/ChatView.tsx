@@ -12,6 +12,7 @@ import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import { type Suggester, suggestNext } from '@/lib/suggest';
+import { requestTitle } from '@/lib/title';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
 import { useElementSize } from '../ui/useElementSize';
@@ -38,6 +39,8 @@ type Props = {
   micGuardMs?: number;
   /** 返事のあとの続きの提案を作る関数（今は決まりで作る。あとで AI に替えられる） */
   suggest?: Suggester;
+  /** 最初の発言から、要約した会話の題名を作る（オーナーの確認 11）。作れなければ null。テストではモックを渡す */
+  titleFor?: (conversationId: string, text: string) => Promise<string | null>;
 };
 
 /** モックの音声クライアントは画面ごとに 1 つ */
@@ -52,6 +55,7 @@ export function ChatView({
   voice = defaultVoice,
   micGuardMs = MIC_GUARD_MS,
   suggest = suggestNext,
+  titleFor = (id, text) => requestTitle(id, text),
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),
@@ -77,6 +81,8 @@ export function ChatView({
   const medium = useMediaQuery(MEDIUM_QUERY);
   const menuRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** 題名を AI に頼んだ会話（1 つの会話で 1 回だけ。保存してあった会話も入れる） */
+  const titled = useRef(new Set<string>());
   /** 読み込みが終わった保存先。null の間は保存しない */
   const [store, setStore] = useState<HistoryStore | null>(null);
 
@@ -85,6 +91,8 @@ export function ChatView({
   useEffect(() => {
     const s = history ?? browserHistoryStore();
     const saved = s.load();
+    // 前の会話の題名は作り直さない
+    for (const c of saved) titled.current.add(c.id);
     // 会話の一覧と保存先を同じ描画で反映し、読み込んだ会話を含めた一覧から保存を始める
     setStore(() => s);
     if (saved.length > 0) {
@@ -94,6 +102,25 @@ export function ChatView({
       ]);
     }
   }, [history]);
+
+  // 最初の発言が入った会話は、返事と並行して要約の題名を頼む（オーナーの確認 11）。
+  // 届くまでは最初の発言が仮の題名。届いたら、仮の題名のままのときだけ置き換える。声で話した発言も同じ
+  const titleForRef = useRef(titleFor);
+  titleForRef.current = titleFor;
+  useEffect(() => {
+    for (const c of conversations) {
+      const first = c.messages.find((m) => m.role === 'user');
+      if (!first || titled.current.has(c.id)) continue;
+      titled.current.add(c.id);
+      const provisional = makeTitle(first.content);
+      void titleForRef.current(c.id, first.content).then((title) => {
+        if (title === null) return;
+        setConversations((list) =>
+          list.map((x) => (x.id === c.id && x.title === provisional ? { ...x, title } : x)),
+        );
+      });
+    }
+  }, [conversations]);
 
   // 読み込みが終わってから保存する（開いた直後に空で上書きしない）
   useEffect(() => {

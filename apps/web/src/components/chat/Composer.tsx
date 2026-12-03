@@ -273,7 +273,25 @@ export function Composer({
        * 入力欄（ガラスの面。オーナーの確認 3）とマイクを 1 つの行に並べ、行の幅を会話の列にそろえる（オーナーの確認 9）。
        * マイクは面の外の右隣で、面と縦の中心をそろえる（オーナーの確認 10）。文が複数行に伸びても、送信は下の行
        */}
-      <div className="flex w-full items-center gap-2">
+      <div className="relative flex w-full items-center gap-2">
+        {shownSuggestion && (
+          // キーの案内（広い画面だけ。押しても入れられる）。入力欄の面の外、すぐ上の小さな 1 行で、面の右端にそろえる
+          // （right-14 = マイク 48px ＋ 間 8px。重ねて出し、出し入れで入力欄の位置が動かない。オーナーの確認 11）。
+          // 狭い画面では出さず、入力欄の上のチップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
+          <button
+            type="button"
+            aria-label="提案を入力"
+            onClick={accept}
+            className="absolute right-14 bottom-full mb-1 hidden items-center rounded-chip px-2 py-0.5 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
+          >
+            <kbd className={KEY_CLASS}>→</kbd>
+            {'・'}
+            <kbd className={KEY_CLASS}>Tab</kbd>
+            {'・'}
+            <kbd className={KEY_CLASS}>Enter</kbd>
+            {' のどれかで入力'}
+          </button>
+        )}
         <div className="jv-glass jv-glass-input flex min-w-0 grow items-end gap-1 rounded-field border border-sky-400/35 p-0.5 pl-4 focus-within:border-sky-400/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
           <div className="relative flex min-w-0 grow items-center self-stretch">
             <textarea
@@ -294,14 +312,17 @@ export function Composer({
             />
             {shownSuggestion && (
               <>
-                {/* 入力欄の中の薄い文字（ゴーストテキスト）。タップで入る。読み上げは下の説明で伝える */}
+                {/*
+                 * 入力欄の中の薄い文字（ゴーストテキスト）。読み上げは下の説明で伝える。
+                 * 入力欄と同じ箱に重ね、縦の中心・字の大きさ・左端をプレースホルダーとそろえる（オーナーの確認 11）
+                 */}
                 <span
                   aria-hidden="true"
                   data-testid="suggestion-ghost"
                   // タップは下の入力欄に通す（入力欄をタップしただけで提案が入らないように）
-                  className="pointer-events-none absolute inset-0 truncate py-1 text-body text-slate-400"
+                  className="pointer-events-none absolute inset-0 flex min-w-0 items-center text-body text-slate-400"
                 >
-                  {shownSuggestion}
+                  <span className="truncate">{shownSuggestion}</span>
                 </span>
                 <span id={suggestionId} className="sr-only">
                   {`続きの提案: ${shownSuggestion}（右矢印・Tab・Enter のどれかで入力）`}
@@ -309,23 +330,6 @@ export function Composer({
               </>
             )}
           </div>
-          {shownSuggestion && (
-            // キーの案内（広い画面だけ。押しても入れられる）。狭い画面では入力欄を窮屈にしないよう出さず、
-            // 入力欄の上のチップで入れる。「どれか 1 つ」を押すと分かる文にする（オーナーの確認 7）
-            <button
-              type="button"
-              aria-label="提案を入力"
-              onClick={accept}
-              className="hidden shrink-0 items-center rounded-chip px-2 py-1 text-caption whitespace-nowrap text-slate-400 transition-colors duration-(--motion-fast) ease-standard hover:text-slate-200 md:flex"
-            >
-              <kbd className={KEY_CLASS}>→</kbd>
-              {'・'}
-              <kbd className={KEY_CLASS}>Tab</kbd>
-              {'・'}
-              <kbd className={KEY_CLASS}>Enter</kbd>
-              {' のどれかで入力'}
-            </button>
-          )}
           {stoppable ? (
             <Tooltip label="返事を止める（Esc）">
               {(tip) => (

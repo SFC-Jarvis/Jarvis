@@ -3,6 +3,7 @@
  * 描画は components/chat/MessageMarkdown.tsx。mermaid 本体は必要になったときだけ読み込む
  */
 import type { MermaidConfig } from 'mermaid';
+import { DIAGRAM_FONT_PX } from './diagram';
 
 /** 通すリンクの種類。ほか（javascript:・data:・相対パスなど）は通さない */
 const SAFE_PROTOCOLS = ['http:', 'https:', 'mailto:'];
@@ -92,7 +93,7 @@ export function mermaidConfig(fontFamily: string) {
     themeVariables: {
       darkMode: true,
       fontFamily,
-      fontSize: '13px',
+      fontSize: `${DIAGRAM_FONT_PX}px`,
       background: INK,
       primaryColor: SURFACE,
       primaryTextColor: TEXT,

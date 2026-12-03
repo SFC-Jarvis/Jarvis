@@ -55,3 +55,37 @@ export function diagramMinWidth(svg: string): number | null {
   if (box?.length !== 4 || !Number.isFinite(width) || width <= 0) return null;
   return Math.round(width * DIAGRAM_MIN_SCALE);
 }
+
+/** 図の文字の大きさ（px）。縮小の下限（0.75 倍）でも 12px 以上で読めるようにする（オーナーの確認 11） */
+export const DIAGRAM_FONT_PX = 16;
+
+/** 拡大表示の見え方（transform: translate(x, y) scale(scale)。transform-origin は左上） */
+export type ZoomView = { scale: number; x: number; y: number };
+export type Point = { x: number; y: number };
+
+/** 画面に収まる大きさ（拡大表示を開いたときと「元の大きさ」） */
+export const ZOOM_RESET: ZoomView = { scale: 1, x: 0, y: 0 };
+export const ZOOM_MIN = 0.5;
+export const ZOOM_MAX = 8;
+/** ＋・− ボタン 1 回の倍率 */
+export const ZOOM_STEP = 1.25;
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** 指した点（拡大表示の枠の中の座標）を動かさずに、倍率を factor 倍にする */
+export function zoomAt(view: ZoomView, factor: number, point: Point): ZoomView {
+  const scale = clamp(view.scale * factor, ZOOM_MIN, ZOOM_MAX);
+  const k = scale / view.scale;
+  if (k === 1) return view;
+  return { scale, x: point.x - (point.x - view.x) * k, y: point.y - (point.y - view.y) * k };
+}
+
+/** ドラッグの分だけ動かす */
+export function panBy(view: ZoomView, dx: number, dy: number): ZoomView {
+  return { ...view, x: view.x + dx, y: view.y + dy };
+}
+
+/** ホイールの回した量（deltaY。下へ回すと正）を倍率に変える */
+export function wheelFactor(deltaY: number): number {
+  return Math.exp(-deltaY * 0.0015);
+}

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DIAGRAM_FONT_PX } from './diagram';
 import {
   createMermaidLoader,
   diagramMinHeight,
@@ -100,7 +101,8 @@ describe('mermaidConfig（図の設定）', () => {
     expect(config.securityLevel).toBe('strict');
     expect(config.theme).toBe('base');
     expect(config.fontFamily).toBe('system-ui');
-    expect(config.themeVariables.fontFamily).toBe('system-ui');
+    expect(config.themeVariables.fontFamily).toBe('system-ui'); // 縮小の下限（0.75 倍）でも 12px 以上で読める大きさ（オーナーの確認 11）
+    expect(config.themeVariables.fontSize).toBe(`${DIAGRAM_FONT_PX}px`);
   });
 
   it('テーマの色は画面の色（globals.css の背景・面・状態の色）と同じ', () => {

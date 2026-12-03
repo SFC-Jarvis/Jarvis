@@ -66,10 +66,12 @@ const setup = (
   idPrefix = 'id',
   voice: VoiceClient = fakeVoice().client,
   suggest: (reply: string, sentByUser: string[]) => string | null = () => null,
+  titleFor: (conversationId: string, text: string) => Promise<string | null> = async () => null,
 ) => {
   let n = 0;
   return render(
     <ChatView
+      titleFor={titleFor}
       suggest={suggest}
       sendMessage={sendMessage}
       history={history}
@@ -794,6 +796,66 @@ describe('ChatView', () => {
     for (const [list] of save.mock.calls) {
       expect(list.map((c) => c.id)).toContain('old');
     }
+  });
+
+  describe('会話の題名（オーナーの確認 11）', () => {
+    const titleIn = (name: RegExp) => within(history()).queryByRole('button', { name });
+
+    it('最初の発言を仮の題名にし、返事と並行して要約の題名を頼み、届いたら置き換える', async () => {
+      const chatReply = deferredSender();
+      let give: (t: string | null) => void = () => {};
+      const titleFor = vi.fn(
+        (_id: string, _text: string) => new Promise<string | null>((res) => (give = res)),
+      );
+      setup(chatReply.send, undefined, 'id', undefined, undefined, titleFor);
+      await userEvent.type(box(), '明日のレポートの進め方を相談したい{Enter}');
+      // 返事を待たずに頼む（並行）
+      expect(titleFor).toHaveBeenCalledWith('id1', '明日のレポートの進め方を相談したい');
+      expect(titleIn(/明日のレポートの進め方を相談したい/)).toBeInTheDocument();
+      await act(async () => give('レポートの相談'));
+      expect(titleIn(/レポートの相談/)).toBeInTheDocument();
+      expect(titleIn(/明日のレポート/)).not.toBeInTheDocument();
+      // 2 つ目の発言では頼まない（1 つの会話で 1 回だけ）
+      await act(async () => chatReply.resolve('はい'));
+      await userEvent.type(box(), '2 つ目{Enter}');
+      expect(titleFor).toHaveBeenCalledTimes(1);
+    });
+
+    it('題名が届かなければ（失敗・時間切れ・モック）、仮の題名のまま', async () => {
+      const titleFor = vi.fn(async () => null);
+      setup(vi.fn().mockResolvedValue('はい'), undefined, 'id', undefined, undefined, titleFor);
+      await userEvent.type(box(), '買い物リストを作って{Enter}');
+      await within(latest()).findByText('はい');
+      expect(titleIn(/買い物リストを作って/)).toBeInTheDocument();
+    });
+
+    it('直して送り直しても、題名を頼むのは 1 回だけ', async () => {
+      const titleFor = vi.fn(async () => null);
+      setup(vi.fn().mockResolvedValue('はい'), undefined, 'id', undefined, undefined, titleFor);
+      await userEvent.type(box(), '1 つ目{Enter}');
+      await within(latest()).findByText('はい');
+      await userEvent.click(screen.getByRole('button', { name: '編集' }));
+      await userEvent.type(box(), 'を直した{Enter}');
+      await within(latest()).findByText('はい');
+      expect(titleFor).toHaveBeenCalledTimes(1);
+    });
+
+    it('保存してあった前の会話の題名は頼まない', async () => {
+      const titleFor = vi.fn(async () => null);
+      const h = memoryHistory([
+        {
+          id: 'old',
+          title: '前の会話',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+          messages: [
+            { id: 'm', role: 'user', content: '前の会話', createdAt: '2026-12-01T10:00:00.000Z' },
+          ],
+        },
+      ]);
+      setup(vi.fn(), h.store, 'id', undefined, undefined, titleFor);
+      await within(history()).findByRole('button', { name: /前の会話/ });
+      expect(titleFor).not.toHaveBeenCalled();
+    });
   });
 
   describe('声で話す', () => {

@@ -439,9 +439,26 @@ describe('Composer', () => {
       expect(hint).toHaveClass('rounded-chip');
       // 狭い画面では入力欄を窮屈にしないよう、案内のボタンを出さない
       expect(hint).toHaveClass('hidden', 'md:flex');
+      // 案内は入力欄の面の外（すぐ上の小さな 1 行・右寄せ）。面の中は提案の薄い文字だけ（オーナーの確認 11）
+      expect(hint.closest('.jv-glass-input')).toBeNull();
+      expect(hint).toHaveClass('absolute', 'bottom-full', 'text-caption');
       expect(hint).not.toHaveTextContent('タップで入力');
       await userEvent.click(hint);
       expect(box()).toHaveValue(SUGGESTION);
+    });
+
+    it('提案の薄い文字は、プレースホルダーと同じ高さ・同じ字の大きさ・同じ左端（オーナーの確認 11）', () => {
+      render(<Harness onSend={vi.fn()} suggestion={SUGGESTION} />);
+      const g = ghost() as HTMLElement;
+      // 入力欄と同じ箱に重ね、縦の中心をそろえる（入力欄も行の中で縦の中心）
+      expect(g).toHaveClass('absolute', 'inset-0', 'flex', 'items-center');
+      expect(g.parentElement).toBe(box().parentElement);
+      expect(box().parentElement).toHaveClass('items-center');
+      // 字の大きさ・左の余白は入力欄と同じ（どちらも左の余白なし）
+      expect(g).toHaveClass('text-body');
+      expect(box()).toHaveClass('text-body');
+      expect(g.className).not.toMatch(/(?:^|\s)p[lx]-/);
+      expect(g.querySelector('.truncate')).toHaveTextContent(SUGGESTION);
     });
 
     it('入力欄をタップしただけでは提案は入らない（薄い文字はタップを受けない）', async () => {

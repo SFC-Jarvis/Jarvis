@@ -1,4 +1,15 @@
-import { DIAGRAM_MIN_SCALE, diagramMinWidth, stripMermaidStyles } from './diagram';
+import {
+  DIAGRAM_FONT_PX,
+  DIAGRAM_MIN_SCALE,
+  diagramMinWidth,
+  panBy,
+  stripMermaidStyles,
+  wheelFactor,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  ZOOM_RESET,
+  zoomAt,
+} from './diagram';
 
 describe('stripMermaidStyles', () => {
   it('style・classDef・class・linkStyle の行を取り除き、ほかの行はそのまま残す', () => {
@@ -55,5 +66,36 @@ describe('diagramMinWidth', () => {
   it('viewBox がない・読めないときは下限を付けない', () => {
     expect(diagramMinWidth('<svg width="100%"></svg>')).toBeNull();
     expect(diagramMinWidth('<svg viewBox="0 0 abc 10"></svg>')).toBeNull();
+  });
+});
+
+describe('拡大表示の計算（オーナーの確認 11）', () => {
+  it('指した点を動かさずに拡大する（transform-origin は左上）', () => {
+    const v = zoomAt(ZOOM_RESET, 2, { x: 100, y: 50 });
+    expect(v).toEqual({ scale: 2, x: -100, y: -50 });
+    // 指した点（100, 50）にあった図の点は、拡大後も同じ位置: 100 = x + 100 × 2
+    expect(v.x + 100 * v.scale).toBe(100);
+  });
+
+  it('倍率は ZOOM_MIN〜ZOOM_MAX に収める', () => {
+    expect(zoomAt(ZOOM_RESET, 100, { x: 0, y: 0 }).scale).toBe(ZOOM_MAX);
+    expect(zoomAt(ZOOM_RESET, 0.01, { x: 0, y: 0 }).scale).toBe(ZOOM_MIN);
+    // 上限で止まったら、位置も動かさない
+    const top = { scale: ZOOM_MAX, x: 10, y: 20 };
+    expect(zoomAt(top, 2, { x: 300, y: 300 })).toEqual(top);
+  });
+
+  it('ドラッグの分だけ動かす', () => {
+    expect(panBy({ scale: 2, x: 10, y: 20 }, 5, -7)).toEqual({ scale: 2, x: 15, y: 13 });
+  });
+
+  it('ホイールの量を倍率に変える（下へ回すと縮小・上へ回すと拡大）', () => {
+    expect(wheelFactor(100)).toBeLessThan(1);
+    expect(wheelFactor(-100)).toBeGreaterThan(1);
+    expect(wheelFactor(0)).toBe(1);
+  });
+
+  it('チャット欄の図の文字は、縮めても 12px 以上（文字 16px × 下限 0.75 倍）', () => {
+    expect(DIAGRAM_FONT_PX * DIAGRAM_MIN_SCALE).toBeGreaterThanOrEqual(12);
   });
 });

@@ -195,6 +195,42 @@ describe('MessageMarkdown', () => {
       expect(screen.getByRole('figure', { name: '図' })).not.toHaveClass('justify-center');
     });
 
+    describe('拡大表示（オーナーの確認 11）', () => {
+      beforeEach(() => {
+        HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+          this.setAttribute('open', '');
+        };
+        HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+          this.removeAttribute('open');
+        };
+      });
+
+      it('図の右上の「拡大」ボタンで全画面に開き、描き直さず同じ SVG を出す。Esc で閉じるとフォーカスはボタンへ戻る', async () => {
+        md('```mermaid\nflowchart LR\n  A --> B\n```');
+        await screen.findByTestId('diagram');
+        const zoom = screen.getByRole('button', { name: '図を拡大' });
+        expect(zoom).toHaveAccessibleDescription('拡大して見る');
+        // 横にスクロールする箱の外（右上に重ねる）
+        expect(screen.getByRole('figure', { name: '図' }).contains(zoom)).toBe(false);
+        await userEvent.click(zoom);
+        const dialog = screen.getByRole('dialog', { name: '図の拡大表示' });
+        expect(within(dialog).getByTestId('diagram')).toBeInTheDocument();
+        expect(fake.render).toHaveBeenCalledTimes(1);
+        await userEvent.keyboard('{Escape}');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(zoom).toHaveFocus();
+      });
+
+      it('図を押しても開き、✕ で閉じる', async () => {
+        md('```mermaid\nflowchart LR\n  A --> B\n```');
+        await userEvent.click(await screen.findByTestId('diagram'));
+        const dialog = screen.getByRole('dialog', { name: '図の拡大表示' });
+        await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '図を拡大' })).toHaveFocus();
+      });
+    });
+
     it('シーケンス図は、描いている間の最低の高さを図の種類に合わせる', () => {
       md('```mermaid\nsequenceDiagram\n  A->>B: やあ\n```');
       expect(screen.getByRole('figure', { name: '図' })).toHaveClass('min-h-60');
