@@ -204,7 +204,14 @@ async function loadOpenPrs(schedule, run, warnings) {
 export async function collectProgress({ run = runCommand, date, now = () => new Date() } = {}) {
   const warnings = [];
   try {
-    await run('git', ['fetch', '--quiet', 'origin']);
+    // フォークから出た PR の先頭コミットは origin のブランチにないので、refs/pull も取ってくる
+    await run('git', [
+      'fetch',
+      '--quiet',
+      'origin',
+      '+refs/heads/*:refs/remotes/origin/*',
+      '+refs/pull/*/head:refs/remotes/origin/pr/*',
+    ]);
   } catch (e) {
     console.error('git fetch に失敗:', errorText(e));
     warnings.push(describeFetchFailure(errorText(e)));
