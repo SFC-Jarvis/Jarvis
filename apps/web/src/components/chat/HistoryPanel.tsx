@@ -164,7 +164,7 @@ export function HistoryPanel({
                 onClick={onNew}
                 className="group/new flex size-11 items-center justify-center rounded-full"
               >
-                <span className="flex size-9 items-center justify-center rounded-full text-sky-300 ring-1 ring-sky-400/30 transition-colors duration-(--motion-fast) ease-standard group-hover/new:bg-sky-400/10">
+                <span className="flex size-9 items-center justify-center rounded-full jv-raise border border-sky-400/30 text-sky-300 group-hover/new:bg-sky-400/10">
                   <svg
                     aria-hidden="true"
                     width="16"
@@ -202,14 +202,14 @@ export function HistoryPanel({
                       type="button"
                       aria-current={active ? 'true' : undefined}
                       onClick={() => onSelect(c.id)}
-                      className={`flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left transition-colors duration-(--motion-fast) ease-standard ${
+                      className={`jv-raise flex min-h-11 flex-col border-l-2 py-2 pr-4 pl-4 text-left ${
                         active
                           ? 'border-l-sky-400 bg-sky-400/10 text-slate-100'
                           : 'border-l-transparent text-slate-300 hover:bg-white/5'
                       }`}
                     >
                       <span className="truncate text-meta">{c.title}</span>
-                      <span className="text-caption text-slate-400">
+                      <span className="font-mono text-caption tracking-mono text-slate-400 tabular-nums">
                         {formatUpdatedAt(c.updatedAt, now)}
                       </span>
                     </button>

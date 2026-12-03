@@ -158,7 +158,7 @@ export function Composer({
                 className="group/send -my-1 flex size-11 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {/* 強いグラデーションはやめ、JARVIS の水色に上端の細い光の線（オーナーの確認 3） */}
-                <span className="flex size-9 items-center justify-center rounded-full bg-sky-400 text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.4)] transition-opacity duration-(--motion-fast) ease-standard group-hover/send:opacity-90">
+                <span className="flex size-9 items-center justify-center rounded-full jv-raise bg-sky-400 text-ink group-hover/send:opacity-90">
                   <Icon kind="send" />
                 </span>
               </button>
@@ -168,7 +168,7 @@ export function Composer({
         {/* 録音の経過時間はマイクの左に横並び。幅をいつも確保し、出し入れで入力欄が動かないようにする */}
         <span
           data-testid="mic-elapsed"
-          className="w-9 shrink-0 text-right font-mono text-caption text-emerald-300"
+          className="w-10 shrink-0 text-right font-mono text-caption tracking-mono text-emerald-300 tabular-nums"
         >
           {kind === 'listening' ? formatElapsed(elapsed) : ''}
         </span>
@@ -186,7 +186,7 @@ export function Composer({
               className="group/mic relative flex shrink-0 flex-col items-center rounded-full disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-wait"
             >
               <span
-                className={`relative flex size-13 items-center justify-center rounded-full border transition-colors duration-(--motion-base) ease-standard ${MIC_CLASS[kind]}`}
+                className={`relative flex size-13 items-center justify-center jv-raise rounded-full border [--jv-raise-color-duration:var(--motion-base)] ${MIC_CLASS[kind]}`}
               >
                 {kind === 'listening' && (
                   <span

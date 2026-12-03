@@ -180,14 +180,14 @@ describe('coreTargetSize', () => {
     expect(coreTargetSize(844, 390, false)).toBe(96);
   });
 
-  it('横長は高さの 30% と幅の 28% の小さい方（160〜360px）', () => {
-    expect(coreTargetSize(1366, 768, false)).toBeCloseTo(230.4);
-    expect(coreTargetSize(3840, 2160, false)).toBe(360);
+  it('横長は高さの 35% と幅の 33% の小さい方（190〜420px。オーナーの確認 4 で約 17% 大きく）', () => {
+    expect(coreTargetSize(1366, 768, false)).toBeCloseTo(268.8);
+    expect(coreTargetSize(3840, 2160, false)).toBe(420);
   });
 
-  it('縦長（幅 768px 未満）は高さの 24% と幅の 50% の小さい方（120〜240px）', () => {
-    expect(coreTargetSize(390, 844, false)).toBeCloseTo(195);
-    expect(coreTargetSize(200, 600, false)).toBe(120);
+  it('縦長（幅 768px 未満）は高さの 28% と幅の 58% の小さい方（140〜280px）', () => {
+    expect(coreTargetSize(390, 844, false)).toBeCloseTo(226.2);
+    expect(coreTargetSize(200, 600, false)).toBe(140);
   });
 });
 
@@ -204,29 +204,45 @@ describe('coreSizeForArea（使える領域に合わせた球体の大きさ）'
     expect(coreSizeForArea({ width: 1200, height: 900 }, { ...layout, compact: true })).toBe(96);
   });
 
-  it('縦長は、入力欄の分を除いた高さの 28% と幅の 50% の小さい方（120〜240px）', () => {
+  it('縦長は、入力欄の分を除いた高さの 33% と幅の 59% の小さい方（140〜280px）', () => {
     const narrow = { ...layout, narrow: true };
     // 390×844 の画面: ヘッダーを除いた本体は 390×788
-    expect(coreSizeForArea({ width: 390, height: 788 }, narrow)).toBe(195);
+    expect(coreSizeForArea({ width: 390, height: 788 }, narrow)).toBe(230);
     // 幅に余裕があれば、入力欄の分を除いた高さで決まる
     expect(coreSizeForArea({ width: 500, height: 788 }, narrow)).toBe(
-      Math.round(0.28 * (788 - COMPOSER_RESERVE)),
+      Math.round(0.33 * (788 - COMPOSER_RESERVE)),
     );
-    expect(coreSizeForArea({ width: 200, height: 500 }, narrow)).toBe(120);
-    expect(coreSizeForArea({ width: 900, height: 2000 }, narrow)).toBe(240);
+    expect(coreSizeForArea({ width: 200, height: 500 }, narrow)).toBe(140);
+    expect(coreSizeForArea({ width: 900, height: 2000 }, narrow)).toBe(280);
   });
 
-  it('横長（2 列でない）は、入力欄の分を除いた高さの 34% と幅の 28% の小さい方（160〜360px）', () => {
-    expect(coreSizeForArea({ width: 1000, height: 700 }, layout)).toBe(211);
-    expect(coreSizeForArea({ width: 680, height: 700 }, layout)).toBe(190);
+  it('横長（2 列でない）は、入力欄の分を除いた高さの 40% と幅の 33% の小さい方（190〜420px）', () => {
+    expect(coreSizeForArea({ width: 1000, height: 700 }, layout)).toBe(248);
+    expect(coreSizeForArea({ width: 680, height: 700 }, layout)).toBe(224);
   });
 
-  it('2 列では、球体の列（本体の 45%）の半分と、高さの 32% の小さい方（160〜360px）', () => {
+  it('2 列では、球体の列（本体の 45%）の 59% と、高さの 38% の小さい方（190〜420px）', () => {
     const wide = { ...layout, wide: true };
-    expect(coreSizeForArea({ width: 1366, height: 712 }, wide)).toBe(228);
+    expect(coreSizeForArea({ width: 1366, height: 712 }, wide)).toBe(271);
     // サイドバーを開いて本体の幅が狭くなると、球体も小さくなる
-    expect(coreSizeForArea({ width: 800, height: 712 }, wide)).toBe(180);
-    expect(coreSizeForArea({ width: 3840, height: 2100 }, wide)).toBe(360);
+    expect(coreSizeForArea({ width: 800, height: 712 }, wide)).toBe(212);
+    expect(coreSizeForArea({ width: 3840, height: 2100 }, wide)).toBe(420);
+  });
+
+  it('390×844・1366×768・1920×1080 で、球体と入力欄・ヘッダーが重ならない（本体に収まる）', () => {
+    // 本体 = 画面からヘッダー 56px を除いた部分。縦長は球体の上下の余白 16px と入力欄を除いて会話の領域が残る
+    const narrowSize = coreSizeForArea({ width: 390, height: 788 }, { ...layout, narrow: true });
+    expect(narrowSize).toBe(230);
+    expect(788 - (narrowSize ?? 0) - 16 - COMPOSER_RESERVE).toBeGreaterThanOrEqual(400);
+    // 2 列は球体の列に入力欄がない。球体と状態の文字（上下の余白 48px・文字 28px）が本体の高さに収まる
+    for (const [w, h, expected] of [
+      [1366, 712, 271],
+      [1920, 1024, 389],
+    ] as const) {
+      const size = coreSizeForArea({ width: w, height: h }, { ...layout, wide: true });
+      expect(size).toBe(expected);
+      expect((size ?? 0) + 48 + 28).toBeLessThanOrEqual(h);
+    }
   });
 });
 

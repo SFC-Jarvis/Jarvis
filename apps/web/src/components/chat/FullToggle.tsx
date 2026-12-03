@@ -26,7 +26,7 @@ export function FullToggle({ open, onToggle }: Props) {
             onClick={onToggle}
             className="group/full flex size-11 items-center justify-center rounded-full"
           >
-            <span className="flex size-8 items-center justify-center rounded-full bg-panel/80 text-sky-300 ring-1 ring-sky-400/30 transition-colors duration-(--motion-fast) ease-standard group-hover/full:bg-sky-400/10">
+            <span className="flex size-8 items-center justify-center rounded-full bg-panel/80 text-sky-300 jv-raise border border-sky-400/30 group-hover/full:bg-sky-400/10">
               <svg
                 aria-hidden="true"
                 width="14"

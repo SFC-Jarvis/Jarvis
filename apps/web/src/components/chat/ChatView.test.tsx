@@ -413,10 +413,10 @@ describe('ChatView', () => {
       const root = container.firstElementChild;
       expect(coreSize(root)).toBe('');
       resize(1000, 700);
-      expect(coreSize(root)).toBe('211px');
+      expect(coreSize(root)).toBe('248px');
       // 記録の列を開いて本体の幅が狭くなると、球体も小さくなる
       resize(680, 700);
-      expect(coreSize(root)).toBe('190px');
+      expect(coreSize(root)).toBe('224px');
     });
 
     it('全文を開いたときは、今までどおり 96px に小さくする', async () => {

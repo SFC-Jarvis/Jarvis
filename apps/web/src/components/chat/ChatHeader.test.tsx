@@ -40,6 +40,12 @@ describe('ChatHeader', () => {
     expect(screen.getByRole('banner')).toHaveClass('border-b', 'border-transparent');
   });
 
+  it('記録の開閉ボタンは立体のボタン（jv-raise）', () => {
+    render(<ChatHeader mode="idle" historyOpen={false} onToggleHistory={vi.fn()} />);
+    const menu = screen.getByRole('button', { name: '会話の記録' });
+    expect(menu.querySelector('.jv-raise')).not.toBeNull();
+  });
+
   it('状態の札を出す（見えるのは球体が小さいときだけ）', () => {
     render(<ChatHeader mode="thinking" historyOpen={false} onToggleHistory={vi.fn()} />);
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');

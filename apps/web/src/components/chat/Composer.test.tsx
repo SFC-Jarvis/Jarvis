@@ -144,7 +144,8 @@ describe('Composer', () => {
       const { rerender } = render(<Harness onSend={vi.fn()} />);
       const slot = screen.getByTestId('mic-elapsed');
       expect(slot).toHaveTextContent('');
-      expect(slot).toHaveClass('w-9', 'shrink-0');
+      // 字間を広げた「10:05」まで入る幅（40px）
+      expect(slot).toHaveClass('w-10', 'shrink-0');
       rerender(<Harness onSend={vi.fn()} voiceState="listening" />);
       expect(screen.getByTestId('mic-elapsed')).toHaveTextContent('0:00');
     });
@@ -193,6 +194,23 @@ describe('Composer', () => {
     expect(screen.getByText('今日の')).toBeInTheDocument();
     expect(screen.getByText('聞き取り中')).toBeInTheDocument();
   });
+  it('送信とマイクは立体のボタン（jv-raise）で、入力欄の文字の字間は広げない', () => {
+    render(<Harness onSend={vi.fn()} />);
+    for (const name of ['送信', '話す']) {
+      expect(screen.getByRole('button', { name }).querySelector('.jv-raise')).not.toBeNull();
+    }
+    expect(box().className).not.toMatch(/tracking-/);
+  });
+
+  it('録音の経過時間は等幅・字間あり・数字の幅をそろえる', () => {
+    render(<Harness onSend={vi.fn()} />);
+    expect(screen.getByTestId('mic-elapsed')).toHaveClass(
+      'font-mono',
+      'tracking-mono',
+      'tabular-nums',
+    );
+  });
+
   it('入力欄は半透明の面（ガラス）で、送信ボタンに強いグラデーションを使わない', () => {
     render(<Harness onSend={vi.fn()} />);
     expect(box().parentElement).toHaveClass('jv-glass', 'jv-glass-input', 'border-sky-400/35');

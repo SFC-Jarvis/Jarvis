@@ -60,8 +60,8 @@ const clamp = (min: number, v: number, max: number) => Math.min(max, Math.max(mi
 export function coreTargetSize(width: number, height: number, compact: boolean): number {
   if (compact || height <= SHORT_MAX_HEIGHT) return COMPACT_SIZE;
   return width < PORTRAIT_MAX_WIDTH
-    ? clamp(120, Math.min(0.24 * height, 0.5 * width), 240)
-    : clamp(160, Math.min(0.3 * height, 0.28 * width), 360);
+    ? clamp(140, Math.min(0.28 * height, 0.58 * width), 280)
+    : clamp(190, Math.min(0.35 * height, 0.33 * width), 420);
 }
 
 /** 本体の下の入力欄（マイク 52px と上下の余白）に取っておく高さ。2 列では球体の下に入力欄がないので使わない */
@@ -73,7 +73,7 @@ const WIDE_COLUMN = 0.45;
 export type CoreArea = { width: number; height: number };
 
 /**
- * 使える領域に合わせた球体の大きさ（CSS の px・整数。オーナーの確認 3）。
+ * 使える領域に合わせた球体の大きさ（CSS の px・整数。オーナーの確認 3。確認 4 で約 17% 大きく）。
  * 画面の幅ではなく本体の大きさで決めるので、記録の列を開閉すると球体も変わる。
  * compact（全文を開いた・高さが低い）は 96px。測れないとき（テスト・サーバー側の描画）は null を返し、
  * globals.css の --core-size（画面の幅と高さからの計算）に任せる
@@ -86,13 +86,13 @@ export function coreSizeForArea(
   if (!area || area.width <= 0 || area.height <= 0) return null;
   if (layout.wide) {
     const column = WIDE_COLUMN * area.width;
-    return Math.round(clamp(160, Math.min(0.32 * area.height, 0.5 * column), 360));
+    return Math.round(clamp(190, Math.min(0.38 * area.height, 0.59 * column), 420));
   }
   const height = area.height - COMPOSER_RESERVE;
   return Math.round(
     layout.narrow
-      ? clamp(120, Math.min(0.28 * height, 0.5 * area.width), 240)
-      : clamp(160, Math.min(0.34 * height, 0.28 * area.width), 360),
+      ? clamp(140, Math.min(0.33 * height, 0.59 * area.width), 280)
+      : clamp(190, Math.min(0.4 * height, 0.33 * area.width), 420),
   );
 }
 

@@ -115,3 +115,68 @@ describe('奥行きと透明感（オーナーの確認 3）', () => {
     expect(block).toContain('backdrop-filter: none');
   });
 });
+
+/** CSS のブロック（セレクタ { ... }）の中身。最初に見つかったもの */
+const block = (selector: string) => {
+  const at = css.indexOf(`${selector} {`);
+  if (at < 0) return '';
+  return css.slice(at, css.indexOf('}', at));
+};
+const em = (name: string) =>
+  Number(css.match(new RegExp(String.raw`--tracking-${name}: ([\d.]+)em;`))?.[1]);
+
+describe('立体感（オーナーの確認 4）', () => {
+  it('ボタン（jv-raise）は上端のハイライトとごく薄い内側の影を持ち、150ms で動く', () => {
+    const base = block('.jv-raise');
+    expect(base).toMatch(/inset 0 1px 0 rgb\(255 255 255/);
+    expect(base).toMatch(/inset 0 -1px \d+px rgb\(0 0 0/);
+    expect(base).toContain('var(--motion-fast)');
+  });
+
+  it('hover で少し浮き（translateY(-1px)）、押すと沈む（translateY(0)）。動きを減らす設定では動かさない', () => {
+    expect(css).toMatch(/:hover[^{]*\.jv-raise[^{]*\{[^}]*translateY\(-1px\)/);
+    expect(css).toMatch(/:active[^{]*\.jv-raise[^{]*\{[^}]*translateY\(0\)/);
+    const reduced =
+      css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(reduced).toContain('.jv-raise');
+    expect(reduced).toContain('transform: none');
+  });
+
+  it('球体の接地の影は状態の色を少し混ぜた暗い楕円、ハイライトは状態の色を混ぜた白', () => {
+    expect(block('.jv-core-ground')).toMatch(/radial-gradient\(\s*ellipse/);
+    expect(block('.jv-core-ground')).toContain('var(--state)');
+    expect(block('.jv-core-sheen')).toContain('var(--state)');
+  });
+
+  it('背景の一番奥に、周りが暗くなる薄い周辺減光（vignette）を敷く', () => {
+    expect(block('.jv-backdrop')).toMatch(/radial-gradient\(\s*ellipse[^;]*rgb\(0 0 0 \/ 0\.\d+\)/);
+  });
+
+  it('色を強制する設定では、飾りの影とハイライトを出さない', () => {
+    const forced = css.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(forced).toContain('.jv-core-ground');
+    expect(forced).toContain('.jv-core-sheen');
+  });
+
+  it('吹き出し・入力欄の遠い影は、ヘッダーより弱く、以前（12px・0.2）より少し強い', () => {
+    const m = css.match(/--depth-content-shadow:[^;]*, 0 (\d+)px (\d+)px rgb\(0 0 0 \/ ([\d.]+)\)/);
+    expect(Number(m?.[2])).toBeGreaterThan(12);
+    expect(Number(m?.[3])).toBeGreaterThan(0.2);
+    expect(Number(m?.[2])).toBeLessThan(40);
+  });
+});
+
+describe('文字の字間（オーナーの確認 4）', () => {
+  it('ロゴは 0.42em、英字のラベルは 0.24〜0.28em、短い等幅の文字は 0.08〜0.12em', () => {
+    expect(em('logo')).toBe(0.42);
+    expect(em('caps')).toBeGreaterThanOrEqual(0.24);
+    expect(em('caps')).toBeLessThanOrEqual(0.28);
+    expect(em('mono')).toBeGreaterThanOrEqual(0.08);
+    expect(em('mono')).toBeLessThanOrEqual(0.12);
+  });
+
+  it('日本語の本文の字間は広げない（定義しても 0.02em まで）', () => {
+    const body = em('body');
+    expect(Number.isNaN(body) || body <= 0.02).toBe(true);
+  });
+});

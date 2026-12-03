@@ -198,6 +198,22 @@ describe('HistoryPanel', () => {
     );
   });
 
+  it('会話の項目と ＋ は立体のボタン（jv-raise）で、時刻は等幅・字間あり・数字の幅をそろえる', () => {
+    setup({ open: true, overlay: false });
+    const item = screen.getByRole('button', { name: /今日の予定/ });
+    expect(item).toHaveClass('jv-raise');
+    expect(within(item).getByText('08:41')).toHaveClass(
+      'font-mono',
+      'tracking-mono',
+      'tabular-nums',
+    );
+    // 会話の題名（日本語）は字間を広げない
+    expect(within(item).getByText('今日の予定').className).not.toMatch(/tracking-/);
+    expect(
+      screen.getByRole('button', { name: '新しい会話' }).querySelector('.jv-raise'),
+    ).not.toBeNull();
+  });
+
   it('色を強制する設定（forced-colors）でも仕切りが残るよう、透明な右の線を持つ', () => {
     setup({ open: true, overlay: false });
     expect(screen.getByRole('complementary', { name: '会話の記録' })).toHaveClass(

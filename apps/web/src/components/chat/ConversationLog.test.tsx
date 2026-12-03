@@ -70,6 +70,12 @@ describe('ConversationLog', () => {
     expect(bubble('1 つ目')).not.toHaveClass('jv-glass');
   });
 
+  it('話し手の「JARVIS」は大文字の字間の広いラベルで、日本語の本文は字間を広げない', () => {
+    render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+    for (const l of labels()) expect(l).toHaveClass('font-mono', 'uppercase', 'tracking-caps');
+    for (const text of ['1 つ目', 'はい']) expect(bubble(text)?.className).not.toMatch(/tracking-/);
+  });
+
   it('空の会話の例のほかに、説明の文は置かない', () => {
     render(<ConversationLog messages={[]} full={false} onPick={vi.fn()} />);
     expect(screen.queryByText('押すと入力欄に入ります')).not.toBeInTheDocument();

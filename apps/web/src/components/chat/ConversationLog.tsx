@@ -121,7 +121,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                 {m.role === 'assistant' && (
                   <span
                     aria-hidden="true"
-                    className="font-mono text-caption tracking-caps text-sky-300"
+                    className="font-mono text-caption tracking-caps text-sky-300 uppercase"
                   >
                     JARVIS
                   </span>

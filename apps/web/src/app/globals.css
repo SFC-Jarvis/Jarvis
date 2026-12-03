@@ -23,9 +23,14 @@
   --text-display: 22px;
   --text-display--line-height: 32px;
 
-  /* 英字の字間は 2 種類だけ（日本語には使わない） */
-  --tracking-caps: 0.16em;
-  --tracking-logo: 0.24em;
+  /*
+   * 英字の字間は 3 種類（日本語の本文には使わない。オーナーの確認 4 で元の画面の広い字間に戻した）。
+   * logo: ロゴ「JARVIS」。caps: 大文字の英字のラベル（状態の英語・話し手）。
+   * mono: 等幅の短い文字（時刻・経過時間など。数字は tabular-nums と一緒に使う）
+   */
+  --tracking-caps: 0.26em;
+  --tracking-logo: 0.42em;
+  --tracking-mono: 0.1em;
 
   /* 背景と面。面（記録の列・入力欄・自分の発言）には紺〜藍の色味を入れる */
   --color-ink: #04060a;
@@ -114,7 +119,7 @@
   --depth-sidebar-z: 20;
   --depth-header-z: 30;
   --depth-glow-shadow: none;
-  --depth-content-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 4px 12px rgb(0 0 0 / 0.2);
+  --depth-content-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 6px 16px rgb(0 0 0 / 0.28);
   --depth-sidebar-shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
   --depth-header-shadow: 0 2px 6px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.45);
 
@@ -140,17 +145,20 @@
  */
 .jv-backdrop {
   /* 縦長: 球体は上に小さく */
-  --core-size: clamp(120px, min(24vh, 50vw), 240px);
+  --core-size: clamp(140px, min(28vh, 58vw), 280px);
   --glow-x: 50%;
   /* ヘッダー 56px と球体の上の余白 8px の下、球体の中心 */
   --glow-y: calc(64px + var(--core-size) / 2);
   position: relative;
   isolation: isolate;
   background-color: var(--color-ink);
+  /* 一番奥: 方眼と、周りに向かってごく薄く暗くなる周辺減光（オーナーの確認 4） */
   background-image:
+    radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(0 0 0 / 0.35) 100%),
     linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgb(148 163 184 / 0.04) 1px, transparent 1px);
   background-size:
+    auto,
     48px 48px,
     48px 48px;
 }
@@ -200,6 +208,41 @@
     backdrop-filter: blur(var(--glass-blur)) saturate(140%);
     box-shadow: var(--glass-highlight), var(--jv-shadow, var(--depth-content-shadow));
   }
+  /*
+   * 立体のボタン（オーナーの確認 4）。上端の 1px のハイライトと、下にごく薄い内側の影。
+   * マウスを乗せると少し浮き（影が 1 段強く・1px 上へ）、押すと沈む（影が弱く・元の高さ）。
+   * ボタンの中の見た目の span に付けるか、ボタンそのもの（会話の項目）に付ける
+   */
+  .jv-raise {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      inset 0 -1px 2px rgb(0 0 0 / 0.25),
+      0 1px 2px rgb(0 0 0 / 0.25);
+    transition:
+      box-shadow var(--motion-fast) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard),
+      background-color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
+      border-color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
+      color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
+      opacity var(--motion-fast) var(--ease-standard);
+  }
+  :is(button:hover:not(:disabled, [aria-disabled="true"])) > .jv-raise,
+  .jv-raise:is(button):hover:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      inset 0 -1px 2px rgb(0 0 0 / 0.25),
+      0 2px 4px rgb(0 0 0 / 0.3),
+      0 6px 14px rgb(0 0 0 / 0.25);
+    transform: translateY(-1px);
+  }
+  :is(button:active:not(:disabled, [aria-disabled="true"])) > .jv-raise,
+  .jv-raise:is(button):active:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      inset 0 1px 3px rgb(0 0 0 / 0.3);
+    transform: translateY(0);
+  }
+
   /* 入力欄の面 */
   .jv-glass-input {
     --jv-glass-bg: var(--glass-bg-input);
@@ -234,7 +277,7 @@
 }
 @media (min-width: 768px) {
   .jv-backdrop {
-    --core-size: clamp(160px, min(30vh, 28vw), 360px);
+    --core-size: clamp(190px, min(35vh, 33vw), 420px);
   }
   /* 左の記録の列を開いているときは、本体（列を除いた部分）の中央 */
   .jv-backdrop[data-sidebar] {
@@ -271,6 +314,36 @@
 }
 .jv-core-size[data-compact] {
   --core-size: 96px;
+}
+
+/*
+ * 球体を浮いて見せる（オーナーの確認 4）。下に柔らかい接地の影（暗い楕円に状態の色を少しだけ混ぜる）、
+ * 上の方に小さな反射のハイライト（白に状態の色を混ぜる）。どちらも飾り
+ */
+.jv-core-ground {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: -4%;
+  height: 14%;
+  pointer-events: none;
+  filter: blur(12px);
+  background-image: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--state) 12%, rgb(0 0 0 / 0.55)),
+    transparent 70%
+  );
+}
+.jv-core-sheen {
+  position: absolute;
+  inset: 20%;
+  border-radius: 9999px;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle at 38% 26%,
+    color-mix(in srgb, var(--state) 30%, rgb(255 255 255 / 0.16)),
+    transparent 32%
+  );
 }
 
 /*
@@ -351,6 +424,12 @@
   .jv-ring-fast {
     transition: none;
   }
+  /* ボタンは浮き沈みの移動をしない（影の変化だけ） */
+  .jv-raise,
+  :is(button:hover, button:active) > .jv-raise,
+  .jv-raise:is(button):is(:hover, :active) {
+    transform: none;
+  }
 }
 
 /* 透明を減らす設定では、ガラスの面を不透明にし、ぼかしを止める（読みやすさを優先） */
@@ -359,5 +438,13 @@
   .jv-glass-flat {
     background-color: var(--color-panel);
     backdrop-filter: none;
+  }
+}
+
+/* 色を強制する設定では、飾りの影とハイライトを出さない（境目は透明な線が受け持つ） */
+@media (forced-colors: active) {
+  .jv-core-ground,
+  .jv-core-sheen {
+    display: none;
   }
 }

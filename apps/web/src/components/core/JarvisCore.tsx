@@ -187,6 +187,8 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
             className="absolute inset-[14%] hidden rounded-full border-2 border-state motion-safe:block motion-safe:animate-ripple"
           />
         )}
+        {/* 下の柔らかい接地の影（浮いて見せる飾り。オーナーの確認 4） */}
+        <span aria-hidden="true" className="jv-core-ground" />
         <svg
           aria-hidden="true"
           viewBox="0 0 500 500"
@@ -251,6 +253,8 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
           aria-label={`JARVIS のコア（${label.ja}）`}
           className="absolute inset-[8%] size-[84%]"
         />
+        {/* 上の方の小さな反射のハイライト（飾り） */}
+        <span aria-hidden="true" className="jv-core-sheen" />
       </div>
       {/* 狭い列（2 列の幅 1024〜1150px など）では、記号と日本語は 1 行のまま、英語の添え字を 2 行目に回す（R-D11） */}
       <p className="jv-core-label flex flex-wrap items-baseline justify-center gap-x-2 text-center text-meta text-state">
@@ -258,7 +262,9 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
           <span aria-hidden="true">{label.symbol}</span>
           <span className="ml-2">{label.ja}</span>
         </span>
-        <span className="font-mono text-caption tracking-caps text-slate-400">{label.en}</span>
+        <span className="font-mono text-caption tracking-caps text-slate-400 uppercase">
+          {label.en}
+        </span>
       </p>
     </div>
   );

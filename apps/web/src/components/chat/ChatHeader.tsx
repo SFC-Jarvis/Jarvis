@@ -40,7 +40,7 @@ export function ChatHeader({ mode, historyOpen, onToggleHistory, menuRef }: Prop
               onClick={onToggleHistory}
               className="group/menu flex size-11 items-center justify-center rounded-full"
             >
-              <span className="flex size-9 items-center justify-center rounded-full text-sky-300 transition-colors duration-(--motion-fast) ease-standard group-hover/menu:bg-sky-400/10">
+              <span className="flex size-9 items-center justify-center rounded-full jv-raise text-sky-300 group-hover/menu:bg-sky-400/10">
                 {/* サイドバーのアイコン（左に細い列のある四角） */}
                 <svg
                   aria-hidden="true"

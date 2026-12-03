@@ -51,6 +51,19 @@ describe('JarvisCore', () => {
     expect(frame()).toHaveAttribute('data-compact');
   });
 
+  it('球体の下に接地の影、上の方に反射のハイライトを置く（どちらも飾りなので読み上げない）', () => {
+    const { container } = render(<JarvisCore mode="idle" />);
+    const ground = container.querySelector('.jv-core-ground');
+    const sheen = container.querySelector('.jv-core-sheen');
+    expect(ground).toHaveAttribute('aria-hidden', 'true');
+    expect(sheen).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('状態の英語の添え字は、大文字の字間の広いラベル', () => {
+    render(<JarvisCore mode="idle" />);
+    expect(screen.getByText('STANDBY')).toHaveClass('font-mono', 'uppercase', 'tracking-caps');
+  });
+
   it('canvas が使えない環境でも落ちない', () => {
     expect(() => render(<JarvisCore mode="idle" />)).not.toThrow();
   });
