@@ -365,8 +365,10 @@
   .jv-backdrop {
     --core-size: clamp(190px, min(35vh, 33vw), 420px);
   }
+}
+@media (min-width: 1024px) {
   /*
-   * 左の記録の列（320px・左端に接する。広い画面ではいつも出す。オーナーの確認 8）があるときは、本体（列を除いた部分）の中央。
+   * 左の記録の列（320px・左端に接する。1024px 以上ではいつも出す。オーナーの確認 8）があるときは、本体（列を除いた部分）の中央。
    * 測れないときの球体の大きさも、列を除いた本体の幅で決める
    */
   .jv-backdrop[data-sidebar] {
@@ -388,8 +390,8 @@
 @media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
   .jv-backdrop {
     --glow-x: calc(var(--frame-gap) + (100% - var(--frame-gap) * 2) * 0.225);
-    /* 本体はヘッダーの下から、下の余白（外周 + 8px）の上まで */
-    --glow-y: calc(50% + 24px + var(--frame-top) / 2 - var(--frame-gap) / 2);
+    /* 本体はヘッダーの下から、下の余白（外周 + 8px）の上まで。球体は空いたヘッダーの行のぶん 12px 上げる */
+    --glow-y: calc(50% + 12px + var(--frame-top) / 2 - var(--frame-gap) / 2);
   }
   .jv-backdrop[data-sidebar] {
     --glow-x: calc(320px + var(--frame-gap) + (100% - 320px - var(--frame-gap) * 2) * 0.225);

@@ -2,16 +2,16 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Conversation } from '@/lib/chat';
 import type { HistoryStore } from '@/lib/history';
-import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
+import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import type { VoiceClient, VoiceEvent } from '@/lib/voice';
 import { ChatView } from './ChatView';
 
-/** 画面の条件のうち、matching だけに合う画面にする */
-const stubScreen = (matching: string) =>
+/** 画面の条件のうち、matching に挙げたものだけに合う画面にする */
+const stubScreen = (...matching: string[]) =>
   vi.stubGlobal(
     'matchMedia',
     vi.fn((q: string) => ({
-      matches: q === matching,
+      matches: matching.includes(q),
       addEventListener: () => {},
       removeEventListener: () => {},
     })),
@@ -390,7 +390,7 @@ describe('ChatView', () => {
   });
 
   it('ヘッダーは帯にせず、記録は左端に接したパネル。本体だけに外周の余白をとる（オーナーの確認 7）', () => {
-    stubScreen(SIDEBAR_QUERY);
+    stubScreen(SIDEBAR_QUERY, MEDIUM_QUERY);
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
@@ -404,6 +404,26 @@ describe('ChatView', () => {
     expect(history().parentElement?.className).not.toMatch(/\bgap-/);
   });
 
+  it('記録の列を常に出すのは 1024px 以上。768〜1023px ではロゴの横のボタンで重ねて開く（Web デザイナーのレビュー）', () => {
+    expect(SIDEBAR_QUERY).toBe('(min-width: 1024px)');
+    stubScreen(MEDIUM_QUERY);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const { container } = setup(vi.fn());
+    expect(screen.getByRole('button', { name: '会話の記録' })).toBeInTheDocument();
+    expect(history()).toHaveClass('hidden');
+    expect(container.firstElementChild).not.toHaveAttribute('data-sidebar');
+  });
+
+  it('2 列のときは、本体の上に残る空いた行（56px）のぶん、球体を 12px 上げる（Web デザイナーのレビュー）', () => {
+    setup(vi.fn());
+    const region = screen.getByRole('region', { name: 'JARVIS の状態' });
+    // 上下の余白を 24px ずつから 12px・36px にして、中央を 12px 上へ
+    expect(region).toHaveClass('wide:pt-3', 'wide:pb-9');
+    expect(region).not.toHaveClass('wide:py-6');
+  });
+
   it('球体と会話の間を詰め、入力欄の上の余白を広げる（オーナーの確認 7）', () => {
     setup(vi.fn());
     // 球体の下の余白はなくし（状態の表示は球体のすぐ下）、2 列のときだけ上下に余白
@@ -414,7 +434,7 @@ describe('ChatView', () => {
   });
 
   it('広い画面では、記録の列は画面の上から下まで続き、本体側のヘッダー（右上のボタン類）は本体の上（オーナーの確認 8）', () => {
-    stubScreen(SIDEBAR_QUERY);
+    stubScreen(SIDEBAR_QUERY, MEDIUM_QUERY);
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
@@ -482,7 +502,7 @@ describe('ChatView', () => {
       root instanceof HTMLElement ? root.style.getPropertyValue('--core-size') : '';
 
     it('測れないうちは CSS の大きさに任せ、測れたら本体の幅と高さから決める', () => {
-      stubScreen(SIDEBAR_QUERY);
+      stubScreen(SIDEBAR_QUERY, MEDIUM_QUERY);
       const { container } = setup(vi.fn());
       const root = container.firstElementChild;
       expect(coreSize(root)).toBe('');
@@ -491,6 +511,14 @@ describe('ChatView', () => {
       // 記録の列を開いて本体の幅が狭くなると、球体も小さくなる
       resize(680, 700);
       expect(coreSize(root)).toBe('224px');
+    });
+
+    it('記録を重ねて開く幅（768〜1023px）では、球体は縦長の計算にせず、本体の幅と高さから決める', () => {
+      stubScreen(MEDIUM_QUERY);
+      const { container } = setup(vi.fn());
+      resize(900, 700);
+      // 縦長の計算（214px）ではなく、768px 以上の計算: min(0.4 × (700 − 72), 0.33 × 900)
+      expect(coreSize(container.firstElementChild)).toBe('251px');
     });
 
     it('全文を開いたときは、今までどおり 96px に小さくする', async () => {
@@ -506,7 +534,7 @@ describe('ChatView', () => {
   describe('会話の記録の列（広い画面。オーナーの確認 8）', () => {
     beforeEach(() => {
       localStorage.clear();
-      stubScreen(SIDEBAR_QUERY);
+      stubScreen(SIDEBAR_QUERY, MEDIUM_QUERY);
     });
     afterEach(() => {
       vi.unstubAllGlobals();

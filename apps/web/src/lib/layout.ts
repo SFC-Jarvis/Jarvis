@@ -9,5 +9,8 @@ export const WIDE_QUERY = '(min-width: 1024px) and (min-aspect-ratio: 4 / 3)';
 /** 高さが低く、球体を小さくする画面（横にしたスマートフォンなど） */
 export const SHORT_QUERY = '(max-height: 560px)';
 
-/** 会話の記録を右の列に出す幅（これ未満は ☰ で重ねて開く） */
-export const SIDEBAR_QUERY = '(min-width: 768px)';
+/** 会話の記録を左の列としていつも出す幅（これ未満はロゴの横のボタンで重ねて開く。Web デザイナーのレビュー） */
+export const SIDEBAR_QUERY = '(min-width: 1024px)';
+
+/** 縦長でない画面（球体の大きさを縦長の計算にしない幅）。core.ts の PORTRAIT_MAX_WIDTH と同じ値 */
+export const MEDIUM_QUERY = '(min-width: 768px)';

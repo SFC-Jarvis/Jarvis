@@ -21,6 +21,11 @@ const PAD_TOP = 8;
 const PAD_BOTTOM = 8;
 /** 上端に止まっている自分の発言の下の薄い影 */
 const STUCK_SHADOW = 'shadow-[0_8px_16px_-8px_rgb(0_0_0/0.6)]';
+/**
+ * 上端に止まっている発言の下地。一覧の横幅いっぱい（左右の余白ぶん外へ）に背景の色から透明へのグラデーションを敷き、
+ * 後ろを流れる返事が上端でぶつ切りに見えないようにする。下の 16px は重ねるだけで、下の発言を押し下げない
+ */
+const STUCK_BACKDROP = '-mx-4 px-4 pb-4 -mb-4 bg-linear-to-b from-ink via-ink/85 to-transparent';
 
 type Props = {
   messages: Message[];
@@ -66,12 +71,28 @@ function gapBefore(prev: Message | undefined, message: Message): string {
  */
 export function ConversationLog({ messages, full, onPick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
-  /** 一覧の最後の空き（最新の自分の発言を一番上まで動かせるように。返事が伸びると縮む） */
+  /** 一覧の最後の空き（最新の自分の発言を一番上まで動かせるように。返事が伸びると縮む。全文の形だけ） */
   const spacerRef = useRef<HTMLDivElement>(null);
+  /**
+   * 固定する発言のすぐ前の、高さ 0 の目印。sticky の要素の offsetTop は止まっている間ずれた値になる
+   * （Chrome・Safari）ので、位置はいつも目印で測る（Web デザイナーのレビュー）
+   */
+  const anchorRef = useRef<HTMLLIElement | null>(null);
+  /** 目印の要素（入れ替わったら IntersectionObserver を付け直す） */
+  const [anchorEl, setAnchorEl] = useState<HTMLLIElement | null>(null);
+  const setAnchor = useCallback((node: HTMLLIElement | null) => {
+    anchorRef.current = node;
+    setAnchorEl(node);
+  }, []);
   /** 一番下を見ているか（見ていれば、新しい発言が来たら一番下へ動かす） */
   const stick = useRef(true);
-  /** 最新の自分の発言を一番上に置いたままにするか（新しく送ったとき。自分でスクロールしたら外す） */
+  /** 最新の自分の発言を一番上に置いたままにするか（全文の形で新しく送ったとき。自分でスクロールしたら外す） */
   const hold = useRef(false);
+  /** 固定の発言が上端に止まっているか（目印が上端を過ぎたか。IntersectionObserver が決める） */
+  const stuckRef = useRef(false);
+  /** 全文の形か（字幕の形では、一番下の空きも一番上への移動もしない） */
+  const fullRef = useRef(full);
+  fullRef.current = full;
 
   // 最新の自分の発言は、どれだけスクロールしても上端に固定する（オーナーの確認 8）
   const stickyIndex = messages.findLastIndex((m) => m.role === 'user');
@@ -82,8 +103,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
   /** 上・下に続きがあるか（その側の端だけぼかす。確認 7）と、固定の発言が上端に止まっているか（確認 8） */
   const [view, setView] = useState({ top: false, bottom: false, stuck: false });
   const updateView = useCallback((el: HTMLElement) => {
-    const sticky = el.querySelector<HTMLElement>('[data-sticky]');
-    const stuck = sticky ? el.scrollTop > sticky.offsetTop : false;
+    const stuck = stuckRef.current;
     // 固定の発言が上端にあるときは上端をぼかさない（固定の発言を消さない）
     const top = el.scrollTop > 1 && !stuck;
     const bottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
@@ -93,35 +113,41 @@ export function ConversationLog({ messages, full, onPick }: Props) {
         : { top, bottom, stuck },
     );
   }, []);
-  /** 固定の発言を一番上に置く位置（上の余白を残す） */
-  const anchorTop = useCallback((el: HTMLElement) => {
-    const sticky = el.querySelector<HTMLElement>('[data-sticky]');
-    return sticky ? Math.max(0, sticky.offsetTop - PAD_TOP) : null;
+  /** 固定の発言を一番上に置く位置（目印の位置から上の余白を残す） */
+  const anchorTop = useCallback(() => {
+    const anchor = anchorRef.current;
+    return anchor ? Math.max(0, anchor.offsetTop - PAD_TOP) : null;
   }, []);
   /** 位置を合わせる: 一番上に置いたままにする発言があればそこへ、一番下を見ていたら一番下へ。最後にぼかしを決める */
   const settle = useCallback(
     (el: HTMLElement) => {
-      // 最後の空きは「最新の自分の発言から下」が画面の高さに足りない分だけ
-      const sticky = el.querySelector<HTMLElement>('[data-sticky]');
+      // 最後の空きは「目印から下」が画面の高さに足りない分だけ（全文の形だけ）
+      const anchor = anchorRef.current;
       const spacer = spacerRef.current;
       if (spacer) {
-        const below = sticky ? spacer.offsetTop - sticky.offsetTop : el.clientHeight;
-        spacer.style.height = `${Math.max(0, el.clientHeight - PAD_TOP - PAD_BOTTOM - below)}px`;
+        const below = spacer.offsetTop - (anchor?.offsetTop ?? 0);
+        const height =
+          fullRef.current && anchor
+            ? Math.max(0, el.clientHeight - PAD_TOP - PAD_BOTTOM - below)
+            : 0;
+        spacer.style.height = `${height}px`;
       }
-      const top = hold.current ? anchorTop(el) : null;
+      const top = hold.current ? anchorTop() : null;
       if (top !== null) el.scrollTop = top;
       else if (stick.current) el.scrollTop = el.scrollHeight;
       updateView(el);
     },
     [anchorTop, updateView],
   );
-  // 描画のたびに位置を合わせる。新しく送ったら、その発言が一番上に来る位置まで動かし、返事はその下に伸ばす
+  // 描画のたびに位置を合わせる。全文の形で新しく送ったら、その発言が一番上に来る位置まで動かし、返事はその下に伸ばす。
+  // 字幕の形では一番下を見せる
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     if (lastUserId !== anchored.current) {
       anchored.current = lastUserId;
-      hold.current = lastUserId !== undefined;
+      hold.current = lastUserId !== undefined && full;
+      if (!full) stick.current = true;
     }
     settle(el);
   });
@@ -137,13 +163,34 @@ export function ConversationLog({ messages, full, onPick }: Props) {
     if (list) observer.observe(list);
     return () => observer.disconnect();
   }, [hasList, settle]);
+  // 上端に止まったかは、目印がスクロールの領域の上端（上の余白 8px の内側）を過ぎたかで決める。
+  // スクロールのたびに位置を測らない
+  useEffect(() => {
+    const el = ref.current;
+    stuckRef.current = false;
+    if (el) updateView(el);
+    if (!el || !anchorEl || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const rootTop = entry.rootBounds?.top ?? el.getBoundingClientRect().top + PAD_TOP;
+        stuckRef.current = !entry.isIntersecting && entry.boundingClientRect.top < rootTop;
+        updateView(el);
+      },
+      { root: el, rootMargin: `-${PAD_TOP}px 0px 0px 0px` },
+    );
+    observer.observe(anchorEl);
+    return () => observer.disconnect();
+  }, [anchorEl, updateView]);
   /** 固定中の発言を押したら、その発言のもとの位置へ戻る */
   const backToSticky = () => {
     const el = ref.current;
-    const top = el ? anchorTop(el) : null;
+    const top = anchorTop();
     if (!el || top === null) return;
     hold.current = true;
     el.scrollTop = top;
+    // もとの位置に戻れば目印は上端の内側にある（IntersectionObserver の知らせを待たずに外す）
+    stuckRef.current = false;
     updateView(el);
   };
 
@@ -165,7 +212,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
       onScroll={(e) => {
         const el = e.currentTarget;
         // 自分で動かしたら（位置合わせで動いたのでなければ）、一番上に置いたままにするのをやめる
-        const top = anchorTop(el);
+        const top = anchorTop();
         if (!(hold.current && top !== null && Math.abs(el.scrollTop - top) <= 2)) {
           hold.current = false;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
@@ -195,19 +242,20 @@ export function ConversationLog({ messages, full, onPick }: Props) {
       ) : (
         <>
           <ol className="mx-auto mt-auto flex w-full max-w-160 flex-col">
-            {messages.map((m, i) => {
+            {messages.flatMap((m, i) => {
               const caption = !full && i >= latestFrom;
               const c = itemClass(m, caption && m.role === 'assistant', !full && i < latestFrom);
               const sticky = i === stickyIndex;
               const stuck = sticky && view.stuck;
-              return (
+              const gap = gapBefore(messages[i - 1], m);
+              const item = (
                 // 届いたときに下から少し上がって出る（R-D7。動きを減らす設定では出さない）
                 <li
                   key={m.id}
                   data-sticky={sticky ? '' : undefined}
                   data-stuck={stuck ? '' : undefined}
-                  className={`${c.item} ${gapBefore(messages[i - 1], m)} motion-safe:animate-rise ${
-                    sticky ? 'sticky top-0 z-10' : ''
+                  className={`${c.item} ${sticky ? '' : gap} motion-safe:animate-rise ${
+                    sticky ? `sticky top-0 z-10 ${stuck ? STUCK_BACKDROP : ''}` : ''
                   }`}
                 >
                   {m.role === 'assistant' && (
@@ -224,7 +272,7 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                     <p
                       className={
                         stuck
-                          ? `${c.text.replace('jv-glass-flat', 'jv-glass')} ${STUCK_SHADOW} relative`
+                          ? `${c.text.replace('jv-glass-flat', 'jv-glass')} ${STUCK_SHADOW} relative hover:border-sky-300/60`
                           : c.text
                       }
                     >
@@ -238,6 +286,8 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                         <button
                           type="button"
                           aria-label="この発言の位置へ戻る"
+                          // 2 行で省略していても、指を乗せれば全文が読める
+                          title={m.content}
                           onClick={backToSticky}
                           className="absolute inset-0 cursor-pointer rounded-field"
                         />
@@ -249,10 +299,23 @@ export function ConversationLog({ messages, full, onPick }: Props) {
                   )}
                 </li>
               );
+              if (!sticky) return [item];
+              // 固定する発言の前に高さ 0 の目印を置き、発言の間隔は目印が持つ（目印の位置 = 発言のもとの位置）。
+              // 同じ階層に key 付きで並べ、固定が移っても発言の要素は作り直さない（R-E3）
+              return [
+                <li
+                  key={`anchor-${m.id}`}
+                  ref={setAnchor}
+                  aria-hidden="true"
+                  data-sticky-anchor=""
+                  className={`h-0 ${gap}`}
+                />,
+                item,
+              ];
             })}
           </ol>
           {/* 最新の自分の発言を一番上まで動かせるようにする空き（読み上げない） */}
-          <div ref={spacerRef} aria-hidden="true" className="shrink-0" />
+          <div ref={spacerRef} aria-hidden="true" data-spacer="" className="shrink-0" />
         </>
       )}
     </div>

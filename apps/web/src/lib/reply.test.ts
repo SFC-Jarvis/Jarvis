@@ -56,7 +56,57 @@ describe('cleanReply（返事を表示する前に整える）', () => {
     const r = cleanReply('MESSAGE:webchat,action=send,message=[embed url="/home/a/x.svg"/]');
     expect(r).toEqual({ text: '', omitted: true });
     expect(EMPTY_REPLY_NOTICE).toBe(
-      '表示できない形式で返事が届きました。もう一度、表か図で答えるよう頼んでください',
+      '表示できない形式で返事が届きました。もう一度送るか、言い方を変えて頼んでください',
     );
+  });
+
+  describe('誤爆しない（Web デザイナーのレビュー）', () => {
+    it('Markdown のリンク [embed](…) は残す', () => {
+      const raw = '詳しくは [embed](https://example.com/embed) を見てください';
+      expect(cleanReply(raw)).toEqual({ text: raw, omitted: false });
+    });
+
+    it('行内のコード（`…`）の中の [embed] は残す', () => {
+      const raw = '書き方は `[embed url="/a.svg"/]` です';
+      expect(cleanReply(raw)).toEqual({ text: raw, omitted: false });
+    });
+
+    it('道具の呼び出しの形でない「MESSAGE:」の行は残す', () => {
+      const raw = ['エラーの内容:', '', 'MESSAGE: ファイルが見つかりません'].join('\n');
+      expect(cleanReply(raw)).toEqual({ text: raw, omitted: false });
+    });
+
+    it('小文字の message: の行は残す', () => {
+      const raw = 'message: webchat,action=send';
+      expect(cleanReply(raw)).toEqual({ text: raw, omitted: false });
+    });
+  });
+
+  describe('取りこぼさない（Web デザイナーのレビュー）', () => {
+    it.each([
+      'MESSAGE: webchat,action=send',
+      'MESSAGE:action=send,target=webchat',
+      'MESSAGE: target=webchat',
+      'MESSAGE: to=webchat message=やあ',
+      'MESSAGE: {"action":"send"}',
+    ])('道具の呼び出しの形の行（%s）は消す', (line) => {
+      expect(cleanReply(['はい。', '', line].join('\n'))).toEqual({
+        text: 'はい。',
+        omitted: true,
+      });
+    });
+
+    it('引用の中の > MESSAGE:…（道具の呼び出しの形）も消す', () => {
+      const raw = ['はい。', '', '> MESSAGE:webchat,action=send'].join('\n');
+      expect(cleanReply(raw)).toEqual({ text: 'はい。', omitted: true });
+    });
+
+    it('段落の頭の「JARVIS:」「JARVIS：」だけの行も外す（名前だけなので、省いたことにはしない）', () => {
+      const raw = ['はい。', '', 'JARVIS:', '続きです。', '', 'JARVIS：', 'もう 1 つ。'].join('\n');
+      expect(cleanReply(raw)).toEqual({
+        text: ['はい。', '', '続きです。', '', 'もう 1 つ。'].join('\n'),
+        omitted: false,
+      });
+    });
   });
 });

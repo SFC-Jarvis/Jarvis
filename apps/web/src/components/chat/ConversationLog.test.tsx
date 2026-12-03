@@ -61,7 +61,9 @@ describe('ConversationLog', () => {
     expect(items[1]).toHaveClass('mt-5');
     expect(items[2]).toHaveClass('mt-7');
     expect(items[3]).toHaveClass('mt-5');
-    expect(items[4]).toHaveClass('mt-7');
+    // 固定する発言の間隔は、すぐ前の目印（高さ 0）が持つ（目印の位置 = 発言のもとの位置）
+    expect(items[4]).not.toHaveClass('mt-7');
+    expect(items[4]?.previousElementSibling).toHaveClass('mt-7');
     // 間隔は発言ごとに決めるので、一覧の gap は使わない
     expect(within(log()).getByRole('list')).not.toHaveClass('gap-4');
   });
@@ -138,7 +140,7 @@ describe('ConversationLog', () => {
       onTestFinished(() => {
         vi.unstubAllGlobals();
       });
-      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      render(<ConversationLog messages={replies()} full onPick={vi.fn()} />);
       const el = log();
       // スクロールの領域と、中の一覧の両方を見る
       expect(observed).toContain(el);
@@ -148,9 +150,7 @@ describe('ConversationLog', () => {
       Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
       act(() => notify());
       expect(el.scrollTop).toBe(1000);
-      // 最新の自分の発言が上端に固定されるので、上端はぼかさない（固定の発言を消さない）
-      expect(screen.getByText('2 つ目').closest('li')).toHaveAttribute('data-stuck');
-      expect(el).not.toHaveAttribute('data-fade-top');
+      expect(el).toHaveAttribute('data-fade-top');
       expect(el).not.toHaveAttribute('data-fade-bottom');
     });
 
@@ -294,15 +294,62 @@ describe('ConversationLog', () => {
   });
 
   describe('最新の自分の発言を上端に固定する（オーナーの確認 8）', () => {
-    afterEach(() => vi.restoreAllMocks());
-    /** 固定する発言（data-sticky）だけ、一覧の上から 600px の位置にあることにする */
-    const placeSticky = () =>
+    /** IntersectionObserver の代わり。stuck(true) で目印が上端を過ぎたことにする */
+    let io: {
+      options?: IntersectionObserverInit;
+      observed: Element[];
+      stuck: (v: boolean) => void;
+    };
+    beforeEach(() => {
+      io = { observed: [], stuck: () => {} };
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(cb: (entries: unknown[]) => void, options?: IntersectionObserverInit) {
+            io.options = options;
+            io.stuck = (v) =>
+              act(() =>
+                cb([
+                  {
+                    isIntersecting: !v,
+                    boundingClientRect: { top: v ? -40 : 100 },
+                    rootBounds: { top: 8 },
+                  },
+                ]),
+              );
+          }
+          observe(el: Element) {
+            io.observed.push(el);
+          }
+          disconnect() {}
+        },
+      );
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+    /**
+     * 目印（data-sticky-anchor）は一覧の上から 600px、一番下の空きは 700px の位置にあることにする。
+     * 固定中の発言（sticky の li）はブラウザがずれた値を返すので、わざと違う値（50）にする
+     */
+    const place = () =>
       vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
         this: HTMLElement,
       ) {
-        return this.hasAttribute('data-sticky') ? 600 : 0;
+        if (this.hasAttribute('data-sticky-anchor')) return 600;
+        if (this.hasAttribute('data-sticky')) return 50;
+        if (this.hasAttribute('data-spacer')) return 700;
+        return 0;
       });
     const li = (text: string) => screen.getByText(text).closest('li');
+    const sized = () => {
+      const el = log();
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      return el;
+    };
+    const spacer = () => log().querySelector<HTMLElement>('[data-spacer]');
 
     it('最後の自分の発言だけが固定の印（data-sticky・sticky top-0）を持ち、新しく送ると移る', () => {
       const { rerender } = render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
@@ -322,16 +369,55 @@ describe('ConversationLog', () => {
       ).toHaveLength(1);
     });
 
-    it('新しく送ると、その発言が一番上に来る位置までスクロールし、返事が来てもそのまま（下に伸びる）', () => {
-      placeSticky();
+    it('固定が次の発言に移っても、前に固定していた発言の要素は作り直さない（読み直させない）', () => {
+      const base = twoRounds();
+      const { rerender } = render(<ConversationLog messages={base} full onPick={vi.fn()} />);
+      const before = li('2 つ目');
+      rerender(<ConversationLog messages={[...base, user('3 つ目')]} full onPick={vi.fn()} />);
+      expect(li('2 つ目')).toBe(before);
+    });
+
+    it('固定する発言のすぐ前に、高さ 0 の読み上げない目印を 1 つだけ置き、新しく送ると移る', () => {
+      const { rerender } = render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const anchors = () => log().querySelectorAll('[data-sticky-anchor]');
+      expect(anchors()).toHaveLength(1);
+      const anchor = li('2 つ目')?.previousElementSibling;
+      expect(anchor).toHaveAttribute('data-sticky-anchor');
+      expect(anchor).toHaveAttribute('aria-hidden', 'true');
+      expect(anchor).toHaveClass('h-0');
+      rerender(
+        <ConversationLog messages={[...twoRounds(), user('3 つ目')]} full onPick={vi.fn()} />,
+      );
+      expect(anchors()).toHaveLength(1);
+      expect(li('3 つ目')?.previousElementSibling).toHaveAttribute('data-sticky-anchor');
+    });
+
+    it('上端に止まったかは、目印をスクロールの領域の中で IntersectionObserver で見て決める（上 8px 内側）', () => {
+      render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
+      const el = sized();
+      expect(io.options?.root).toBe(el);
+      expect(io.options?.rootMargin).toBe('-8px 0px 0px 0px');
+      expect(io.observed).toEqual([li('2 つ目')?.previousElementSibling]);
+      // スクロールしただけでは決めない（位置を測り直さない）
+      el.scrollTop = 800;
+      fireEvent.scroll(el);
+      expect(li('2 つ目')).not.toHaveAttribute('data-stuck');
+      io.stuck(true);
+      expect(li('2 つ目')).toHaveAttribute('data-stuck');
+      io.stuck(false);
+      expect(li('2 つ目')).not.toHaveAttribute('data-stuck');
+    });
+
+    it('全文の形で新しく送ると、目印の位置（発言のもとの位置）が一番上に来るまでスクロールし、返事が来てもそのまま', () => {
+      place();
       const first = [user('1 つ目'), jarvis('はい')];
       const { rerender } = render(<ConversationLog messages={first} full onPick={vi.fn()} />);
-      const el = log();
-      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
-      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      const el = sized();
       rerender(<ConversationLog messages={[...first, user('2 つ目')]} full onPick={vi.fn()} />);
-      // 上の余白 8px を残して、発言の上端を一覧の上端に
+      // 上の余白 8px を残して、目印を一覧の上端に（固定中の li のずれた位置は使わない）
       expect(el.scrollTop).toBe(592);
+      // 一番下の空きは「目印から下」が画面に足りない分: 300 - 16 - (700 - 600)
+      expect(spacer()?.style.height).toBe('184px');
       rerender(
         <ConversationLog
           messages={[...first, user('2 つ目'), jarvis('長い返事')]}
@@ -342,24 +428,51 @@ describe('ConversationLog', () => {
       expect(el.scrollTop).toBe(592);
     });
 
-    it('返事を読み進めて上端を過ぎると、ガラスの面・2 行で省略になり、押すと元の位置へ戻る', async () => {
-      placeSticky();
+    it('字幕の形では、一番下の空きを作らず、一番上へも動かさない（一番下を見せる）', () => {
+      place();
+      const first = [user('1 つ目'), jarvis('はい')];
+      const { rerender } = render(
+        <ConversationLog messages={first} full={false} onPick={vi.fn()} />,
+      );
+      const el = sized();
+      rerender(
+        <ConversationLog messages={[...first, user('2 つ目')]} full={false} onPick={vi.fn()} />,
+      );
+      expect(el.scrollTop).toBe(2000);
+      expect(spacer()?.style.height).toBe('0px');
+    });
+
+    it('止まっている間はガラスの面・2 行で省略し、横幅いっぱいの下地で後ろの返事を上端でぼかす。押すと元の位置へ戻る', async () => {
+      place();
       render(<ConversationLog messages={twoRounds()} full onPick={vi.fn()} />);
-      const el = log();
-      Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
-      Object.defineProperty(el, 'clientHeight', { configurable: true, value: 300 });
+      const el = sized();
       el.scrollTop = 800;
       fireEvent.scroll(el);
-      expect(li('2 つ目')).toHaveAttribute('data-stuck');
+      io.stuck(true);
+      const item = li('2 つ目');
+      expect(item).toHaveAttribute('data-stuck');
+      expect(item).toHaveClass(
+        '-mx-4',
+        'px-4',
+        'pb-4',
+        'bg-linear-to-b',
+        'from-ink',
+        'via-ink/85',
+        'to-transparent',
+      );
       const bubble = screen.getByText('2 つ目').closest('p');
-      expect(bubble).toHaveClass('jv-glass');
+      expect(bubble).toHaveClass('jv-glass', 'hover:border-sky-300/60');
       expect(bubble).not.toHaveClass('jv-glass-flat');
       expect(screen.getByText('2 つ目')).toHaveClass('line-clamp-2');
       // 固定の発言を消さないよう、上端はぼかさない
       expect(el).not.toHaveAttribute('data-fade-top');
-      await userEvent.click(screen.getByRole('button', { name: 'この発言の位置へ戻る' }));
+      const back = screen.getByRole('button', { name: 'この発言の位置へ戻る' });
+      // 省略していても全文が分かるよう、title に全文
+      expect(back).toHaveAttribute('title', '2 つ目');
+      await userEvent.click(back);
       expect(el.scrollTop).toBe(592);
       expect(li('2 つ目')).not.toHaveAttribute('data-stuck');
+      expect(li('2 つ目')).not.toHaveClass('-mx-4');
       expect(
         screen.queryByRole('button', { name: 'この発言の位置へ戻る' }),
       ).not.toBeInTheDocument();
@@ -393,7 +506,7 @@ describe('ConversationLog', () => {
       );
       expect(
         within(log()).getByText(
-          '表示できない形式で返事が届きました。もう一度、表か図で答えるよう頼んでください',
+          '表示できない形式で返事が届きました。もう一度送るか、言い方を変えて頼んでください',
         ),
       ).toBeInTheDocument();
     });

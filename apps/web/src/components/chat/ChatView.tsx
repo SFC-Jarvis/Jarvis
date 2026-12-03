@@ -10,7 +10,7 @@ import {
 } from '@/lib/chat';
 import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
-import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
+import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import { type Suggester, suggestNext } from '@/lib/suggest';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
@@ -70,6 +70,7 @@ export function ChatView({
   const wide = useMediaQuery(WIDE_QUERY);
   const short = useMediaQuery(SHORT_QUERY);
   const sidebar = useMediaQuery(SIDEBAR_QUERY);
+  const medium = useMediaQuery(MEDIUM_QUERY);
   const menuRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   /** 読み込みが終わった保存先。null の間は保存しない */
@@ -296,7 +297,7 @@ export function ChatView({
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLElement>(null);
   const area = useElementSize(bodyRef);
-  const coreSize = coreSizeForArea(area, { wide, narrow: !sidebar, compact });
+  const coreSize = coreSizeForArea(area, { wide, narrow: !medium, compact });
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -344,8 +345,9 @@ export function ChatView({
           <div className="flex min-h-0 grow flex-col wide:flex-row">
             <section
               aria-label="JARVIS の状態"
-              // 球体の下の余白はとらず、会話の場所を広げる（状態の表示は球体のすぐ下。オーナーの確認 7）
-              className="flex shrink-0 flex-col items-center justify-center px-4 pt-2 pb-0 wide:w-9/20 wide:py-6"
+              // 球体の下の余白はとらず、会話の場所を広げる（状態の表示は球体のすぐ下。オーナーの確認 7）。
+              // 2 列のときは、本体の上の空いた行（56px）のぶん中央を 12px 上げる（上 12px・下 36px）
+              className="flex shrink-0 flex-col items-center justify-center px-4 pt-2 pb-0 wide:w-9/20 wide:pt-3 wide:pb-9"
             >
               <JarvisCore mode={mode} compact={compact} size={coreSize} />
             </section>

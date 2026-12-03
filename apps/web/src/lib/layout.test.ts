@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from './layout';
+import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from './layout';
 
 // テストは apps/web で動く（vitest.config.ts の場所）
 const css = readFileSync(join(process.cwd(), 'src', 'app', 'globals.css'), 'utf8');
@@ -21,6 +21,12 @@ describe('画面の形の条件', () => {
   it('高さが低い画面と、右の列を出す幅も CSS と同じ値', () => {
     expect(css).toContain(`@media ${SHORT_QUERY} {`);
     expect(css).toContain(`@media ${SIDEBAR_QUERY} {`);
+    expect(css).toContain(`@media ${MEDIUM_QUERY} {`);
+  });
+
+  it('記録の列を常に出すのは 1024px 以上（それより狭い画面は重ねて開く。Web デザイナーのレビュー）', () => {
+    expect(SIDEBAR_QUERY).toBe('(min-width: 1024px)');
+    expect(MEDIUM_QUERY).toBe('(min-width: 768px)');
   });
 });
 
@@ -248,9 +254,15 @@ describe('画面の外周の余白（オーナーの確認 6・7）', () => {
     expect(block('.jv-sidebar[data-column]')).toContain('padding-top: var(--frame-top)');
   });
 
-  it('測れないときの球体の大きさも、記録の列（320px）を除いた本体の幅で決める（確認 8）', () => {
-    expect(block('.jv-backdrop[data-sidebar]')).toContain(
-      '--core-size: clamp(190px, min(35vh, calc((100vw - 320px) * 0.33)), 420px)',
+  it('測れないときの球体の大きさも、記録の列（320px・1024px 以上）を除いた本体の幅で決める（確認 8）', () => {
+    expect(css).toMatch(
+      /@media \(min-width: 1024px\) \{\s*(\/\*[\s\S]*?\*\/\s*)?\.jv-backdrop\[data-sidebar\] \{\s*--core-size: clamp\(190px, min\(35vh, calc\(\(100vw - 320px\) \* 0\.33\)\), 420px\);/,
+    );
+  });
+
+  it('2 列のときの光の中心は、球体を 12px 上げたぶん上へ（Web デザイナーのレビュー）', () => {
+    expect(css).toContain(
+      '--glow-y: calc(50% + 12px + var(--frame-top) / 2 - var(--frame-gap) / 2);',
     );
   });
 });
