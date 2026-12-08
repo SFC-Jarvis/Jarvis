@@ -7,6 +7,8 @@
 - 画面を開いたら `GET /api/setup/status` を呼ぶ。`ready` が true ならチャット、false なら設定の案内（Gemini のキーの入力と、Ollama のつなぎ方）を出す
 - Gemini と Ollama のどちらか一方でもつながっていれば `ready` は true
 - `switchedTo` があれば、チャットの上に「Gemini のキーがないので、Ollama（PC の中の AI）で話します」のように 1 行で知らせる
+- `previewGuide` が true（開発者の PC。`dev.sh` が `JARVIS_SHOW_SETUP=1` を付けて起動する）なら、つながっていても最初に案内を出す。このときだけ案内を閉じてチャットに進める
+- 案内は、ぼかしたチャットの上のポップアップとして出す（チャットは見えるが操作できない）
 - `JARVIS_MOCK=1` のときは判定せず、いつも `ready: true`。`JARVIS_MOCK_SETUP=1` も付けると、案内の画面の見た目を確かめられるよう `ready: false` を返す
 
 ## `GET /api/setup/status`
@@ -16,7 +18,8 @@
   "gemini": { "linked": true, "via": "keychain" },
   "ollama": { "linked": false, "reason": "unreachable" },
   "active": "google",
-  "switchedTo": null
+  "switchedTo": null,
+  "previewGuide": false
 }
 ```
 | 項目 | 中身 |
@@ -26,6 +29,7 @@
 | `ollama.linked` | Ollama（127.0.0.1:11434）が応え、JARVIS が使うモデル（`JARVIS_OLLAMA_MODEL`、既定 `qwen3.5:9b`）があり、OpenClaw に ollama の設定がある |
 | `ollama.reason` | つながらない理由: `unreachable`（Ollama が動いていない）／ `model_missing`（モデルがない）／ `not_configured`（OpenClaw に設定がない）／ `null` |
 | `active` | OpenClaw で今選ばれている AI: `google` ／ `ollama` ／ `null`（それ以外） |
+| `previewGuide` | 開発者の PC で、つながっていても案内を最初に出すか（`JARVIS_SHOW_SETUP=1`） |
 | `switchedTo` | 選ばれている AI が使えず、もう一方が使えたので切り替えたとき、その先（`google` ／ `ollama`）。両方使えるときは切り替えない |
 
 - 判定には数秒かかる（OS の保管庫と OpenClaw に問い合わせる）。サーバーは結果を 30 秒覚え、キーを保存したら覚えた結果を捨てる
