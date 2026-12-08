@@ -19,7 +19,7 @@ type Props = {
     /** 記録を取りやめで閉じたらここにフォーカスを戻す */
     ref?: Ref<HTMLButtonElement>;
   };
-  /** 右端に置く操作（設定のメニュー） */
+  /** 右端に置く操作（AI 接続手順書のボタン） */
   actions?: ReactNode;
 };
 

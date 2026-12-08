@@ -122,7 +122,7 @@ function ollamaText(status: SetupStatus): string {
 
 /**
  * ぼかしたチャットの上に出す、AI をつなぐための案内（contracts/ai-setup.md）。
- * 最初の設定にも、設定のメニュー（AI 接続手順書）からのつなぎ直しにも使う。キーは置き換えられるが、消せない
+ * 最初の設定にも、ヘッダーの手順書のボタン（AI 接続手順書）からのつなぎ直しにも使う。キーは置き換えられるが、消せない
  */
 export function SetupDialog({
   status,

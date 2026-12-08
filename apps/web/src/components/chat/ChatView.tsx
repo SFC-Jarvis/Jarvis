@@ -41,7 +41,7 @@ type Props = {
   suggest?: Suggester;
   /** 最初の発言から、要約した会話の題名を作る（オーナーの確認 11）。作れなければ null。テストではモックを渡す */
   titleFor?: (conversationId: string, text: string) => Promise<string | null>;
-  /** ヘッダーの右端に置く操作（設定のメニュー） */
+  /** ヘッダーの右端に置く操作（AI 接続手順書のボタン） */
   headerAction?: ReactNode;
 };
 

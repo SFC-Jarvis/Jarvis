@@ -26,11 +26,9 @@ describe('AppShell', () => {
     expect(screen.getByRole('textbox', { name: 'メッセージ' })).toBeInTheDocument();
   });
 
-  it('ヘッダーの設定ボタンはメニューを出し、「AI 接続手順書」で同じ案内を閉じられる形で開く', async () => {
+  it('ヘッダーの手順書のボタンを 1 回押すと、同じ案内を閉じられる形で開く', async () => {
     render(<AppShell loadStatus={async () => base} />);
-    await userEvent.click(await screen.findByRole('button', { name: '設定' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('menuitem', { name: /AI 接続手順書/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'AI 接続手順書' }));
     expect(await screen.findByRole('button', { name: '案内を閉じる' })).toBeInTheDocument();
   });
 

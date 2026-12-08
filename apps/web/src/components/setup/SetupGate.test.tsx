@@ -93,7 +93,7 @@ describe('SetupGate', () => {
     expect(loadStatus).toHaveBeenLastCalledWith(true);
   });
 
-  it('設定のメニューから開くと確かめ直し、つながっていれば閉じられる', async () => {
+  it('手順書のボタンから開くと確かめ直し、つながっていれば閉じられる', async () => {
     const loadStatus = vi.fn().mockResolvedValue(ready);
     render(
       <SetupGate guides={NO_GUIDES} loadStatus={loadStatus}>
@@ -111,7 +111,7 @@ describe('SetupGate', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('設定のメニューから開いたとき、どの AI もつながらなくなっていれば閉じられない', async () => {
+  it('手順書のボタンから開いたとき、どの AI もつながらなくなっていれば閉じられない', async () => {
     const loadStatus = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce(notReady);
     render(
       <SetupGate guides={NO_GUIDES} loadStatus={loadStatus}>

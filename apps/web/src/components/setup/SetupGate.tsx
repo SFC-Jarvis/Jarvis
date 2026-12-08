@@ -7,7 +7,7 @@ import { type Guides, SetupDialog } from './SetupDialog';
 
 type Props = {
   guides: Guides;
-  /** チャット。関数なら、案内を開く関数（設定のメニュー用）を受け取る */
+  /** チャット。関数なら、案内を開く関数（手順書のボタン用）を受け取る */
   children: ReactNode | ((openSetup: () => void) => ReactNode);
   /** 接続の状態を読む。テストではモックを渡す */
   loadStatus?: (refresh: boolean) => Promise<SetupStatus>;
@@ -24,7 +24,7 @@ const pill =
 /**
  * AI がつながっていればチャットを、なければ少し暗くしてぼかしたチャットの上に案内を出す（contracts/ai-setup.md）。
  * 後ろの幕はほかのモーダルと同じ .jv-scrim。開発者の PC（previewGuide）では、つながっていても最初に案内を出す。
- * 設定のメニュー（AI 接続手順書）からも同じ案内を開ける。AI が 1 つでもつながっていれば閉じられ、どれもつながっていなければ閉じられない
+ * ヘッダーの手順書のボタン（AI 接続手順書）からも同じ案内を開ける。AI が 1 つでもつながっていれば閉じられ、どれもつながっていなければ閉じられない
  */
 export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Props) {
   const [status, setStatus] = useState<SetupStatus | null>(null);
@@ -52,7 +52,7 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
     void check(false);
   }, [check]);
 
-  // 設定のメニューから開いたときは、今の状態を確かめ直す（つながらなくなっていれば閉じられない）
+  // 手順書のボタンから開いたときは、今の状態を確かめ直す（つながらなくなっていれば閉じられない）
   const openSetup = useCallback(() => {
     setOpened(true);
     void check(true);
