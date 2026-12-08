@@ -12,14 +12,18 @@
 ![Google AI Studio へようこその画面と、利用規約の同意](images/01-open-ai-studio.png)
 
 ## 2. キーを作る
-左のメニューの **API キー** → 右上の **API キーを作成**（英語の画面では Get API key → Create API key。プロジェクトは新しく作る。名前は何でもよい）
+最初は「Build your ideas with Gemini」の画面が開く。左のメニューの **Dashboard** を押す
 
-![API キーの一覧と、右上の API キーを作成のボタン](images/02-create-key.png)
+![Build your ideas with Gemini の画面と、左のメニューの Dashboard](images/02-open-dashboard.png)
+
+ダッシュボードが開いたら、左のメニューの **API キー** → 右上の **API キーを作成**（英語の画面では Get API key → Create API key。プロジェクトは新しく作る。名前は何でもよい）
+
+![API キーの一覧と、右上の API キーを作成のボタン](images/03-create-key.png)
 
 ## 3. コピーする
 一覧に出たキーを押して詳細を開き、**鍵をコピー** を押す（`AQ.` などで始まる長い英数字）
 
-![API キーの詳細と、鍵をコピーのボタン（キーとプロジェクトは塗りつぶしてある）](images/03-copy-key.png)
+![API キーの詳細と、鍵をコピーのボタン（キーとプロジェクトは塗りつぶしてある）](images/04-copy-key.png)
 
 ## 4. JARVIS に貼る
 下の欄に貼り、無料枠の扱いを確かめて **保存してはじめる**

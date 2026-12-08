@@ -6,8 +6,9 @@
 |---|---|---|
 | `00-get-started.png` | AI Studio のトップページと、Get started のボタン | Cookie の同意の帯は切り取る |
 | `01-open-ai-studio.png` | AI Studio の最初の画面と、利用規約の同意 | アカウントの名前・メールアドレスを隠す |
-| `02-create-key.png` | 左のメニューの Get API key と、Create API key のボタン | 既存のプロジェクト名を隠す |
-| `03-copy-key.png` | 作られたキーの行と、コピーのボタン | **キーの文字を必ず隠す**（ぼかしではなく塗りつぶす） |
+| `02-open-dashboard.png` | ログイン直後の Build your ideas with Gemini の画面と、左のメニューの Dashboard | — |
+| `03-create-key.png` | ダッシュボードの左のメニューの API キーと、API キーを作成のボタン | キーの名前の末尾とプロジェクト ID を隠す |
+| `04-copy-key.png` | API キーの詳細と、鍵をコピーのボタン | **キーの文字を必ず隠す**（ぼかしではなく塗りつぶす） |
 
 - 名前は英小文字・数字・ハイフンと `.png` だけ（画面の API がそれ以外を断る）
 - 幅は 1200px くらいまでに縮める
