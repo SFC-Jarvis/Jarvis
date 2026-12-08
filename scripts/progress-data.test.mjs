@@ -405,3 +405,22 @@ test('まとめに、未マージの PR で完了したタスクの PR 番号を
   });
   assert.deepEqual(p.overall.prNumbers, [5, 8]);
 });
+
+test('「前提:」が未マージの PR にしかなくても、その PR の前提で待ちを判定する', () => {
+  const main = [task('INT-4-3', { partial: true }), task('QA-4-2', { owner: 'A' })];
+  const head = [
+    task('INT-4-3', { partial: true, needs: ['QA-4-2'] }),
+    task('QA-4-2', { owner: 'A' }),
+  ];
+  const [t] = mergeTaskStatus(main, [pr(43, head)]);
+  assert.equal(t.status, 'waiting');
+  assert.deepEqual(t.waitingFor, ['QA-4-2（A）']);
+});
+
+test('main [ ] で、未マージの PR で [~] かつ前提がほかの人のタスクなら、待ちと判定する', () => {
+  const main = [task('DT-5-1'), task('VO-4-1', { owner: 'A' })];
+  const [t] = mergeTaskStatus(main, [
+    pr(9, [task('DT-5-1', { partial: true, needs: ['VO-4-1'] })]),
+  ]);
+  assert.equal(t.status, 'waiting');
+});

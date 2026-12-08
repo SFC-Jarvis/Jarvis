@@ -304,3 +304,22 @@ test('期間ごとの一覧を担当者ごとに分け、カードの持ち越�
   assert.ok(at('<code>C-1</code>') < at('class="group">全員'));
   assert.match(html, /第2回から持ち越し/);
 });
+
+test('完了の数のすぐ後ろの括弧に、未確定の内訳だけを出し、残りは別に出す', () => {
+  const s = {
+    total: 9,
+    merged: 2,
+    pr: 1,
+    partial: 1,
+    waiting: 5,
+    working: 0,
+    open: 0,
+    prNumbers: [43],
+  };
+  const html = renderPage(progress({ overall: s }));
+  assert.match(
+    html,
+    /<b>8 \/ 9<\/b> 件完了<sup>\*<\/sup> <span class="pending">（うち 未マージの PR 1 件（<a href="#pr-43">#43<\/a>）・ほかの人の作業待ち 5 件）<\/span>/,
+  );
+  assert.match(html, /残り: 部分 1・作業中 0・未完了 0/);
+});

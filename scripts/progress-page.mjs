@@ -43,7 +43,8 @@ function star(s) {
   return hasPending(s) ? '<sup>*</sup>' : '';
 }
 
-function pendingNote(s) {
+// 完了に数えたうち、まだ確定していないもの（未マージの PR・ほかの人だけに作業が残っているもの）の内訳
+function pendingText(s) {
   if (!hasPending(s)) return '';
   const parts = [];
   if (s.pr) {
@@ -51,12 +52,17 @@ function pendingNote(s) {
     parts.push(`未マージの PR ${s.pr} 件${refs}`);
   }
   if (s.waiting) parts.push(`ほかの人の作業待ち ${s.waiting} 件`);
-  return `<p class="note">* うち ${parts.join('・')}。マージ・確認が済むと * が消える</p>`;
+  return ` <span class="pending">（うち ${parts.join('・')}）</span>`;
+}
+
+function pendingNote(s) {
+  const text = pendingText(s);
+  return text ? `<p class="note">*${text}</p>` : '';
 }
 
 function counts(s) {
-  return `<p class="counts"><b>${doneCount(s)} / ${s.total}</b> 件完了${star(s)}
-    <span>（main ${s.merged}・未マージ ${s.pr}・待ち ${s.waiting ?? 0}・部分 ${s.partial ?? 0}・作業中 ${s.working}・未完了 ${s.open}）</span></p>${pendingNote(s)}`;
+  return `<p class="counts"><b>${doneCount(s)} / ${s.total}</b> 件完了${star(s)}${pendingText(s)}
+    <small>残り: 部分 ${s.partial ?? 0}・作業中 ${s.working}・未完了 ${s.open}（完了のうち main ${s.merged}）</small></p>`;
 }
 
 function prRefs(numbers) {
@@ -151,6 +157,7 @@ small{display:block;font-size:12px}
 .seg.merged{background:#22c55e}.seg.pr{background:#38bdf8}.seg.waiting{background:#14b8a6}.seg.partial{background:#a78bfa}.seg.working{background:#f59e0b}
 .counts{margin:0 0 8px}
 .note{margin:-4px 0 8px;font-size:12px;color:#a3a3a3}
+.pending{color:#fbbf24;font-size:13px}
 sup{color:#fbbf24}
 .tasks li.group{display:block;padding:10px 0 2px;border-top:none;color:#a3a3a3;font-size:12px;font-weight:600}
 .tasks{list-style:none;margin:0;padding:0}

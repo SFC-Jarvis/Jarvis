@@ -115,8 +115,17 @@ function withPrStatus(mainTasks, prs) {
     else if (doneInPrs.length) status = 'pr';
     else if (t.partial || partialInPrs.length) status = 'partial';
     else if (mentionedInPrs.length) status = 'working';
-    return { ...t, status, doneInPrs, partialInPrs, mentionedInPrs };
+    return { ...t, ...prDeps(t, prs), status, doneInPrs, partialInPrs, mentionedInPrs };
   });
+}
+
+// 「前提:」は未マージの PR で書き足されることが多いので、PR の先頭のタスクに前提があればそちらを使う
+function prDeps(t, prs) {
+  const withDeps = prs
+    .flatMap((pr) => pr.tasks.filter((x) => x.id === t.id))
+    .find((x) => (x.needs ?? []).length || (x.waitsFor ?? []).length);
+  if (!withDeps) return { needs: t.needs ?? [], waitsFor: t.waitsFor ?? [] };
+  return { needs: withDeps.needs ?? [], waitsFor: withDeps.waitsFor ?? [] };
 }
 
 function summarize(tasks) {
