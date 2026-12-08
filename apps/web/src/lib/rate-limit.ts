@@ -1,9 +1,8 @@
 /**
  * Gemini の上限（RPM・TPM・RPD）に当たったときの知らせの形と、画面に出す文。
- * ブラウザでも使う。キーや API の本文は入れない。仕様: contracts/ai-setup.md「上限に当たったとき」
+ * サーバーとブラウザの両方で使う（/api/chat・/api/title から読まれるので React のフックは置かない。共有の状態は rate-limit-store.ts）。
+ * キーや API の本文は入れない。仕様: contracts/ai-setup.md「上限に当たったとき」
  */
-import { useSyncExternalStore } from 'react';
-
 /**
  * どの上限に当たったか。
  * rpm: 1 分あたりの回数 / tpm: 1 分あたりのトークン数 / rpd: 1 日あたりの回数 /
@@ -82,29 +81,4 @@ export function formatRecovery(info: RateLimitInfo, now: Date): string | null {
 /** まだ上限の中か */
 export function isLimited(info: RateLimitInfo | null, now: Date): info is RateLimitInfo {
   return info !== null && new Date(info.retryAt).getTime() > now.getTime();
-}
-
-// ── 画面の中で共有する「いま当たっている上限」（チャットの知らせとヘッダーの札が見る） ──
-
-let current: RateLimitInfo | null = null;
-const listeners = new Set<() => void>();
-
-export function publishRateLimit(info: RateLimitInfo | null): void {
-  if (current === info) return;
-  current = info;
-  for (const l of listeners) l();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-/** いま当たっている上限（なければ null） */
-export function useRateLimit(): RateLimitInfo | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => current,
-    () => null,
-  );
 }

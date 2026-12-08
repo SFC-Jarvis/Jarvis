@@ -1,4 +1,5 @@
-import { act, renderHook } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   formatRecovery,
   formatRemaining,
@@ -6,9 +7,7 @@ import {
   isLimited,
   isRateLimitInfo,
   limitLabel,
-  publishRateLimit,
   type RateLimitInfo,
-  useRateLimit,
 } from './rate-limit';
 
 const info = (over: Partial<RateLimitInfo> = {}): RateLimitInfo => ({
@@ -68,14 +67,9 @@ describe('残り時間の文', () => {
   });
 });
 
-describe('useRateLimit', () => {
-  it('知らせを出すと、見ている部品に届く。null で消える', () => {
-    const { result } = renderHook(() => useRateLimit());
-    expect(result.current).toBeNull();
-    const i = info();
-    act(() => publishRateLimit(i));
-    expect(result.current).toBe(i);
-    act(() => publishRateLimit(null));
-    expect(result.current).toBeNull();
+describe('サーバーからも読まれる', () => {
+  it('React を読み込まない（/api/chat・/api/title が chat.ts 経由で読むため。フックは rate-limit-store.ts）', () => {
+    const src = readFileSync(join(__dirname, 'rate-limit.ts'), 'utf8');
+    expect(src).not.toMatch(/from 'react'/);
   });
 });

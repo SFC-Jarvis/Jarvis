@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import type { SetupStatus } from '@/lib/ai-setup';
-import { publishRateLimit } from '@/lib/rate-limit';
+import { publishRateLimit } from '@/lib/rate-limit-store';
 import { ModelChip } from './ModelChip';
 
 const both: SetupStatus = {

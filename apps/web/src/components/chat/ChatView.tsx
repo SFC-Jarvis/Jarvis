@@ -12,7 +12,7 @@ import {
 import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
-import { publishRateLimit, useRateLimit } from '@/lib/rate-limit';
+import { publishRateLimit, useRateLimit } from '@/lib/rate-limit-store';
 import { type Suggester, suggestNext } from '@/lib/suggest';
 import { requestTitle } from '@/lib/title';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
