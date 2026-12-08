@@ -5,7 +5,7 @@ flowchart LR
   subgraph PC["ユーザーの PC（すべて 127.0.0.1）"]
     web["apps/web<br/>Next.js :3000<br/>チャット・承認カード・設定"]
     voice["services/voice<br/>Pipecat :8710<br/>VAD→STT→TTS"]
-    oc["OpenClaw Gateway :18789<br/>会話・記憶・定期実行"]
+    oc["OpenClaw Gateway :18789<br/>会話・記憶"]
     tools["services/tools :8700<br/>FastAPI + FastMCP"]
     db[("SQLite<br/>端末内")]
     ollama["Ollama :11434<br/>（選べる）"]
@@ -26,7 +26,7 @@ flowchart LR
 1. **文字の会話**: 画面 → `/api/chat`（サーバー側）→ OpenClaw `/v1/chat/completions` → 返答を画面に表示
 2. **声の会話**: マイク → voice（VAD・STT）→ OpenClaw → TTS → 再生。文字起こしと返答は画面の会話にも出す（contracts/voice-events.md）
 3. **タスク操作**: OpenClaw が MCP ツールを呼ぶ → 変更系は「承認待ち」を返す → 画面に承認カード → 承認 API → 実行
-4. **ブリーフ**: 起動時・設定時刻に、ブリーフ用ツールでまとめた内容（今日の予定と計画案）を OpenClaw が文章化 → 画面表示と読み上げ
+4. **ブリーフ**: 起動時・設定時刻に（きっかけは画面が作る: INT-6-3。OpenClaw の定期実行は使わない）、ブリーフ用ツールでまとめた内容（今日の予定と計画案）を OpenClaw が文章化 → 画面表示と読み上げ
 5. **先回り**: 締切から逆算した作業計画（仕様は DT-5-3 でこのファイルに書く。実装は DT-7-2）と 1 日の振り返り（VO-7-2）。「締切が近いのに作業がない」などの判定と空き時間への割り当ては services/tools のコードで行い、AI は提案の文を作るときだけ使う。案は承認待ちとして返す（docs/PROJECT.md「JARVIS を作る意味」）
 6. **API キー**: 初回の画面（WEB-6-2）で各自のキーを受け取り、サーバー側から OpenClaw に設定する。キーは画面に戻さない（受け渡しの仕様は INT-5-2 で contracts/ に決める）
 
@@ -114,6 +114,7 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 | `add_event` | `title`、`start_at`、`end_at`（省略可）、`all_day`（既定 false）、`location`・`notes`（省略可） | 変更の結果 | 変える |
 | `complete_event` | `event_id` | 変更の結果 | 変える |
 | `delete_event` | `event_id` | 変更の結果 | 変える |
+| `get_today` | なし | 今日の日付・曜日と、この先 14 日の早見表（「明日」「今週の金曜」「来週の月曜」などの呼び方つき。週は月曜始まり）。AI は曜日の計算を間違えやすいため（INT-5-1 の評価） | 読む |
 | `get_brief` | なし | 今日の予定・今日までのタスク・期限切れのタスク（DT-6-2 で A が作る） | 読む |
 
 - 一覧は最大 50 件。それより多いときは `truncated: true` を付ける（声で読み上げきれないため）
@@ -127,6 +128,18 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 // p6（DT-6-1）から: 実行せず承認を待つ
 { "status": "pending", "summary": "タスク「牛乳を買う」を追加します。よろしいですか？", "pending_id": 7 }
 ```
+
+**リポジトリ層の関数**（DT-5-1 で実装。画面用 HTTP API〈DT-5-2〉も同じものを呼ぶ）: `services/tools/src/jarvis_tools/repository.py`
+| 関数 | 返すもの | 投げるエラー |
+|---|---|---|
+| `add_task(conn, *, title, now, due_date=None, notes="")` | `Task` | `InvalidArgumentError` |
+| `complete_task(conn, task_id, *, now)` ／ `delete_task(conn, task_id)` | `Task`（削除は消す前のもの） | `NotFoundError`・`ConflictError`（完了済みを完了） |
+| `add_event(conn, *, title, start_at, now, end_at=None, all_day=False, location="", notes="")` | `Event` | `InvalidArgumentError` |
+| `complete_event(conn, event_id, *, now)` ／ `delete_event(conn, event_id)` | `Event` | `NotFoundError`・`ConflictError` |
+- `now` は時差付きの現在時刻（`datetime.now().astimezone()`）。予定の時刻は、この時差にそろえて保存する
+- 時差のない時刻と、終日でないのに日付だけの `start_at` は断る（AI に言い直させる）
+- エラーは `jarvis_tools.errors` にあり、`code` が下の種類（`invalid_argument` など）。HTTP の状態コードへの対応は DT-5-2 で決める
+- 読み上げの文は `jarvis_tools.summary`（例: 「予定「バイト」（12月2日 18:00〜22:00）を追加しました」。日付は「12/5」ではなく「12月5日」）
 
 **エラーの形**: FastMCP の `ToolError` を、次の形の日本語メッセージで投げる。AI はそれを読んで、ユーザーに言い直す。
 | 種類 | 例 |

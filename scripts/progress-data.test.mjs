@@ -176,6 +176,19 @@ test('main と PR の先頭コミットのタスクを読み、未マージの�
   assert.equal(p.fetchedAt, '2026-11-05 12:00:00');
 });
 
+test('フォークから出た PR も読めるように、PR の先頭（refs/pull）も取ってくる', async () => {
+  const calls = [];
+  const base = fakeRun(baseFiles, [ghPr]);
+  const run = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return base(cmd, args);
+  };
+  await collectProgress({ run, ...clock });
+  const fetch = calls.find((c) => c[0] === 'git' && c[1] === 'fetch');
+  assert.ok(fetch.includes('+refs/heads/*:refs/remotes/origin/*'));
+  assert.ok(fetch.includes('+refs/pull/*/head:refs/remotes/origin/pr/*'));
+});
+
 test('fetch に失敗しても手元の情報で表示し、警告を出す', async () => {
   const p = await collectProgress({
     run: fakeRun(baseFiles, [ghPr], { fetch: true }),

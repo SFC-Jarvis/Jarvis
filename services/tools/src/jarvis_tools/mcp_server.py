@@ -1,16 +1,216 @@
 """OpenClaw から呼ばれる MCP ツール。
 
 ルール（docs/CODING_RULES.md）:
-- 追加・変更・削除をするツールは直接実行せず「承認待ち」を返す（p5 で実装）
+- 追加・変更・削除をするツールは、p5（DT-5-1）ではすぐ実行して status=done を返す。
+  p6（DT-6-1）から、実行せずに「承認待ち」（status=pending）を返す
 - ツールの説明文（docstring）は OpenClaw の AI が読むので、日本語で具体的に書く
+- 処理はリポジトリ層（repository.py）に書き、ここは引数を渡してエラーを言い直すだけにする
 """
 
+import logging
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import date, datetime
+from pathlib import Path
+from typing import Literal
+
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 
-mcp: FastMCP = FastMCP("jarvis-tools")
+from jarvis_tools import repository, summary
+from jarvis_tools.dates import TodayInfo, today_info
+from jarvis_tools.db import connect
+from jarvis_tools.errors import ToolsError
+from jarvis_tools.models import EventChange, EventList, TaskChange, TaskList
+from jarvis_tools.schema import migrate
+
+logger = logging.getLogger(__name__)
 
 
-@mcp.tool
-def ping() -> str:
-    """ツールサーバーが動いているか確認する。"""
-    return "pong"
+def _local_now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def create_mcp(
+    db_path: Path,
+    today: Callable[[], date] = date.today,
+    now: Callable[[], datetime] = _local_now,
+) -> FastMCP:
+    """MCP サーバーを作る。テストでは DB の場所と「今日」「今」を差し替える。"""
+    mcp: FastMCP = FastMCP("jarvis-tools")
+
+    @contextmanager
+    def open_db() -> Iterator[sqlite3.Connection]:
+        conn = connect(db_path)
+        try:
+            migrate(conn)
+            yield conn
+        except ToolsError as e:
+            raise ToolError(f"{e.code}: {e}") from e
+        except sqlite3.Error as e:
+            # 例外の文にはユーザーのデータが入ることがあるので、種類だけを書く
+            logger.error("DB の処理に失敗しました（%s）", type(e).__name__)
+            raise ToolError("internal: 保存に失敗しました") from None
+        finally:
+            conn.close()
+
+    @mcp.tool
+    def ping() -> str:
+        """ツールサーバーが動いているか確認する。"""
+        return "pong"
+
+    @mcp.tool
+    def get_today() -> TodayInfo:
+        """今日の日付・曜日と、この先 14 日の早見表を返す。
+
+        いつ使うか: 「金曜」「来週の月曜」「明後日」のように、曜日や言い方で日付を言われたとき。
+        自分で曜日を計算せず、この表の names から日付を選ぶ（週は月曜始まり）。
+        「今日」「明日」だけなら使わなくてよい。
+        返すもの: today（YYYY-MM-DD）、weekday（月〜日）、days（date・weekday・names。
+        names は「明日」「今週の金曜」「来週の月曜」などの呼び方）
+        """
+        return today_info(today())
+
+    @mcp.tool
+    def list_tasks(
+        status: Literal["open", "done", "all"] = "open",
+        due_on_or_before: str | None = None,
+    ) -> TaskList:
+        """利用者のタスク（やること・課題・締切のある作業）の一覧を返す。
+
+        いつ使うか: 「やることは？」「今週の締切は？」と聞かれたとき。完了・削除の前に、
+        名前で言われたタスクの ID を調べるとき。
+        引数:
+        - status: open（未完了・既定）／ done（完了済み）／ all（両方）
+        - due_on_or_before: この日までに期限が来るタスクだけにする。YYYY-MM-DD の形
+          （例: 2026-12-05）。「今週」「明日」などは、今日の日付から実際の日付に直してから渡す
+        返すもの: 期限の近い順（期限なしは最後）。50 件より多いときは truncated が true
+        """
+        with open_db() as conn:
+            return repository.list_tasks(conn, status=status, due_on_or_before=due_on_or_before)
+
+    @mcp.tool
+    def list_events(from_date: str | None = None, to_date: str | None = None) -> EventList:
+        """利用者の予定（授業・バイト・部活・約束など、時間の決まったもの）の一覧を返す。
+
+        いつ使うか: 「今日の予定は？」「明日空いてる？」と聞かれたとき。完了・削除の前に、
+        名前で言われた予定の ID を調べるとき。
+        引数:
+        - from_date: この日から（YYYY-MM-DD）。省略すると今日
+        - to_date: この日まで（YYYY-MM-DD）。省略すると from_date と同じ日だけ
+          「明日」「来週の金曜」などは、今日の日付から実際の日付に直してから渡す
+        返すもの: 始まりの早い順（終日の予定が先）。start_at は終日なら YYYY-MM-DD、
+        それ以外は時差付きの時刻。50 件より多いときは truncated が true
+        """
+        with open_db() as conn:
+            return repository.list_events(conn, today=today(), from_date=from_date, to_date=to_date)
+
+    @mcp.tool
+    def add_task(title: str, due_date: str | None = None, notes: str = "") -> TaskChange:
+        """タスク（やること・課題・締切のある作業）を 1 件追加する。
+
+        いつ使うか: 「〇〇をやることに入れて」「レポートの締切は金曜」のように、
+        時刻の決まっていない作業を覚えてほしいと言われたとき。時刻の決まった予定は add_event。
+        引数:
+        - title: 短い名前（1〜100 文字）。例: 「社会学のレポート（2000 字）」
+        - due_date: 締切の日。YYYY-MM-DD の形。「金曜」「明日」は今日の日付から実際の日付に
+          直してから渡す。締切がなければ省略する
+        - notes: 補足（1000 文字まで）。なければ省略する
+        返すもの: status（done ならもう追加済み）、summary（利用者にそのまま伝える 1 文）、item
+        """
+        with open_db() as conn:
+            task = repository.add_task(conn, title=title, due_date=due_date, notes=notes, now=now())
+            return TaskChange(status="done", summary=summary.task_added(task), item=task)
+
+    @mcp.tool
+    def complete_task(task_id: int) -> TaskChange:
+        """タスクを 1 件完了にする。
+
+        いつ使うか: 「〇〇終わった」「〇〇を完了にして」と言われたとき。
+        引数:
+        - task_id: タスクの ID。名前で言われたら、先に list_tasks で ID を調べる。
+          同じような名前が複数あるときは、どれかを利用者に聞き返す（推測で選ばない）
+        返すもの: status・summary・item。すでに完了なら conflict のエラー
+        """
+        with open_db() as conn:
+            task = repository.complete_task(conn, task_id, now=now())
+            return TaskChange(status="done", summary=summary.task_completed(task), item=task)
+
+    @mcp.tool
+    def delete_task(task_id: int) -> TaskChange:
+        """タスクを 1 件削除する（元に戻せない）。
+
+        いつ使うか: 「〇〇は消して」「〇〇はやらなくなった」と言われたとき。
+        終わった作業は削除ではなく complete_task を使う。
+        引数:
+        - task_id: タスクの ID。名前で言われたら、先に list_tasks で ID を調べる
+        返すもの: status・summary・item（消したもの）
+        """
+        with open_db() as conn:
+            task = repository.delete_task(conn, task_id)
+            return TaskChange(status="done", summary=summary.task_deleted(task), item=task)
+
+    @mcp.tool
+    def add_event(
+        title: str,
+        start_at: str,
+        end_at: str | None = None,
+        all_day: bool = False,
+        location: str = "",
+        notes: str = "",
+    ) -> EventChange:
+        """予定（授業・バイト・部活・約束など、時間の決まったもの）を 1 件追加する。
+
+        いつ使うか: 「明日 18 時からバイト」「金曜は学園祭」のように、日時の決まったことを
+        言われたとき。締切のある作業は add_task。
+        引数:
+        - title: 短い名前（1〜100 文字）
+        - start_at: 始まり。時差付きの日時（例: 2026-12-05T18:00:00+09:00）。
+          「明日の 18 時」などは今日の日付から実際の日時に直してから渡す
+        - end_at: 終わり（省略可）。start_at と同じ形で、start_at 以降
+        - all_day: 終日の予定なら true。そのときは start_at・end_at を YYYY-MM-DD で渡す
+        - location: 場所（100 文字まで。省略可）
+        - notes: 補足（1000 文字まで。省略可）
+        返すもの: status（done ならもう追加済み）、summary（利用者にそのまま伝える 1 文）、item
+        """
+        with open_db() as conn:
+            event = repository.add_event(
+                conn,
+                title=title,
+                start_at=start_at,
+                end_at=end_at,
+                all_day=all_day,
+                location=location,
+                notes=notes,
+                now=now(),
+            )
+            return EventChange(status="done", summary=summary.event_added(event), item=event)
+
+    @mcp.tool
+    def complete_event(event_id: int) -> EventChange:
+        """予定を 1 件完了にする（出席した・済ませたことを記録する）。
+
+        いつ使うか: 「〇〇の予定は済んだ」「〇〇は終わった」と予定について言われたとき。
+        引数:
+        - event_id: 予定の ID。名前で言われたら、先に list_events で ID を調べる
+        返すもの: status・summary・item。すでに完了なら conflict のエラー
+        """
+        with open_db() as conn:
+            event = repository.complete_event(conn, event_id, now=now())
+            return EventChange(status="done", summary=summary.event_completed(event), item=event)
+
+    @mcp.tool
+    def delete_event(event_id: int) -> EventChange:
+        """予定を 1 件削除する（元に戻せない）。
+
+        いつ使うか: 「〇〇の予定はなくなった」「〇〇を消して」と言われたとき。
+        引数:
+        - event_id: 予定の ID。名前で言われたら、先に list_events で ID を調べる
+        返すもの: status・summary・item（消したもの）
+        """
+        with open_db() as conn:
+            event = repository.delete_event(conn, event_id)
+            return EventChange(status="done", summary=summary.event_deleted(event), item=event)
+
+    return mcp

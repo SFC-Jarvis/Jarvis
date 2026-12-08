@@ -1,7 +1,7 @@
 ---
 description: 作業の始めに使う。今の期間のタスクを選び（途中なら続きから）、計画と手順のチェックリストを作る
 argument-hint: "[YYYY-MM-DD]（省略時は今日）"
-allowed-tools: Bash(node scripts/jarvis.mjs:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git fetch:*), Bash(git switch:*), Bash(git pull --ff-only:*), Bash(git branch:*), Bash(gh pr list:*), Bash(gh pr view:*), Read, Grep, Glob
+allowed-tools: Bash(node scripts/jarvis.mjs:*), Bash(node scripts/openclaw-setup.mjs:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git fetch:*), Bash(git switch:*), Bash(git pull --ff-only:*), Bash(git branch:*), Bash(gh pr list:*), Bash(gh pr view:*), Read, Grep, Glob
 ---
 
 # 期間のタスクを始める・再開する
@@ -14,8 +14,12 @@ allowed-tools: Bash(node scripts/jarvis.mjs:*), Bash(git status:*), Bash(git log
 自分の未マージの PR:
 !`gh pr list --author @me --state open --json number,title,headRefName,isDraft,url 2>/dev/null || echo "（gh が未ログイン: gh auth login を実行）"`
 
+OpenClaw の安全設定と人格（openclaw/README.md の手順 6・7。足りない分だけ自動で入れる）:
+!`[ -f scripts/openclaw-setup.mjs ] && node scripts/openclaw-setup.mjs 2>&1 | tail -6 || echo "（このブランチにはまだない。main を取り込むと実行される）"`
+
 ## 手順
 1. **メンバーが未設定**なら止めて、`./scripts/setup.sh` の実行を案内する。
+   - 「いまの状況」の OpenClaw の設定で、入れた設定・再起動・注意が出ていたら、1〜2 行で伝える（jarvis エージェントがない注意は、openclaw/README.md の onboard のやり直しを案内する）。
 2. **再開か開始かを判定する。**
    - 今のブランチが `<自分のID小文字>/<今の期間ID>-*` なら **再開**。
    - 手元にそのブランチがなくても、`git fetch origin` 後に `git branch -r --list 'origin/<自分のID小文字>/<今の期間ID>-*'` で見つかれば、`git switch <ブランチ名>`（origin を追跡）してから **再開**（別の PC で作業していた場合）。
@@ -31,6 +35,7 @@ allowed-tools: Bash(node scripts/jarvis.mjs:*), Bash(git status:*), Bash(git log
 4. **開始の場合**
    - 未コミットの変更があれば、先に `/done` するか確認して止める。
    - `git fetch origin && git switch main && git pull --ff-only` を実行する。
+   - 「いまの状況」で OpenClaw の設定が「まだない」と出ていたら、ここで `node scripts/openclaw-setup.mjs` を実行する（最新の main で安全設定と人格を入れる）。
    - 前の期間の自分の PR がまだ未マージの場合:
      - その成果が今回のタスクに**必要なら**、そのブランチから分岐する。マージ後に `/sync` で付け替えると伝える。
      - **必要でなければ**、main から分岐する。
