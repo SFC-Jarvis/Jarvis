@@ -117,6 +117,21 @@ export function isMine(task, member) {
   return member === 'all' || task.owner === member || task.owner === 'all';
 }
 
+/**
+ * 前の期間から持ち越した、終わっていない自分のタスク（古い期間から順に）。
+ * 今の期間のタスクより先に片づける（/start が優先して選ぶ。何も飛ばさないため）
+ */
+export function carriedOver(tasks, schedule, periodId, member) {
+  const order = schedule.periods.map((x) => x.id);
+  const now = order.indexOf(periodId);
+  return tasks
+    .filter((t) => {
+      const i = order.indexOf(t.period);
+      return i >= 0 && i < now && !t.done && isMine(t, member);
+    })
+    .sort((a, b) => order.indexOf(a.period) - order.indexOf(b.period));
+}
+
 function sh(cmd) {
   try {
     return execSync(cmd, { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -150,6 +165,13 @@ export function fmtTask(t, s) {
   const rest = t.partial && t.remaining ? `\n      残り: ${t.remaining}` : '';
   const mark = t.done ? 'x' : t.partial ? '~' : ' ';
   return `  - [${mark}] ${t.id} [${t.size}] (${area}${t.owner === 'all' ? '・全員' : ''}) ${t.title}${cond}${rest}`;
+}
+
+/** 持ち越しのタスクの表示（どの期間からかを添える） */
+export function fmtCarried(t, s) {
+  const label = s.periods.find((x) => x.id === t.period)?.label ?? t.period;
+  const [head, ...rest] = fmtTask(t, s).split('\n');
+  return [`${head}（${label}から持ち越し）`, ...rest].join('\n');
 }
 
 /** 進捗表のセル: 完了数/全体（部分的に完了があれば件数を添える） */
@@ -197,8 +219,15 @@ function main(argv) {
       return;
     }
     case 'tasks': {
-      const ts = loadTasks(s).filter((t) => t.period === p.id && isMine(t, member ?? 'all'));
+      const all = loadTasks(s);
+      const ts = all.filter((t) => t.period === p.id && isMine(t, member ?? 'all'));
+      const carried = carriedOver(all, s, p.id, member ?? 'all');
       console.log(`# ${periodLine(p, date)}\n# 対象: ${member ?? 'all'}`);
+      if (carried.length) {
+        console.log(`## 前の期間からの持ち越し ${carried.length} 件（今の期間より先に片づける）`);
+        console.log(carried.map((t) => fmtCarried(t, s)).join('\n'));
+        console.log('## 今の期間');
+      }
       console.log(ts.length ? ts.map((t) => fmtTask(t, s)).join('\n') : '  （該当タスクなし）');
       return;
     }
@@ -233,8 +262,10 @@ function main(argv) {
       return;
     }
     case 'context': {
-      const mine = loadTasks(s).filter((t) => t.period === p.id && isMine(t, member ?? 'all'));
+      const all = loadTasks(s);
+      const mine = all.filter((t) => t.period === p.id && isMine(t, member ?? 'all'));
       const open = mine.filter((t) => !t.done);
+      const carried = carriedOver(all, s, p.id, member ?? 'all');
       const branch = sh('git rev-parse --abbrev-ref HEAD');
       const dirty = sh('git status --porcelain').split('\n').filter(Boolean).length;
       const lines = [
@@ -244,8 +275,16 @@ function main(argv) {
         `[JARVIS] ブランチ: ${branch || '不明'}（未コミット ${dirty} 件）`,
         `[JARVIS] 未完了タスク ${open.length}/${mine.length} 件${open.some((t) => t.partial) ? `（うち部分的に完了 ${open.filter((t) => t.partial).length} 件）` : ''}`,
       ];
+      if (carried.length)
+        lines.push(
+          `[JARVIS] 前の期間からの持ち越し ${carried.length} 件（今の期間のタスクより先に片づける）`,
+        );
       lines.push(...loadTaskWarnings(s).map((w) => `[JARVIS] 注意: ${w}`));
-      if (!o.brief) lines.push(...mine.map((t) => fmtTask(t, s)));
+      if (!o.brief) {
+        lines.push(...carried.map((t) => fmtCarried(t, s)));
+        if (carried.length) lines.push('[JARVIS] 今の期間のタスク:');
+        lines.push(...mine.map((t) => fmtTask(t, s)));
+      }
       console.log(lines.join('\n'));
       return;
     }

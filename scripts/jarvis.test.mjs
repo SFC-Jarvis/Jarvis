@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  carriedOver,
   daysUntil,
   findMalformedTasks,
   findPeriod,
+  fmtCarried,
   fmtTask,
   isMine,
   loadSchedule,
@@ -132,4 +134,66 @@ test('期間の見出しより前にあるタスクも、読めない行とし�
 
 test('docs/tasks に、タスクとして読めない行がない', () => {
   assert.deepEqual(loadTaskWarnings(s), []);
+});
+
+/** 持ち越しのテスト用の小さな日程とタスク */
+const carrySchedule = {
+  periods: [
+    { id: 'p3', label: '第3回' },
+    { id: 'p4', label: '第4回' },
+    { id: 'p5', label: '第5回' },
+    { id: 'p6', label: '第6回' },
+  ],
+  areas: { voice: { name: '音声' }, qa: { name: '品質保証' } },
+};
+const task = (over) => ({
+  area: 'voice',
+  period: 'p4',
+  done: false,
+  partial: false,
+  id: 'VO-4-1',
+  size: 'L',
+  title: '声の 1 往復',
+  owner: 'A',
+  condition: '',
+  remaining: '',
+  ...over,
+});
+
+test('前の期間の終わっていない自分のタスクを、持ち越しとして古い順に返す', () => {
+  const tasks = [
+    task({ id: 'VO-4-1' }),
+    task({ id: 'VO-3-1', period: 'p3' }),
+    task({ id: 'VO-3-2', period: 'p3', partial: true, remaining: '実際のマイク' }),
+    task({ id: 'QA-3-1', period: 'p3', area: 'qa', owner: 'all' }),
+  ];
+  assert.deepEqual(
+    carriedOver(tasks, carrySchedule, 'p5', 'A').map((t) => t.id),
+    ['VO-3-1', 'VO-3-2', 'QA-3-1', 'VO-4-1'],
+  );
+});
+
+test('完了したもの・今と先の期間のもの・ほかの人のものは持ち越さない', () => {
+  const tasks = [
+    task({ id: 'VO-4-1', done: true }),
+    task({ id: 'VO-5-1', period: 'p5' }),
+    task({ id: 'VO-6-1', period: 'p6' }),
+    task({ id: 'WEB-4-2', owner: 'B' }),
+  ];
+  assert.deepEqual(carriedOver(tasks, carrySchedule, 'p5', 'A'), []);
+  // メンバーが決まっていなければ全員分
+  assert.deepEqual(
+    carriedOver(tasks, carrySchedule, 'p5', 'all').map((t) => t.id),
+    ['WEB-4-2'],
+  );
+});
+
+test('持ち越しのタスクは、どの期間からかと残りの作業を添えて表示する', () => {
+  const line = fmtCarried(
+    task({ id: 'VO-3-2', period: 'p3', partial: true, remaining: '実際のマイク' }),
+    carrySchedule,
+  );
+  assert.match(line, /^ {2}- \[~\] VO-3-2 \[L\] \(音声\)/);
+  assert.match(line, /（第3回から持ち越し）/);
+  assert.match(line, /残り: 実際のマイク/);
 });
