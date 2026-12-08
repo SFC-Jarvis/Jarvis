@@ -10,7 +10,14 @@
 //   node scripts/gemini-key.mjs status    保管庫・平文・設定の状態を見る（キーは出さない）
 //   node scripts/gemini-key.mjs resolve   OpenClaw が呼ぶ（標準入力で問い合わせ、標準出力で答える）
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,6 +133,25 @@ export function resolveRequest(request, getKey) {
   return Object.keys(errors).length
     ? { protocolVersion: 1, values, errors }
     : { protocolVersion: 1, values };
+}
+
+/**
+ * OpenClaw が呼ぶ読み出し用スクリプトの置き場所。リポジトリの中を指すと、
+ * ブランチを切り替えてファイルがなくなったときにキーを読めなくなるため、外に置く
+ */
+export function resolverDir({ platform, env, home }) {
+  if (platform === 'darwin') return join(home, 'Library', 'Application Support', 'JARVIS');
+  return join(env.XDG_DATA_HOME || join(home, '.local', 'share'), 'jarvis');
+}
+
+/** 読み出し用スクリプトを置き場所に写す（本人だけが書ける権限）。写した先のパスを返す */
+export function installResolver({ source, dir }) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
+  const target = join(dir, 'gemini-key.mjs');
+  copyFileSync(source, target);
+  chmodSync(target, 0o600);
+  return target;
 }
 
 /** OpenClaw に書く設定。キーの値は入れず、取ってくるコマンドと参照だけ */
@@ -306,8 +332,15 @@ function context() {
     run: defaultRun,
     // OpenClaw は exec のコマンドにシンボリックリンクを許さないので、実体のパスを書く
     nodePath: realpathSync(process.execPath),
-    scriptPath: realpathSync(fileURLToPath(import.meta.url)),
   };
+}
+
+/** set・migrate のとき、読み出し用にこのファイルをリポジトリの外へ写し、そのパスを返す */
+function installSelf() {
+  return installResolver({
+    source: realpathSync(fileURLToPath(import.meta.url)),
+    dir: resolverDir({ platform: process.platform, env: process.env, home: homedir() }),
+  });
 }
 
 function refConfigured(run) {
@@ -352,7 +385,7 @@ async function main() {
 
   if (command === 'set') {
     const raw = await promptHidden('Gemini の API キーを貼り付けて Enter（画面には出ません）: ');
-    const r = setKey(raw, { ...ctx, store, hasPlaintext });
+    const r = setKey(raw, { ...ctx, scriptPath: installSelf(), store, hasPlaintext });
     console.log('キーを OS の保管庫に入れ、OpenClaw に読み直させました（Gateway は動いたまま）');
     if (r.plaintextRemains)
       console.log(
@@ -361,7 +394,13 @@ async function main() {
     return;
   }
   if (command === 'migrate') {
-    const r = migrate({ ...ctx, store, hasPlaintext, readPlaintext: () => plaintext });
+    const r = migrate({
+      ...ctx,
+      scriptPath: installSelf(),
+      store,
+      hasPlaintext,
+      readPlaintext: () => plaintext,
+    });
     console.log(
       r.migrated
         ? '平文のキーを OS の保管庫に移し、平文の保存を消しました（Gateway を 1 回だけ再起動しました）'
