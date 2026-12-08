@@ -6,10 +6,20 @@ import { loadSetupStatus } from '@/lib/setup-client';
 import { ConnectingScreen } from './ConnectingScreen';
 import { type Guides, SetupDialog } from './SetupDialog';
 
+/** チャットに渡すもの（ヘッダーのモデルの札と手順書のボタン用） */
+export type GateApi = {
+  /** 案内（AI 接続手順書）を開く */
+  openSetup: () => void;
+  /** いまの接続の状態 */
+  status: SetupStatus;
+  /** 切り替えたあとの状態を伝える */
+  setStatus: (status: SetupStatus) => void;
+};
+
 type Props = {
   guides: Guides;
   /** チャット。関数なら、案内を開く関数（手順書のボタン用）を受け取る */
-  children: ReactNode | ((openSetup: () => void) => ReactNode);
+  children: ReactNode | ((api: GateApi) => ReactNode);
   /** 接続の状態を読む。テストではモックを渡す */
   loadStatus?: (refresh: boolean) => Promise<SetupStatus>;
 };
@@ -69,7 +79,7 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
     <>
       {/* 案内を出している間、後ろのチャットは見えるが操作できない（ぼかしと暗さは前に重ねる幕で付ける） */}
       <div aria-hidden={blocked || undefined} inert={blocked || undefined}>
-        {typeof children === 'function' ? children(openSetup) : children}
+        {typeof children === 'function' ? children({ openSetup, status, setStatus }) : children}
       </div>
 
       {error ? (

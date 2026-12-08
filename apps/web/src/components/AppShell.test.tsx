@@ -8,6 +8,7 @@ const base: SetupStatus = {
   gemini: { linked: true, via: 'keychain' },
   ollama: { linked: false, reason: 'unreachable' },
   active: 'google',
+  model: 'google/gemini-3.5-flash-lite',
   switchedTo: null,
 };
 
@@ -29,6 +30,15 @@ describe('AppShell', () => {
     render(<AppShell loadStatus={async () => base} />);
     await userEvent.click(await screen.findByRole('button', { name: 'AI 接続手順書' }));
     expect(await screen.findByRole('button', { name: '案内を閉じる' })).toBeInTheDocument();
+  });
+
+  it('ヘッダーの手順書のボタンの左に、いま使っている AI の札を出す', async () => {
+    render(<AppShell loadStatus={async () => base} />);
+    const chip = await screen.findByRole('button', {
+      name: '使っている AI: Gemini 3.5 Flash Lite',
+    });
+    const guide = screen.getByRole('button', { name: 'AI 接続手順書' });
+    expect(chip.compareDocumentPosition(guide)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('AI がつながっていなければ、入力欄の代わりに設定の案内を出す', async () => {

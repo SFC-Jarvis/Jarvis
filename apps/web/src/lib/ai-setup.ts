@@ -17,6 +17,8 @@ export type SetupStatus = {
   gemini: GeminiState;
   ollama: OllamaState;
   active: Provider | null;
+  /** OpenClaw で今選ばれているモデル（例: google/gemini-3.5-flash-lite・ollama/qwen3.5:9b） */
+  model: string | null;
   switchedTo: Provider | null;
 };
 export type SetupError = {
@@ -26,7 +28,10 @@ export type SetupError = {
     | 'key_rejected'
     | 'google_unreachable'
     | 'forbidden'
-    | 'save_failed';
+    | 'save_failed'
+    | 'invalid_provider'
+    | 'not_linked'
+    | 'switch_failed';
   message: string;
 };
 
@@ -71,6 +76,7 @@ export function mockStatus(config: SetupConfig): SetupStatus {
     gemini: { linked: false, via: null },
     ollama: { linked: false, reason: null },
     active: null,
+    model: null,
     switchedTo: null,
   };
 }
@@ -147,11 +153,11 @@ export async function readStatus(deps: SetupDeps): Promise<SetupStatus> {
     readActiveModel(deps),
   ]);
   let active = providerOf(model);
+  let current = model;
   const switchedTo = chooseSwitch(active, gemini.linked, ollama.linked);
   if (switchedTo) {
-    const target =
-      switchedTo === 'google' ? deps.config.geminiModel : `ollama/${deps.config.ollamaModel}`;
-    await deps.run('openclaw', ['models', 'set', target]);
+    current = modelFor(switchedTo, deps.config);
+    await deps.run('openclaw', ['models', 'set', current]);
     active = switchedTo;
   }
   return {
@@ -159,8 +165,14 @@ export async function readStatus(deps: SetupDeps): Promise<SetupStatus> {
     gemini,
     ollama,
     active,
+    model: current,
     switchedTo,
   };
+}
+
+/** AI の種類ごとに、JARVIS が使うモデル */
+export function modelFor(provider: Provider, config: SetupConfig): string {
+  return provider === 'google' ? config.geminiModel : `ollama/${config.ollamaModel}`;
 }
 
 /** 判定の結果を少しの間だけ覚える（判定には数秒かかるため） */
@@ -172,6 +184,10 @@ export function createStatusCache(ttlMs = 30_000, now: () => number = Date.now) 
       const value = await readStatus(deps);
       saved = { at: now(), value };
       return value;
+    },
+    /** 切り替えたときなど、判定し直さずに分かっている状態を覚える */
+    set(value: SetupStatus) {
+      saved = { at: now(), value };
     },
     clear() {
       saved = null;
@@ -253,6 +269,38 @@ export async function saveGeminiKey(body: unknown, deps: SetupDeps): Promise<Res
     return fail(500, 'save_failed', 'キーを保存できませんでした');
   }
   return { status: 200, body: await readStatus(deps) };
+}
+
+/**
+ * 使う AI を利用者が切り替える（ヘッダーのモデルの札から）。つながっている AI にだけ切り替えられる。
+ * 判定には数秒かかるので、覚えている状態（なければ判定）を使い、切り替えた結果を覚え直す
+ */
+export async function switchModel(
+  body: unknown,
+  deps: SetupDeps,
+  cache: ReturnType<typeof createStatusCache>,
+): Promise<Result> {
+  const provider = (body as { provider?: unknown } | null)?.provider;
+  if (provider !== 'google' && provider !== 'ollama')
+    return fail(400, 'invalid_provider', '切り替える AI を選んでください');
+  const status = await cache.get(deps);
+  const linked = provider === 'google' ? status.gemini.linked : status.ollama.linked;
+  if (!linked)
+    return fail(
+      409,
+      'not_linked',
+      `${provider === 'google' ? 'Gemini' : 'Ollama'} はまだつながっていません。AI 接続手順書の手順でつないでください`,
+    );
+  const target = modelFor(provider, deps.config);
+  try {
+    await deps.run('openclaw', ['models', 'set', target]);
+  } catch (e) {
+    console.error(`使う AI を切り替えられませんでした（${(e as Error).name}）`);
+    return fail(500, 'switch_failed', '使う AI を切り替えられませんでした');
+  }
+  const next: SetupStatus = { ...status, active: provider, model: target, switchedTo: null };
+  cache.set(next);
+  return { status: 200, body: next };
 }
 
 /** データの保存先（services/tools の config.py と同じ決まり） */

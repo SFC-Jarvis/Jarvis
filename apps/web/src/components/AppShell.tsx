@@ -3,6 +3,7 @@
 import type { SetupStatus } from '@/lib/ai-setup';
 import { ChatView } from './chat/ChatView';
 import { GuideButton } from './setup/GuideButton';
+import { ModelChip } from './setup/ModelChip';
 import { type Guides, NO_GUIDES } from './setup/SetupDialog';
 import { SetupGate } from './setup/SetupGate';
 
@@ -14,11 +15,20 @@ type Props = {
 };
 
 // 画面全体。AI がつながっていれば案 2（コア）のチャット画面（docs/design/chat-screen.md）、
-// つながっていなければ設定の案内を出す（contracts/ai-setup.md）。ヘッダーの右端の手順書のボタンからも開ける
+// つながっていなければ設定の案内を出す（contracts/ai-setup.md）。ヘッダーの右端の手順書のボタンからも開ける。その左に、いま使っている AI の札（押すと切り替え）
 export function AppShell({ guides = NO_GUIDES, loadStatus }: Props) {
   return (
     <SetupGate guides={guides} loadStatus={loadStatus}>
-      {(openSetup) => <ChatView headerAction={<GuideButton onOpen={openSetup} />} />}
+      {({ openSetup, status, setStatus }) => (
+        <ChatView
+          headerAction={
+            <>
+              <ModelChip status={status} onStatus={setStatus} onOpenGuide={openSetup} />
+              <GuideButton onOpen={openSetup} />
+            </>
+          }
+        />
+      )}
     </SetupGate>
   );
 }

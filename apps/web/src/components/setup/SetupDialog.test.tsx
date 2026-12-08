@@ -8,6 +8,7 @@ const status: SetupStatus = {
   gemini: { linked: false, via: null },
   ollama: { linked: false, reason: 'model_missing' },
   active: null,
+  model: null,
   switchedTo: null,
 };
 const KEY = 'AQ.test_key-0123456789abcdefghijklmnopqrstuvwxyzABCD';

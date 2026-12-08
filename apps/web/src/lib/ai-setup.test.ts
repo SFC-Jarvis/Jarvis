@@ -1,5 +1,6 @@
 import {
   chooseSwitch,
+  createStatusCache,
   dataDir,
   isAllowedOrigin,
   providerOf,
@@ -7,6 +8,7 @@ import {
   type SetupDeps,
   saveGeminiKey,
   setupConfig,
+  switchModel,
   validateKeyShape,
 } from './ai-setup';
 
@@ -107,6 +109,7 @@ describe('readStatus', () => {
     expect(s.gemini).toEqual({ linked: true, via: 'keychain' });
     expect(s.ollama).toEqual({ linked: false, reason: 'unreachable' });
     expect(s.active).toBe('google');
+    expect(s.model).toBe('google/gemini-3.5-flash-lite');
     expect(s.switchedTo).toBeNull();
     expect(s).not.toHaveProperty('previewGuide');
   });
@@ -123,6 +126,7 @@ describe('readStatus', () => {
     expect(s.ready).toBe(true);
     expect(s.switchedTo).toBe('ollama');
     expect(s.active).toBe('ollama');
+    expect(s.model).toBe('ollama/qwen3.5:9b');
     expect(state.model).toBe('ollama/qwen3.5:9b');
     expect(calls).toContain('openclaw models set ollama/qwen3.5:9b');
   });
@@ -237,6 +241,56 @@ describe('saveGeminiKey', () => {
     const r = await saveGeminiKey({ key: KEY, consentFreeTier: true }, failing);
     expect(r.status).toBe(500);
     expect(JSON.stringify(r.body)).not.toContain(KEY);
+  });
+});
+
+describe('switchModel', () => {
+  const both = { gemini: { linked: true, via: 'keychain' as const }, tags: ['qwen3.5:9b'] };
+
+  it('つながっているもう一方の AI に切り替え、切り替えた状態を返して覚える', async () => {
+    const { deps, calls, state } = fake(both);
+    const cache = createStatusCache();
+    const r = await switchModel({ provider: 'ollama' }, deps, cache);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ active: 'ollama', model: 'ollama/qwen3.5:9b' });
+    expect(state.model).toBe('ollama/qwen3.5:9b');
+    expect(calls.filter((c) => c.startsWith('openclaw models set'))).toEqual([
+      'openclaw models set ollama/qwen3.5:9b',
+    ]);
+    // 覚えた状態は切り替えたあとのもの（判定し直さない）
+    const before = calls.length;
+    expect(await cache.get(deps)).toMatchObject({ active: 'ollama' });
+    expect(calls.length).toBe(before);
+  });
+
+  it('つながっていない AI には切り替えない（409）', async () => {
+    const { deps, calls } = fake({ gemini: { linked: true, via: 'keychain' } });
+    const r = await switchModel({ provider: 'ollama' }, deps, createStatusCache());
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ code: 'not_linked' });
+    expect(calls).not.toContain('openclaw models set ollama/qwen3.5:9b');
+  });
+
+  it('AI の種類が違えば 400', async () => {
+    const { deps } = fake(both);
+    const r = await switchModel({ provider: 'openai' }, deps, createStatusCache());
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({ code: 'invalid_provider' });
+  });
+
+  it('OpenClaw の切り替えに失敗したら 500 で、覚えた状態は変えない', async () => {
+    const { deps } = fake(both);
+    const failing: SetupDeps = {
+      ...deps,
+      run: async (cmd, args, input) => {
+        if (args[0] === 'models' && args[1] === 'set') throw new Error('gateway down');
+        return deps.run(cmd, args, input);
+      },
+    };
+    const cache = createStatusCache();
+    const r = await switchModel({ provider: 'ollama' }, failing, cache);
+    expect(r.status).toBe(500);
+    expect(await cache.get(failing)).toMatchObject({ active: 'google' });
   });
 });
 

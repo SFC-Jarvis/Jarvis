@@ -9,6 +9,7 @@ const notReady: SetupStatus = {
   gemini: { linked: false, via: null },
   ollama: { linked: false, reason: 'unreachable' },
   active: 'google',
+  model: 'google/gemini-3.5-flash-lite',
   switchedTo: null,
 };
 const ready: SetupStatus = { ...notReady, ready: true, gemini: { linked: true, via: 'keychain' } };
@@ -110,7 +111,7 @@ describe('SetupGate', () => {
     const loadStatus = vi.fn().mockResolvedValue(ready);
     render(
       <SetupGate guides={NO_GUIDES} loadStatus={loadStatus}>
-        {(open) => (
+        {({ openSetup: open }) => (
           <button type="button" onClick={open}>
             AI の設定
           </button>
@@ -128,7 +129,7 @@ describe('SetupGate', () => {
     const loadStatus = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce(notReady);
     render(
       <SetupGate guides={NO_GUIDES} loadStatus={loadStatus}>
-        {(open) => (
+        {({ openSetup: open }) => (
           <button type="button" onClick={open}>
             AI の設定
           </button>
