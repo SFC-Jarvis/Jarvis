@@ -197,3 +197,21 @@ test('持ち越しのタスクは、どの期間からかと残りの作業を�
   assert.match(line, /（第3回から持ち越し）/);
   assert.match(line, /残り: 実際のマイク/);
 });
+
+test('「前提:」の行から、先に必要なタスクと、タスクのない確認待ちを読む', () => {
+  const text = [
+    '## p4 第4回',
+    '- [~] QA-4-1 [M] 会話のテスト @all',
+    '  - 完了条件: 10 問すべて ○',
+    '  - 前提: @A（A の PC での確認）',
+    '- [ ] INT-4-3 [S] 安全設定',
+    '  - 前提: QA-4-2・VO-4-1',
+    '- [ ] INT-4-4 [S] 前提なし',
+  ].join('\n');
+  const [qa, int3, int4] = parseTasks(text, 'qa', 'C');
+  assert.deepEqual(qa.waitsFor, ['A']);
+  assert.deepEqual(qa.needs, []);
+  assert.deepEqual(int3.needs, ['QA-4-2', 'VO-4-1']);
+  assert.deepEqual(int4.needs, []);
+  assert.deepEqual(int4.waitsFor, []);
+});

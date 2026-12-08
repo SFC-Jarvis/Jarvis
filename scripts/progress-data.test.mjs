@@ -93,7 +93,15 @@ test('今の期間と残り日数、メンバーごとの今期のタスクを�
   const p = buildProgress({ schedule, mainTasks: tasks, prs: [], date: '2026-11-05' });
   assert.equal(p.current.id, 'p3');
   assert.equal(p.current.daysLeft, 7);
-  assert.deepEqual(p.overall, { total: 4, merged: 1, pr: 0, partial: 0, working: 0, open: 3 });
+  assert.deepEqual(p.overall, {
+    total: 4,
+    merged: 1,
+    pr: 0,
+    partial: 0,
+    waiting: 0,
+    working: 0,
+    open: 3,
+  });
   const c = p.members.find((m) => m.id === 'C');
   assert.deepEqual(
     c.tasks.map((t) => t.id),
@@ -305,4 +313,58 @@ test('PR のタスクファイルに読めない行があれば、PR 番号つ�
   };
   const p = await collectProgress({ run: fakeRun(files, [ghPr]), ...clock });
   assert.match(p.warnings[0], /^#11: docs\/tasks\/integration\.md の 2 行目/);
+});
+
+test('[~] で残りがほかの人のタスク待ちなら、担当者にとっては完了（待ち）と判定する', () => {
+  const tasks = [
+    task('INT-4-3', { partial: true, needs: ['QA-4-2'] }),
+    task('QA-4-2', { owner: 'A' }),
+    // 前提が自分のタスクなら、まだ部分的に完了のまま
+    task('INT-4-4', { partial: true, needs: ['INT-4-5'] }),
+    task('INT-4-5'),
+  ];
+  const byId = Object.fromEntries(mergeTaskStatus(tasks, []).map((t) => [t.id, t]));
+  assert.equal(byId['INT-4-3'].status, 'waiting');
+  assert.deepEqual(byId['INT-4-3'].waitingFor, ['QA-4-2（A）']);
+  assert.equal(byId['INT-4-4'].status, 'partial');
+});
+
+test('前提が未マージの PR で完了していれば、待ちではなく部分的に完了に戻す', () => {
+  const tasks = [
+    task('INT-4-3', { partial: true, needs: ['QA-4-2'] }),
+    task('QA-4-2', { owner: 'A' }),
+  ];
+  const [t] = mergeTaskStatus(tasks, [pr(9, [task('QA-4-2', { owner: 'A', done: true })])]);
+  assert.equal(t.status, 'partial');
+});
+
+test('全員担当の [~] は、待たれている人のカードでは部分的に完了、待っている人のカードでは完了（待ち）', () => {
+  const shared = task('QA-4-1', { owner: 'all', partial: true, waitsFor: ['A'] });
+  const p = buildProgress({ schedule, mainTasks: [shared], prs: [], date: '2026-11-05' });
+  const card = (id) => p.members.find((m) => m.id === id);
+  assert.equal(card('C').tasks[0].status, 'waiting');
+  assert.deepEqual(card('C').tasks[0].waitingFor, ['A の確認']);
+  assert.equal(card('C').summary.waiting, 1);
+  assert.equal(card('A').tasks[0].status, 'partial');
+  // 全体の集計では、誰かの作業が残っているので部分的に完了のまま
+  assert.equal(p.overall.partial, 1);
+});
+
+test('ほかの人を待っていても、自分の作業が残っているメンバーのカードでは部分的に完了のまま', () => {
+  const shared = task('QA-3-1', {
+    owner: 'all',
+    partial: true,
+    needs: ['QA-5-3'],
+    waitsFor: ['C'],
+  });
+  const p = buildProgress({
+    schedule,
+    mainTasks: [shared, task('QA-5-3', { owner: 'A' })],
+    prs: [],
+    date: '2026-11-05',
+  });
+  const status = (id) =>
+    p.members.find((m) => m.id === id).tasks.find((t) => t.id === 'QA-3-1').status;
+  assert.equal(status('C'), 'partial');
+  assert.equal(status('A'), 'partial');
 });

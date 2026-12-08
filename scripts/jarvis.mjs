@@ -10,6 +10,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { priorityLines } from './task-priority.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -42,12 +43,16 @@ export function currentMember(root = ROOT, env = process.env) {
 const TASK_RE = /^- \[( |x|X|~)\] (\S+) \[(S|M|L|-)\] (.+?)(?:\s+@([A-Za-z]+))?\s*$/;
 const DONE_RE = /^\s+- 完了条件[:：]\s*(.+)$/;
 const REMAIN_RE = /^\s+- 残り[:：]\s*(.+)$/;
+const NEEDS_RE = /^\s+- 前提[:：]\s*(.+)$/;
+const NEED_ID_RE = /[A-Z]+-\d+-\d+/g;
+const NEED_MEMBER_RE = /@([A-Za-z]+)/g;
 // タスクに見える行（チェック欄のあとに ID が続く）。TASK_RE に合わなければ読めない行として警告する
 const LOOKS_LIKE_TASK_RE = /^\s*- \[[^\]]*\]\s*[A-Z]+-\d/;
 
 /**
  * docs/tasks/*.md を読んで [{area, period, id, size, title, owner, done, partial, condition, remaining}] を返す。
- * [~] は部分的に完了（自分の作業は済み、確認などが残っている）。残りは「- 残り: ...」の行に書く
+ * [~] は部分的に完了（自分の作業は済み、確認などが残っている）。残りは「- 残り: ...」の行に書く。
+ * 「- 前提: ID・@A」の行は needs（先に終わっている必要があるタスク）と waitsFor（タスクのない確認待ち）にする
  */
 export function parseTasks(text, area, defaultOwner) {
   const tasks = [];
@@ -71,6 +76,8 @@ export function parseTasks(text, area, defaultOwner) {
         owner: m[5] ?? defaultOwner,
         condition: '',
         remaining: '',
+        needs: [],
+        waitsFor: [],
       });
       continue;
     }
@@ -78,6 +85,11 @@ export function parseTasks(text, area, defaultOwner) {
     if (d && tasks.length) tasks.at(-1).condition = d[1];
     const r = line.match(REMAIN_RE);
     if (r && tasks.length) tasks.at(-1).remaining = r[1];
+    const n = line.match(NEEDS_RE);
+    if (n && tasks.length) {
+      tasks.at(-1).needs = n[1].match(NEED_ID_RE) ?? [];
+      tasks.at(-1).waitsFor = [...n[1].matchAll(NEED_MEMBER_RE)].map((x) => x[1]);
+    }
   }
   return tasks;
 }
@@ -223,12 +235,13 @@ function main(argv) {
       const ts = all.filter((t) => t.period === p.id && isMine(t, member ?? 'all'));
       const carried = carriedOver(all, s, p.id, member ?? 'all');
       console.log(`# ${periodLine(p, date)}\n# 対象: ${member ?? 'all'}`);
-      if (carried.length) {
+      if (carried.length)
         console.log(`## 前の期間からの持ち越し ${carried.length} 件（今の期間より先に片づける）`);
-        console.log(carried.map((t) => fmtCarried(t, s)).join('\n'));
-        console.log('## 今の期間');
-      }
-      console.log(ts.length ? ts.map((t) => fmtTask(t, s)).join('\n') : '  （該当タスクなし）');
+      const order = priorityLines(all, s, p.id, member ?? 'all', (t) => fmtTask(t, s));
+      console.log(order.length ? order.join('\n') : '  （未完了のタスクなし）');
+      const done = ts.filter((t) => t.done);
+      if (done.length)
+        console.log(`## 今の期間の完了\n${done.map((t) => fmtTask(t, s)).join('\n')}`);
       return;
     }
     case 'progress': {
@@ -280,11 +293,10 @@ function main(argv) {
           `[JARVIS] 前の期間からの持ち越し ${carried.length} 件（今の期間のタスクより先に片づける）`,
         );
       lines.push(...loadTaskWarnings(s).map((w) => `[JARVIS] 注意: ${w}`));
-      if (!o.brief) {
-        lines.push(...carried.map((t) => fmtCarried(t, s)));
-        if (carried.length) lines.push('[JARVIS] 今の期間のタスク:');
-        lines.push(...mine.map((t) => fmtTask(t, s)));
-      }
+      if (!o.brief)
+        lines.push(
+          ...priorityLines(all, s, p.id, member ?? 'all', (t) => fmtTask(t, s), '[JARVIS] '),
+        );
       console.log(lines.join('\n'));
       return;
     }

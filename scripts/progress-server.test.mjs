@@ -226,3 +226,24 @@ test('部分的に完了のタスクは状態と残りの作業を表示する',
   assert.match(html, /残り: &lt;A&gt; の確認/);
   assert.match(html, /部分 1/);
 });
+
+test('ほかの人の作業待ちのタスクは、担当者の分は完了として数え、何を待っているかを表示する', () => {
+  const s = { total: 2, merged: 1, pr: 0, partial: 0, waiting: 1, working: 0, open: 0 };
+  const html = renderPage(
+    progress({
+      overall: s,
+      members: [
+        {
+          id: 'C',
+          name: 'Sota',
+          summary: s,
+          tasks: [task({ status: 'waiting', waitingFor: ['QA-4-2（A）', '<B> の確認'] })],
+        },
+      ],
+    }),
+  );
+  assert.match(html, /自分の分は完了/);
+  assert.match(html, /待ち: QA-4-2（A）・&lt;B&gt; の確認/);
+  assert.match(html, /<b>2 \/ 2<\/b> 件完了/);
+  assert.match(html, /待ち 1/);
+});
