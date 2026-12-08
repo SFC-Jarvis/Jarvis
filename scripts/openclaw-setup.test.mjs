@@ -206,6 +206,10 @@ test('ほかのモデルと、足した項目は残して上限だけ直す。�
   ]);
   const done = planSettings({ ...DONE, models: { providers: { google: { models: c.to } } } });
   assert.deepEqual(done.changes, []);
+  // OpenClaw が既定の項目を足したあとでも、入れ終えたとみなす
+  const filled = c.to.map((m) => ({ ...m, input: ['text', 'image'], contextWindow: 1048576 }));
+  const again = planSettings({ ...DONE, models: { providers: { google: { models: filled } } } });
+  assert.deepEqual(again.changes, []);
 });
 
 test('変更の一覧から、1 回で書き込む patch を作る', () => {

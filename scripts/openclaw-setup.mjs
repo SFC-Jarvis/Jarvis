@@ -118,7 +118,10 @@ function planGeminiModel(google) {
     id: GEMINI_MODEL.id,
     contextTokens: GEMINI_MODEL.contextTokens,
   };
-  if (i >= 0 && same(models[i], entry)) return null;
+  // OpenClaw は書き込むときに既定の項目（input・cost など）を足すので、入れた項目だけを比べる
+  const prev = i >= 0 ? models[i] : null;
+  if (prev && prev.name !== undefined && prev.contextTokens === GEMINI_MODEL.contextTokens)
+    return null;
   const to = i >= 0 ? models.map((m, j) => (j === i ? entry : m)) : [...models, entry];
   return { path: 'models.providers.google.models', from: models, to };
 }
