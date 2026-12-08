@@ -3,30 +3,32 @@
 MCP ツール（mcp_server.py）と画面用 HTTP API（DT-5-2）の両方がここを呼ぶ。
 """
 
-import re
 import sqlite3
-from datetime import date
+from datetime import date, datetime
 
+from jarvis_tools.errors import ConflictError, InvalidArgumentError, NotFoundError
+from jarvis_tools.inputs import parse_date, parse_new_event, parse_new_task, timestamp
 from jarvis_tools.models import Event, EventList, Task, TaskList
 
+__all__ = [
+    "ConflictError",
+    "InvalidArgumentError",
+    "NotFoundError",
+    "add_event",
+    "add_task",
+    "complete_event",
+    "complete_task",
+    "count_all",
+    "delete_event",
+    "delete_task",
+    "insert_event",
+    "insert_task",
+    "list_events",
+    "list_tasks",
+]
+
 LIST_LIMIT = 50
-_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _TASK_STATUSES = {"open", "done", "all"}
-
-
-class InvalidArgumentError(ValueError):
-    """引数の誤り。メッセージは利用者に言い直せる日本語にする。"""
-
-
-def _parse_date(value: str, name: str) -> date:
-    try:
-        if _DATE.fullmatch(value):
-            return date.fromisoformat(value)
-    except ValueError:
-        pass
-    raise InvalidArgumentError(
-        f"{name} は YYYY-MM-DD の形にしてください（例: 2026-12-05）。受け取った値: {value!r}"
-    )
 
 
 def list_tasks(
@@ -41,7 +43,7 @@ def list_tasks(
         where.append("status = ?")
         params.append(status)
     if due_on_or_before is not None:
-        _parse_date(due_on_or_before, "due_on_or_before")
+        parse_date(due_on_or_before, "due_on_or_before")
         where.append("due_date IS NOT NULL AND due_date <= ?")
         params.append(due_on_or_before)
     sql = "SELECT * FROM tasks"
@@ -63,8 +65,8 @@ def list_events(
     to_date: str | None = None,
 ) -> EventList:
     """予定の一覧。日付を省略すると今日だけ。始まりの早い順（終日の予定が先）。最大 50 件。"""
-    start = _parse_date(from_date, "from_date") if from_date is not None else today
-    end = _parse_date(to_date, "to_date") if to_date is not None else start
+    start = parse_date(from_date, "from_date") if from_date is not None else today
+    end = parse_date(to_date, "to_date") if to_date is not None else start
     if end < start:
         raise InvalidArgumentError(
             "終わりの日（to_date）は始まりの日（from_date）以降にしてください"
@@ -112,11 +114,137 @@ def insert_event(
     end_at: str | None = None,
     all_day: bool = False,
     location: str = "",
+    notes: str = "",
 ) -> int:
     """予定を 1 件入れて ID を返す（承認を通さない。テスト用データと、承認後の実行に使う）。"""
     cur = conn.execute(
-        "INSERT INTO events (title, location, start_at, end_at, all_day, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (title, location, start_at, end_at, int(all_day), now, now),
+        "INSERT INTO events"
+        " (title, notes, location, start_at, end_at, all_day, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (title, notes, location, start_at, end_at, int(all_day), now, now),
     )
     return int(cur.lastrowid or 0)
+
+
+# --- 追加・完了・削除（DT-5-1）---
+# MCP ツールと画面用 HTTP API（DT-5-2）が呼ぶ。入力を確かめてから 1 つのトランザクションで変え、
+# 変えた後のもの（削除は消す前のもの）を返す。now は時差付きの現在時刻（PC のタイムゾーン）。
+
+
+def _get_task(conn: sqlite3.Connection, task_id: int) -> Task:
+    row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(
+            f"タスク {task_id} は見つかりません。list_tasks で ID を確かめてください"
+        )
+    return Task(**dict(row))
+
+
+def _get_event(conn: sqlite3.Connection, event_id: int) -> Event:
+    row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(
+            f"予定 {event_id} は見つかりません。list_events で ID を確かめてください"
+        )
+    return Event(**{**dict(row), "all_day": bool(row["all_day"])})
+
+
+def add_task(
+    conn: sqlite3.Connection,
+    *,
+    title: str,
+    now: datetime,
+    due_date: str | None = None,
+    notes: str = "",
+) -> Task:
+    """タスクを追加する。タイトルは 1〜100 文字、期限は YYYY-MM-DD、メモは 1000 文字まで。"""
+    new = parse_new_task(title, due_date, notes)
+    with conn:
+        task_id = insert_task(
+            conn, title=new.title, due_date=new.due_date, notes=new.notes, now=timestamp(now)
+        )
+        return _get_task(conn, task_id)
+
+
+def complete_task(conn: sqlite3.Connection, task_id: int, *, now: datetime) -> Task:
+    """タスクを完了にする。すでに完了なら ConflictError。"""
+    with conn:
+        task = _get_task(conn, task_id)
+        if task.status == "done":
+            raise ConflictError(f"タスク {task_id} はすでに完了しています")
+        at = timestamp(now)
+        conn.execute(
+            "UPDATE tasks SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
+            (at, at, task_id),
+        )
+        return _get_task(conn, task_id)
+
+
+def delete_task(conn: sqlite3.Connection, task_id: int) -> Task:
+    """タスクを本当に消す（ゴミ箱に残さない）。消したものを返す。"""
+    with conn:
+        task = _get_task(conn, task_id)
+        conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+        return task
+
+
+def add_event(
+    conn: sqlite3.Connection,
+    *,
+    title: str,
+    start_at: str,
+    now: datetime,
+    end_at: str | None = None,
+    all_day: bool = False,
+    location: str = "",
+    notes: str = "",
+) -> Event:
+    """予定を追加する。時刻は時差付きで受け取り、now と同じタイムゾーンにそろえて保存する。
+
+    終日の予定（all_day=True）は start_at・end_at を YYYY-MM-DD で受け取る。
+    """
+    if now.tzinfo is None:
+        raise ValueError("now には時差付きの時刻を渡してください")
+    new = parse_new_event(
+        title=title,
+        start_at=start_at,
+        end_at=end_at,
+        all_day=all_day,
+        location=location,
+        notes=notes,
+        tz=now.tzinfo,
+    )
+    with conn:
+        event_id = insert_event(
+            conn,
+            title=new.title,
+            start_at=new.start_at,
+            end_at=new.end_at,
+            all_day=new.all_day,
+            location=new.location,
+            notes=new.notes,
+            now=timestamp(now),
+        )
+        return _get_event(conn, event_id)
+
+
+def complete_event(conn: sqlite3.Connection, event_id: int, *, now: datetime) -> Event:
+    """予定を完了にする。すでに完了なら ConflictError。"""
+    with conn:
+        event = _get_event(conn, event_id)
+        if event.status == "done":
+            raise ConflictError(f"予定 {event_id} はすでに完了しています")
+        at = timestamp(now)
+        conn.execute(
+            "UPDATE events SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
+            (at, at, event_id),
+        )
+        return _get_event(conn, event_id)
+
+
+def delete_event(conn: sqlite3.Connection, event_id: int) -> Event:
+    """予定を本当に消す。消したものを返す。"""
+    with conn:
+        event = _get_event(conn, event_id)
+        conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
+        return event

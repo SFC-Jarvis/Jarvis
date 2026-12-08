@@ -128,6 +128,18 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 { "status": "pending", "summary": "タスク「牛乳を買う」を追加します。よろしいですか？", "pending_id": 7 }
 ```
 
+**リポジトリ層の関数**（DT-5-1 で実装。画面用 HTTP API〈DT-5-2〉も同じものを呼ぶ）: `services/tools/src/jarvis_tools/repository.py`
+| 関数 | 返すもの | 投げるエラー |
+|---|---|---|
+| `add_task(conn, *, title, now, due_date=None, notes="")` | `Task` | `InvalidArgumentError` |
+| `complete_task(conn, task_id, *, now)` ／ `delete_task(conn, task_id)` | `Task`（削除は消す前のもの） | `NotFoundError`・`ConflictError`（完了済みを完了） |
+| `add_event(conn, *, title, start_at, now, end_at=None, all_day=False, location="", notes="")` | `Event` | `InvalidArgumentError` |
+| `complete_event(conn, event_id, *, now)` ／ `delete_event(conn, event_id)` | `Event` | `NotFoundError`・`ConflictError` |
+- `now` は時差付きの現在時刻（`datetime.now().astimezone()`）。予定の時刻は、この時差にそろえて保存する
+- 時差のない時刻と、終日でないのに日付だけの `start_at` は断る（AI に言い直させる）
+- エラーは `jarvis_tools.errors` にあり、`code` が下の種類（`invalid_argument` など）。HTTP の状態コードへの対応は DT-5-2 で決める
+- 読み上げの文は `jarvis_tools.summary`（例: 「予定「バイト」（12月2日 18:00〜22:00）を追加しました」。日付は「12/5」ではなく「12月5日」）
+
 **エラーの形**: FastMCP の `ToolError` を、次の形の日本語メッセージで投げる。AI はそれを読んで、ユーザーに言い直す。
 | 種類 | 例 |
 |---|---|
