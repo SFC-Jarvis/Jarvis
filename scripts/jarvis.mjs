@@ -10,7 +10,7 @@ import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { priorityLines } from './task-priority.mjs';
+import { partialReviewLines, priorityLines } from './task-priority.mjs';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -293,6 +293,7 @@ function main(argv) {
           `[JARVIS] 前の期間からの持ち越し ${carried.length} 件（今の期間のタスクより先に片づける）`,
         );
       lines.push(...loadTaskWarnings(s).map((w) => `[JARVIS] 注意: ${w}`));
+      lines.push(...partialReviewLines(all, s, p.id, member ?? 'all'));
       if (!o.brief)
         lines.push(
           ...priorityLines(all, s, p.id, member ?? 'all', (t) => fmtTask(t, s), '[JARVIS] '),

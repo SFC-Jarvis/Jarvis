@@ -98,6 +98,33 @@ export function fmtPrioritized(item, schedule, fmt) {
   return [notes.length ? `${head}（${notes.join('／')}）` : head, ...rest].join('\n');
 }
 
+const short = (text, n = 30) => (text.length > n ? `${text.slice(0, n)}…` : text);
+
+/**
+ * セッションの始めに、部分的に完了（[~]）の自分のタスクが進んだかを確かめるための行。
+ * 学期の終わりに全部を完了にできるよう、待ちが解けたもの・前提が終わったものを毎回拾う
+ */
+export function partialReviewLines(allTasks, schedule, periodId, member, prefix = '[JARVIS] ') {
+  const order = schedule.periods.map((p) => p.id);
+  const now = order.indexOf(periodId);
+  const list = allTasks
+    .filter((t) => t.partial && !t.done && isMine(t, member))
+    .filter((t) => order.indexOf(t.period) >= 0 && order.indexOf(t.period) <= now)
+    .sort((a, b) => order.indexOf(a.period) - order.indexOf(b.period));
+  if (!list.length) return [];
+  const note = (t) => {
+    const waiting = waitingOn(t, allTasks, member);
+    if (waiting.length) return `待ち: ${waiting.join('・')}`;
+    const deps = (t.needs ?? []).length + (t.waitsFor ?? []).filter((m) => m !== member).length;
+    if (deps) return '前提は終わった → 完了にできるか確かめる';
+    return `残り: ${t.remaining || '（書かれていない）'}`;
+  };
+  return [
+    `${prefix}部分的に完了のタスク ${list.length} 件。作業の前に、進んだか（ほかの人の確認・PR のマージ）をユーザーに確認し、終わったものは [x] にする:`,
+    ...list.map((t) => `  - [~] ${t.id} ${short(t.title)}（${note(t)}）`),
+  ];
+}
+
 /** 取り組む順の一覧の行。待ちのものは見出しを分ける（prefix は見出しの頭） */
 export function priorityLines(allTasks, schedule, periodId, member, fmt, prefix = '## ') {
   const list = prioritize(allTasks, schedule, periodId, member);

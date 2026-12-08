@@ -101,11 +101,13 @@ test('今の期間と残り日数、メンバーごとの今期のタスクを�
     waiting: 0,
     working: 0,
     open: 3,
+    prNumbers: [],
   });
   const c = p.members.find((m) => m.id === 'C');
+  // 前の期間の終わっていない C-2 は、持ち越しとして先に出す
   assert.deepEqual(
     c.tasks.map((t) => t.id),
-    ['C-1', 'ALL-1'],
+    ['C-2', 'C-1', 'ALL-1'],
   );
   assert.deepEqual(
     p.members.map((m) => m.id),
@@ -367,4 +369,39 @@ test('ほかの人を待っていても、自分の作業が残っているメ�
     p.members.find((m) => m.id === id).tasks.find((t) => t.id === 'QA-3-1').status;
   assert.equal(status('C'), 'partial');
   assert.equal(status('A'), 'partial');
+});
+
+test('メンバーのカードには、前の期間の main に入っていない自分のタスクを持ち越しとして先に出す', () => {
+  const tasks = [
+    task('C-1'),
+    task('C-2', { period: 'p2' }),
+    task('C-3', { period: 'p2', done: true }),
+    task('C-4', { period: 'p2', partial: true, needs: ['A-1'] }),
+    task('A-1', { owner: 'A', period: 'p2' }),
+  ];
+  const p = buildProgress({ schedule, mainTasks: tasks, prs: [], date: '2026-11-05' });
+  const c = p.members.find((m) => m.id === 'C');
+  assert.deepEqual(
+    c.tasks.map((t) => [t.id, t.carried]),
+    [
+      ['C-2', true],
+      ['C-4', true],
+      ['C-1', false],
+    ],
+  );
+  assert.equal(c.summary.total, 3);
+  assert.equal(c.summary.waiting, 1);
+});
+
+test('まとめに、未マージの PR で完了したタスクの PR 番号を入れる', () => {
+  const p = buildProgress({
+    schedule,
+    mainTasks: [task('X-1'), task('X-2')],
+    prs: [
+      pr(8, [task('X-1', { done: true }), task('X-2', { done: true })]),
+      pr(5, [task('X-2', { done: true })]),
+    ],
+    date: '2026-11-05',
+  });
+  assert.deepEqual(p.overall.prNumbers, [5, 8]);
 });

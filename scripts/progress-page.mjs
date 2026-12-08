@@ -34,9 +34,29 @@ function bar(s) {
   return `<div class="bar" role="img" aria-label="${doneCount(s)} / ${s.total} 件完了">${parts}</div>`;
 }
 
+// 完了の数に、まだ確定していないもの（未マージの PR・ほかの人の作業待ち）が含まれていれば * を付ける
+function hasPending(s) {
+  return s.pr + (s.waiting ?? 0) > 0;
+}
+
+function star(s) {
+  return hasPending(s) ? '<sup>*</sup>' : '';
+}
+
+function pendingNote(s) {
+  if (!hasPending(s)) return '';
+  const parts = [];
+  if (s.pr) {
+    const refs = (s.prNumbers ?? []).length ? `（${prRefs(s.prNumbers)}）` : '';
+    parts.push(`未マージの PR ${s.pr} 件${refs}`);
+  }
+  if (s.waiting) parts.push(`ほかの人の作業待ち ${s.waiting} 件`);
+  return `<p class="note">* うち ${parts.join('・')}。マージ・確認が済むと * が消える</p>`;
+}
+
 function counts(s) {
-  return `<p class="counts"><b>${doneCount(s)} / ${s.total}</b> 件完了
-    <span>（main ${s.merged}・未マージ ${s.pr}・待ち ${s.waiting ?? 0}・部分 ${s.partial ?? 0}・作業中 ${s.working}・未完了 ${s.open}）</span></p>`;
+  return `<p class="counts"><b>${doneCount(s)} / ${s.total}</b> 件完了${star(s)}
+    <span>（main ${s.merged}・未マージ ${s.pr}・待ち ${s.waiting ?? 0}・部分 ${s.partial ?? 0}・作業中 ${s.working}・未完了 ${s.open}）</span></p>${pendingNote(s)}`;
 }
 
 function prRefs(numbers) {
@@ -59,7 +79,7 @@ function taskRow(t) {
   return `<li>
     <span class="badge ${st.cls}">${st.label}</span>
     <span class="task"><code>${esc(t.id)}</code> ${esc(t.title)}
-      <small>${t.owner === 'all' ? '全員' : `担当 ${esc(t.owner)}`}${refs ? ` ・ ${refs}` : ''}${rest}</small></span>
+      <small>${t.carried ? `<em>${esc(t.carriedFrom)}から持ち越し</em> ・ ` : ''}${t.owner === 'all' ? '全員' : `担当 ${esc(t.owner)}`}${refs ? ` ・ ${refs}` : ''}${rest}</small></span>
   </li>`;
 }
 
@@ -67,19 +87,35 @@ function memberCard(m) {
   return `<section class="card">
     <h3>${esc(m.id)}<small> ${esc(m.name)}</small></h3>
     ${bar(m.summary)}${counts(m.summary)}
-    <ul class="tasks">${m.tasks.map(taskRow).join('') || '<li class="muted">今期のタスクなし</li>'}</ul>
+    <ul class="tasks">${m.tasks.map(taskRow).join('') || '<li class="muted">今期のタスク・持ち越しなし</li>'}</ul>
   </section>`;
 }
 
-function periodBlock(p) {
+// 期間の中のタスクを、担当者ごと（メンバーの順 → 全員）にまとめる
+function byOwner(tasks, members) {
+  const groups = [
+    ...members.map((m) => ({ key: m.id, title: `担当 ${m.id}（${m.name}）` })),
+    { key: 'all', title: '全員' },
+  ];
+  const known = new Set(groups.map((g) => g.key));
+  const others = [...new Set(tasks.map((t) => t.owner).filter((o) => !known.has(o)))];
+  return [...groups, ...others.map((o) => ({ key: o, title: `担当 ${o}` }))]
+    .map((g) => ({ ...g, tasks: tasks.filter((t) => t.owner === g.key) }))
+    .filter((g) => g.tasks.length)
+    .map((g) => `<li class="group">${esc(g.title)}</li>${g.tasks.map(taskRow).join('')}`)
+    .join('');
+}
+
+function periodBlock(p, members) {
   return `<details${p.isCurrent ? ' open' : ''}>
     <summary>
       <span class="plabel">${esc(p.label)}${p.isCurrent ? ' <em>今</em>' : ''}</span>
       <span class="pgoal">${esc(p.end)} ・ ${esc(p.goal)}</span>
       ${bar(p.summary)}
-      <span class="pcount">${doneCount(p.summary)} / ${p.summary.total}</span>
+      <span class="pcount">${doneCount(p.summary)} / ${p.summary.total}${star(p.summary)}</span>
     </summary>
-    <ul class="tasks">${p.tasks.map(taskRow).join('') || '<li class="muted">タスクなし</li>'}</ul>
+    ${pendingNote(p.summary)}
+    <ul class="tasks">${byOwner(p.tasks, members) || '<li class="muted">タスクなし</li>'}</ul>
   </details>`;
 }
 
@@ -114,6 +150,9 @@ small{display:block;font-size:12px}
 .bar{display:flex;height:10px;background:#262626;border-radius:5px;overflow:hidden;margin:8px 0}
 .seg.merged{background:#22c55e}.seg.pr{background:#38bdf8}.seg.waiting{background:#14b8a6}.seg.partial{background:#a78bfa}.seg.working{background:#f59e0b}
 .counts{margin:0 0 8px}
+.note{margin:-4px 0 8px;font-size:12px;color:#a3a3a3}
+sup{color:#fbbf24}
+.tasks li.group{display:block;padding:10px 0 2px;border-top:none;color:#a3a3a3;font-size:12px;font-weight:600}
 .tasks{list-style:none;margin:0;padding:0}
 .tasks li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #262626}
 .task{min-width:0;overflow-wrap:anywhere}
@@ -171,10 +210,10 @@ ${warnings}
     <span><i class="dot open"></i>未完了</span>
   </p>
 </section>
-<h2>メンバー別（${esc(p.current.label)}）</h2>
+<h2>メンバー別（${esc(p.current.label)}と、前の期間からの持ち越し）</h2>
 <div class="cards">${p.members.map(memberCard).join('')}</div>
 <h2>期間ごと</h2>
-${p.periods.map(periodBlock).join('')}
+${p.periods.map((x) => periodBlock(x, p.members)).join('')}
 <h2>未マージの PR（${p.prs.length} 件）</h2>
 <section class="card">${prs}</section>`;
   return shell('JARVIS 進捗', body);

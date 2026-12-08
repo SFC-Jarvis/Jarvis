@@ -129,13 +129,39 @@ function summarize(tasks) {
     waiting: count('waiting'),
     working: count('working'),
     open: count('open'),
+    // 完了の数に * を付けるときの内訳（マージ待ちの PR）
+    prNumbers: [
+      ...new Set(tasks.filter((t) => t.status === 'pr').flatMap((t) => t.doneInPrs)),
+    ].sort((a, b) => a - b),
   };
+}
+
+// メンバーのカード: 前の期間の main に入っていないもの（持ち越し）を古い順に先に、そのあと今の期間
+function memberTasks(tasks, schedule, current, id, m, prs) {
+  const order = schedule.periods.map((p) => p.id);
+  const now = order.indexOf(current.id);
+  const mine = (t) => isMine(t, id) && order.indexOf(t.period) <= now;
+  return tasks
+    .filter(mine)
+    .map((t) => {
+      const carried = t.period !== current.id;
+      const label = schedule.periods.find((p) => p.id === t.period)?.label ?? t.period;
+      return {
+        ...forMember(t, id, m.github, prs, tasks),
+        carried,
+        carriedFrom: carried ? label : '',
+      };
+    })
+    .filter((t) => !t.carried || t.status !== 'merged')
+    .sort(
+      (a, b) =>
+        Number(b.carried) - Number(a.carried) || order.indexOf(a.period) - order.indexOf(b.period),
+    );
 }
 
 export function buildProgress({ schedule, mainTasks, prs, date, fetchedAt, warnings = [] }) {
   const tasks = mergeTaskStatus(mainTasks, prs);
   const current = findPeriod(schedule, date);
-  const inCurrent = tasks.filter((t) => t.period === current.id);
   return {
     date,
     fetchedAt,
@@ -154,9 +180,7 @@ export function buildProgress({ schedule, mainTasks, prs, date, fetchedAt, warni
     }),
     members: Object.entries(schedule.members)
       .map(([id, m]) => {
-        const mine = inCurrent
-          .filter((t) => isMine(t, id))
-          .map((t) => forMember(t, id, m.github, prs, tasks));
+        const mine = memberTasks(tasks, schedule, current, id, m, prs);
         return { id, name: m.name, summary: summarize(mine), tasks: mine };
       })
       .sort((a, b) => a.id.localeCompare(b.id)),

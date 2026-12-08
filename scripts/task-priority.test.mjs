@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ownWorkLeft, prioritize, priorityLines, waitingOn } from './task-priority.mjs';
+import {
+  ownWorkLeft,
+  partialReviewLines,
+  prioritize,
+  priorityLines,
+  waitingOn,
+} from './task-priority.mjs';
 
 const schedule = {
   periods: [{ id: 'p3' }, { id: 'p4' }, { id: 'p5' }, { id: 'p6' }],
@@ -123,4 +129,27 @@ test('@自分 の確認や、自分・全員の前提が残っていれば、自
   assert.equal(ownWorkLeft(all[0], all, 'B'), true);
   assert.equal(ownWorkLeft(all[0], all, 'A'), true);
   assert.equal(ownWorkLeft(all[0], all, 'C'), false);
+});
+
+test('部分的に完了のタスクを、進んだかを確かめる一覧にする（待ち・前提が終わった・自分の残り）', () => {
+  const all = [
+    task('INT-4-3', { period: 'p4', partial: true, needs: ['QA-4-2'] }),
+    task('QA-4-2', { owner: 'A', period: 'p4' }),
+    task('INT-4-4', { period: 'p4', partial: true, needs: ['QA-4-5'] }),
+    task('QA-4-5', { owner: 'A', period: 'p4', done: true }),
+    task('QA-4-1', { owner: 'all', period: 'p4', partial: true, waitsFor: ['A'] }),
+    task('INT-5-2', { partial: true, remaining: '画像を撮る' }),
+    // 先の期間・ほかの人のものは出さない
+    task('INT-6-1', { period: 'p6', partial: true }),
+    task('VO-5-1', { owner: 'A', partial: true }),
+  ];
+  const lines = partialReviewLines(all, schedule, 'p5', 'C', '# ');
+  assert.equal(lines.length, 5);
+  assert.match(lines[0], /^# 部分的に完了のタスク 4 件/);
+  assert.match(lines[0], /ユーザーに確認/);
+  assert.match(lines[1], /INT-4-3.*待ち: QA-4-2（A）/);
+  assert.match(lines[2], /INT-4-4.*前提は終わった/);
+  assert.match(lines[3], /QA-4-1.*待ち: A の確認/);
+  assert.match(lines[4], /INT-5-2.*残り: 画像を撮る/);
+  assert.deepEqual(partialReviewLines([], schedule, 'p5', 'C'), []);
 });
