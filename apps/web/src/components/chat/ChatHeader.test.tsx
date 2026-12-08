@@ -11,6 +11,14 @@ describe('ChatHeader', () => {
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
   });
 
+  it('右端に、状態の札の後ろに渡された操作（設定のメニュー）を置く', () => {
+    render(<ChatHeader mode="idle" actions={<button type="button">設定</button>} />);
+    const settings = screen.getByRole('button', { name: '設定' });
+    expect(screen.getByTestId('state-badge').compareDocumentPosition(settings)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   it('狭い画面（menu あり）では、ロゴの横に記録を開く小さなボタンを出す', () => {
     render(<ChatHeader mode="idle" menu={{ open: false, onToggle: vi.fn() }} />);
     expect(screen.getByRole('heading', { level: 1, name: 'JARVIS' })).toBeInTheDocument();

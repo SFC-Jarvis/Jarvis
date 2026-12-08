@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type Conversation,
   createConversation,
@@ -41,6 +41,8 @@ type Props = {
   suggest?: Suggester;
   /** 最初の発言から、要約した会話の題名を作る（オーナーの確認 11）。作れなければ null。テストではモックを渡す */
   titleFor?: (conversationId: string, text: string) => Promise<string | null>;
+  /** ヘッダーの右端に置く操作（設定のメニュー） */
+  headerAction?: ReactNode;
 };
 
 /** モックの音声クライアントは画面ごとに 1 つ */
@@ -56,6 +58,7 @@ export function ChatView({
   micGuardMs = MIC_GUARD_MS,
   suggest = suggestNext,
   titleFor = (id, text) => requestTitle(id, text),
+  headerAction,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),
@@ -420,6 +423,7 @@ export function ChatView({
         <ChatHeader
           mode={mode}
           menu={sidebar ? undefined : { open: historyOpen, onToggle: toggleHistory, ref: menuRef }}
+          actions={headerAction}
         />
         <main
           ref={bodyRef}
