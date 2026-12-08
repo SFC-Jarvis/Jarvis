@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   buildOpenClawPatch,
   detectPlatform,
+  installResolver,
   KEY_ID,
   migrate,
   plaintextKeyFrom,
   resolveRequest,
+  resolverDir,
   setKey,
   storeCommands,
   validateKey,
@@ -181,4 +186,31 @@ test('paste-api-key の保存（store_json）から、平文の google のキー
     ),
     null,
   );
+});
+
+test('読み出し用スクリプトはリポジトリの外に置く（ブランチを替えても読める）', () => {
+  assert.equal(
+    resolverDir({ platform: 'linux', env: {}, home: '/home/u' }),
+    join('/home/u', '.local', 'share', 'jarvis'),
+  );
+  assert.equal(
+    resolverDir({ platform: 'linux', env: { XDG_DATA_HOME: '/x' }, home: '/home/u' }),
+    join('/x', 'jarvis'),
+  );
+  assert.equal(
+    resolverDir({ platform: 'darwin', env: {}, home: '/Users/u' }),
+    join('/Users/u', 'Library', 'Application Support', 'JARVIS'),
+  );
+});
+
+test('写したスクリプトは本人だけが読み書きでき、中身は元と同じ', {
+  skip: process.platform === 'win32',
+}, () => {
+  const base = mkdtempSync(join(tmpdir(), 'jarvis-key-'));
+  const source = join(base, 'src.mjs');
+  writeFileSync(source, '// resolver\n');
+  const target = installResolver({ source, dir: join(base, 'data', 'jarvis') });
+  assert.equal(readFileSync(target, 'utf8'), '// resolver\n');
+  assert.equal(statSync(target).mode & 0o777, 0o600);
+  assert.equal(statSync(join(base, 'data', 'jarvis')).mode & 0o777, 0o700);
 });
