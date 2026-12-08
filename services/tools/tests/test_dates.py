@@ -66,3 +66,20 @@ def test_get_todayツールで同じ表を返す(tmp_path: Path) -> None:
     assert data["today"] == "2026-12-08"
     assert data["weekday"] == "火"
     assert data["days"][3] == {"date": "2026-12-11", "weekday": "金", "names": ["今週の金曜"]}
+
+
+def test_get_todayの説明は今日の曜日や返事に曜日を書くときにも使うよう伝える(
+    tmp_path: Path,
+) -> None:
+    # INT-5-1 の後: 「今日は 12 月 8 日（月）」と、ツールを呼ばずに曜日を間違えた（正しくは火）
+    mcp = create_mcp(tmp_path / "jarvis.db", today=lambda: TUE)
+
+    async def run() -> str:
+        async with Client(mcp) as client:
+            tools = {t.name: t for t in await client.list_tools()}
+            return tools["get_today"].description or ""
+
+    description = asyncio.run(run())
+    assert "今日の日付や曜日を聞かれたとき" in description
+    assert "返事に曜日を書くとき" in description
+    assert "使わなくてよい" not in description
