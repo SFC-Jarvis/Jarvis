@@ -43,7 +43,7 @@ openclaw onboard --flow manual --mode local --agent-name jarvis \
 | エージェント 1 つか small team か | One agent（名前は `jarvis`） |
 | アクセスの範囲 | Ask first（full access にしない） |
 | AI を自動で探すか（look around） | No |
-| Gemini の API キー | 貼る |
+| Gemini の API キー | 貼る（ここでは平文で保存される。手順 3 で OS の保管庫に移す） |
 | Workspace | 既定（`~/.openclaw/workspace`。リポジトリの中にしない） |
 | Gateway secret の保存 | Plaintext（既定。LaunchAgent から環境変数が読めないため） |
 | `.claude` の記憶の取り込み | No |
@@ -57,7 +57,10 @@ openclaw onboard --flow manual --mode local --agent-name jarvis \
 openclaw models set google/gemini-3.5-flash-lite
 openclaw config set gateway.http.endpoints.chatCompletions.enabled true
 openclaw agents list        # jarvis (default) と Model: google/gemini-3.5-flash-lite を確認
+node ~/Jarvis/scripts/gemini-key.mjs migrate   # onboard で貼ったキーを OS の保管庫に移す（Gateway が 1 回だけ再起動する）
+node ~/Jarvis/scripts/gemini-key.mjs status    # 「キーあり／なし／設定済み」を確認
 ```
+キーの保管のしくみは、下の「Gemini のキーの保管（INT-5-2）」。
 他の設定が `openclaw.example.json5` と同じかは `openclaw config get gateway` で確かめる（トークンは伏せ字で出る）。
 
 ### 4. トークンを .env.local に書く
@@ -202,7 +205,10 @@ openclaw onboard ...（上と同じオプション） --reset --reset-scope conf
 | インストールで `EACCES: permission denied`・「openclaw binary already exists」 | 過去の `sudo npm` で `~/.npm` に root のファイルがある。`sudo chown -R "$(id -u):$(id -g)" ~/.npm` のあと入れ直す（`--force` では直らない） |
 | onboard の接続テストで 429 | 選ばれたモデルが無料枠の対象外。onboard 後に `openclaw models set google/gemini-3.5-flash-lite` |
 | `gemini-2.5-flash` で 404 | 新しい利用者には提供終了 |
-| 400「API key not valid」 | 間違ったキーのサインイン情報が残っている。Gateway を止めて `openclaw models auth list` で探し、`openclaw models auth logout <ID>` |
+| 400「API key not valid」 | キーが間違っている。`node scripts/gemini-key.mjs set` で貼り直す（Gateway は止めなくてよい） |
+| Gemini で 401・「No API key」 | OS の保管庫にキーがないか、読めない。`node scripts/gemini-key.mjs status` で確かめ、`set` で入れる |
+| `secrets audit` に `REF_SHADOWED`（google） | 平文のキーが残っていて、保管庫より優先されている。`node scripts/gemini-key.mjs migrate` |
+| Node.js の版を上げたら Gemini が使えなくなった | 保管庫から読むコマンドに Node の実体のパスを書いている。`node scripts/gemini-key.mjs set` をもう一度実行する |
 | 確認スクリプトで 401 | `.env.local` のトークンが違う。`openclaw gateway auth-token --show` の値を貼り直す |
 | 確認スクリプトで「トークンが空」 | `.env.local` を保存したか確かめる |
 | 再起動後に Gateway が動かない | サービスは fnm の Node 24.22.2 を直接使う。その版を消したら `openclaw gateway install` で入れ直す |
@@ -272,14 +278,27 @@ node scripts/openclaw-tool-eval.mjs --label test --cases today-events,add-task  
 - 道具を絞ったので、記憶の検索（memory_search）なども使えない。記憶は INT-6-2 で決める
 - 人格の AGENTS.md に、言われたことごとに使うツールの表と、「曜日は get_today で確かめる」「削除は 1 文で確かめてから」を書いた
 
-### Gemini のキーを OpenClaw に入れる（Ollama で onboard した PC）
-キーは `.env.local` ではなく OpenClaw の中に保存する。**Gateway を止めないと保存できない**:
+### Gemini のキーの保管（INT-5-2）
+キーは `.env.local` にも OpenClaw の設定にも書かない。**OS の保管庫**（パスワードを暗号化して守る OS の機能）に入れる。
+OpenClaw には「キーの取ってき方」（SecretRef＝秘密情報の参照）だけを書く。
+
+| OS | 保管庫 |
+|---|---|
+| macOS | キーチェーン（`security`） |
+| WSL2 | Windows の資格情報マネージャー（PowerShell から） |
+| Linux | libsecret（`secret-tool`） |
+
 ```bash
-openclaw gateway stop
-openclaw models auth paste-api-key --provider google --agent jarvis   # 聞かれたらキーを貼る
-openclaw gateway start
-openclaw models set google/gemini-3.5-flash-lite                     # Ollama に戻すなら ollama/qwen3.5:9b
+node scripts/gemini-key.mjs set       # キーを貼る（画面に出ない）→ 保管庫に入れる → OpenClaw に読み直させる
+node scripts/gemini-key.mjs migrate   # paste-api-key・onboard で平文で保存したキーを保管庫に移す（1 回だけ）
+node scripts/gemini-key.mjs status    # 保管庫・平文・設定の状態（キーは出さない）
+openclaw models set google/gemini-3.5-flash-lite   # Ollama に戻すなら ollama/qwen3.5:9b
 ```
+- **`set` は Gateway を止めない。** `openclaw secrets reload` で、動いたまま新しいキーに替わる
+- `migrate` だけは Gateway を 1 回だけ自動で再起動する。平文の保存は保管庫より優先されるので消す必要があり、その操作は Gateway を止めないとできないため
+- OpenClaw は起動時と reload のときに、`~/.local/share/jarvis/gemini-key.mjs`（macOS は `~/Library/Application Support/JARVIS/`）を呼んでキーを受け取る。リポジトリの外に写すので、ブランチを切り替えても読める
+- キーはコマンドの引数に入れず標準入力で渡す。画面・ログには出さない
+- 確かめ方: `openclaw secrets audit --check` に google のキーの `PLAINTEXT_FOUND`・`REF_SHADOWED` が出なければよい（Gateway のトークンの平文は残る。.env.local と同じ扱い）
 キーを作る手順は docs/guides/gemini-api-key.md（INT-5-2）。
 
 参考: https://docs.openclaw.ai/gateway/openai-http-api

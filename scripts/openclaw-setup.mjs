@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasPlaintextKey } from './gemini-key.mjs';
 import { installPersona as defaultInstallPersona, resolveWorkspace } from './openclaw-persona.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -161,7 +162,14 @@ export function runSetup({
   return { skipped: false, ...plan, persona, restarted, mcpReloaded };
 }
 
-function main() {
+/** Gemini のキーが平文のまま（paste-api-key・onboard で入れた）なら、移すよう知らせる文 */
+export function geminiKeyNotice(plaintext) {
+  return plaintext
+    ? '  注意: Gemini のキーが平文のまま保存されています。node scripts/gemini-key.mjs migrate で OS の保管庫に移してください（Gateway が 1 回だけ再起動します）'
+    : null;
+}
+
+async function main() {
   const check = process.argv.includes('--check');
   let r;
   try {
@@ -192,6 +200,8 @@ function main() {
     console.log('  タスク・予定ツール（MCP）を登録しました（次の会話から使えます）');
   if (r.persona?.copied.length)
     console.log(`  人格のファイルを入れました: ${r.persona.copied.join('、')}`);
+  const notice = geminiKeyNotice(await hasPlaintextKey());
+  if (notice) console.log(notice);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
