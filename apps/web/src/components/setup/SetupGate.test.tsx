@@ -125,6 +125,30 @@ describe('SetupGate', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('手順書から開いたときの確かめ直しは、回る印と「確かめています…」を出さない（GPU を使い続けない）', async () => {
+    let resolve: (s: SetupStatus) => void = () => {};
+    const loadStatus = vi
+      .fn()
+      .mockResolvedValueOnce(ready)
+      .mockImplementationOnce(() => new Promise<SetupStatus>((r) => (resolve = r)));
+    render(
+      <SetupGate guides={NO_GUIDES} loadStatus={loadStatus}>
+        {({ openSetup: open }) => (
+          <button type="button" onClick={open}>
+            AI の設定
+          </button>
+        )}
+      </SetupGate>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'AI の設定' }));
+    await screen.findByRole('dialog', { name: 'JARVIS を使う準備' });
+    expect(screen.queryByText('確かめています…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '接続を確かめ直す' })).toBeEnabled();
+    resolve(ready);
+    await userEvent.click(screen.getByRole('button', { name: 'チャットへ進む' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('手順書のボタンから開いたとき、どの AI もつながらなくなっていれば閉じられない', async () => {
     const loadStatus = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce(notReady);
     render(

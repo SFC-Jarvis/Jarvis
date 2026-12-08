@@ -40,3 +40,18 @@ describe('後ろの CSS アニメーションも止める', () => {
     expect(rule).toContain('animation-play-state: paused');
   });
 });
+
+describe('ぼかしは幕の 1 回だけ', () => {
+  const css = readFileSync(join(__dirname, '..', '..', 'app', 'globals.css'), 'utf8');
+  /** 「セレクタ {」から最初の「}」まで */
+  const ruleOf = (selector: string) => {
+    const at = css.indexOf(`${selector} {`);
+    return at < 0 ? '' : css.slice(at, css.indexOf('}', at) + 1);
+  };
+  it('幕の上の面（.jv-glass）は自分ではぼかさない', () => {
+    expect(ruleOf('.jv-scrim .jv-glass')).toContain('backdrop-filter: none');
+  });
+  it('幕の上に重ねた幕はぼかさない', () => {
+    expect(ruleOf('.jv-scrim .jv-scrim')).toContain('backdrop-filter: none');
+  });
+});

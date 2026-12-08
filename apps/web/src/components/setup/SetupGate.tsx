@@ -43,16 +43,20 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
   const [checking, setChecking] = useState(false);
   const [opened, setOpened] = useState(false);
 
+  /**
+   * quiet: 「確かめています…」と回る印を出さずに確かめる（手順書を開いたとき。1〜2 秒かかり、
+   * その間ぼかしの上で印が回ると GPU を使い続けるため。結果が変われば表示だけ変わる）
+   */
   const check = useCallback(
-    async (refresh: boolean) => {
-      setChecking(true);
+    async (refresh: boolean, quiet = false) => {
+      if (!quiet) setChecking(true);
       setError(null);
       try {
         setStatus(await loadStatus(refresh));
       } catch (e) {
         setError(e instanceof Error ? e.message : '状態を確かめられませんでした');
       } finally {
-        setChecking(false);
+        if (!quiet) setChecking(false);
       }
     },
     [loadStatus],
@@ -65,7 +69,7 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
   // 手順書のボタンから開いたときは、今の状態を確かめ直す（つながらなくなっていれば閉じられない）
   const openSetup = useCallback(() => {
     setOpened(true);
-    void check(true);
+    void check(true, true);
   }, [check]);
   const close = () => setOpened(false);
 
