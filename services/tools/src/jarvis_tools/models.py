@@ -45,3 +45,27 @@ class EventList(BaseModel):
 
     items: list[Event]
     truncated: bool
+
+
+ChangeStatus = Literal["done", "pending"]
+
+
+class TaskChange(BaseModel):
+    """タスクを変えるツールの結果。p5 は status=done（すぐ実行）、p6 から pending（承認待ち）。
+
+    summary は承認カードと読み上げにそのまま使う日本語の 1 文。
+    """
+
+    status: ChangeStatus
+    summary: str
+    item: Task | None = None
+    pending_id: int | None = None
+
+
+class EventChange(BaseModel):
+    """予定を変えるツールの結果。形は TaskChange と同じ。"""
+
+    status: ChangeStatus
+    summary: str
+    item: Event | None = None
+    pending_id: int | None = None
