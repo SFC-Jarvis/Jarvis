@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OpenClaw に JARVIS の安全設定と人格を入れる（openclaw/README.md の手順 6・7 をまとめて行う）。
+// OpenClaw に JARVIS の安全設定・人格・タスクと予定のツール（MCP）を入れる（openclaw/README.md の手順 6〜8）。
 // /start と /sync が自動で実行する。何度実行しても、足りない分だけを入れる。
 // 使い方: node scripts/openclaw-setup.mjs [--check]
 //   --check  変更の一覧を出すだけで、書き込まない
@@ -19,6 +19,8 @@ const GLOBAL = [
   ['browser.enabled', false], // ブラウザの操作を止める（反映には再起動が要る）
   ['discovery.mdns.mode', 'off'], // 同じネットワークに知らせない
   ['plugins.entries.bonjour.enabled', false],
+  // 道具を検索して呼ぶ仕組みを止め、jarvis のツールを直接見せる（INT-5-1。全体にしか置けない設定）
+  ['tools.toolSearch', false],
 ];
 /** tools.deny に必ず入れる項目（もとからある項目は残す） */
 // group:messaging（message）・group:ui（canvas・show_widget など）: 返事の本文の代わりに、
@@ -42,11 +44,23 @@ const AGENT = [
   ['agents.entries.jarvis.thinkingDefault', 'off'], // 考える途中の文を返事に出さない
   ['agents.entries.jarvis.reasoningDefault', 'off'],
   ['agents.entries.jarvis.heartbeat.every', '0m'], // AI が 30 分ごとに自分で動かない
+  // Gemini で遅くならないように（INT-5-1 の評価: 1 問 42〜49 秒 → 9〜17 秒）
+  // - codeMode: Gemini では既定で「道具を呼ぶプログラムを書く」方式になり、1 問で AI を 8 回ほど呼んでいた
+  // - allow: 道具を jarvis の MCP と read に絞り、毎回送る量を減らす（tools.deny が優先されるので安全設定は緩まない）
+  // - skills: スキルの一覧（約 7,500 字）を送らない
+  ['agents.entries.jarvis.tools.codeMode', false],
+  ['agents.entries.jarvis.tools.allow', ['read', 'bundle-mcp']],
+  ['agents.entries.jarvis.skills', []],
+];
+/** タスク・予定ツール（MCP。services/tools）の登録（INT-5-1）。jarvis に足した項目（timeout など）は残す */
+const MCP = [
+  ['mcp.servers.jarvis.url', 'http://127.0.0.1:8700/mcp/'],
+  ['mcp.servers.jarvis.transport', 'streamable-http'],
 ];
 /** 変えたら Gateway の再起動が要る設定 */
 const NEEDS_RESTART = new Set(['browser.enabled']);
 /** config get で読む設定のまとまり */
-const SECTIONS = ['tools', 'browser', 'discovery', 'plugins', 'agents'];
+const SECTIONS = ['tools', 'browser', 'discovery', 'plugins', 'agents', 'mcp'];
 
 const getPath = (obj, path) =>
   path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -55,7 +69,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** 今の設定と、そろえたい設定を比べて、変える項目を決める */
 export function planSettings(current) {
   const changes = [];
-  for (const [path, to] of GLOBAL) {
+  for (const [path, to] of [...GLOBAL, ...MCP]) {
     const from = getPath(current, path);
     if (!same(from, to)) changes.push({ path, from, to });
   }
@@ -74,6 +88,7 @@ export function planSettings(current) {
     changes,
     agentMissing,
     needsRestart: changes.some((c) => NEEDS_RESTART.has(c.path)),
+    needsMcpReload: changes.some((c) => c.path.startsWith('mcp.')),
   };
 }
 
@@ -122,7 +137,8 @@ export function runSetup({
     return { skipped: true, changes: [] };
   }
   const plan = planSettings(readSections(run));
-  if (check) return { skipped: false, ...plan, persona: null, restarted: false };
+  if (check)
+    return { skipped: false, ...plan, persona: null, restarted: false, mcpReloaded: false };
 
   if (plan.changes.length) {
     run('openclaw', ['config', 'patch', '--stdin'], JSON.stringify(buildPatch(plan.changes)));
@@ -132,11 +148,17 @@ export function runSetup({
     run('openclaw', ['gateway', 'restart']);
     restarted = true;
   }
+  // 再起動しないときは、MCP の接続を作り直して次の会話から新しい設定を使う
+  let mcpReloaded = false;
+  if (plan.needsMcpReload && !restarted) {
+    run('openclaw', ['mcp', 'reload']);
+    mcpReloaded = true;
+  }
   const persona = installPersona({
     sourceDir: join(root, 'openclaw', 'agents', 'jarvis'),
     workspaceDir: resolveWorkspace({ run }),
   });
-  return { skipped: false, ...plan, persona, restarted };
+  return { skipped: false, ...plan, persona, restarted, mcpReloaded };
 }
 
 function main() {
@@ -166,6 +188,8 @@ function main() {
       '  注意: jarvis エージェントがありません（onboard で --agent-name jarvis を付け忘れた可能性。openclaw/README.md）',
     );
   if (r.restarted) console.log('  Gateway を再起動しました');
+  if (r.mcpReloaded)
+    console.log('  タスク・予定ツール（MCP）を登録しました（次の会話から使えます）');
   if (r.persona?.copied.length)
     console.log(`  人格のファイルを入れました: ${r.persona.copied.join('、')}`);
 }

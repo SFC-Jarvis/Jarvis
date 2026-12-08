@@ -45,7 +45,7 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
   - 残り: 別の PC（A の QA-4-2 か B）で openclaw/README.md の手順 6 のとおりに入れ、同じ設定になり audit が 0 critical になるかの確認（C の PC では 1 critical → 0 critical を確認済み）
 
 ## p5 第5回（第9週）タスクと予定を管理できる
-- [ ] INT-5-1 [M] タスク・予定ツール（MCP）を OpenClaw に登録し、ツールの使い分けを指示文で調整する。同じ依頼（ツールを使う日本語の依頼 10 問）を Gemini の API と Ollama に送り、正しくツールを使えた数と時間を比べる
+- [x] INT-5-1 [M] タスク・予定ツール（MCP）を OpenClaw に登録し、ツールの使い分けを指示文で調整する。同じ依頼（ツールを使う日本語の依頼 10 問）を Gemini の API と Ollama に送り、正しくツールを使えた数と時間を比べる
   - 完了条件: 「今日の予定は？」に正しく答える。API と Ollama の比較を openclaw/README.md に記録した
 - [ ] INT-5-2 [S] API キーの手順書を書く。Google AI Studio でプロジェクトを作る → キーを作る → JARVIS に貼るまでを、画像・注意書きつきのリッチな Markdown（docs/guides/gemini-api-key.md）にし、初回のキー設定画面（WEB-6-2）でそのまま表示できる形にする。キーを OpenClaw に設定する方法を調べ、画面とのやりとりを contracts/ に決める
   - 完了条件: AI Studio を使ったことのない人が、手順書だけでキーを作って貼れた。contracts/ の PR がマージされた

@@ -19,6 +19,7 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
 from jarvis_tools import repository, summary
+from jarvis_tools.dates import TodayInfo, today_info
 from jarvis_tools.db import connect
 from jarvis_tools.errors import ToolsError
 from jarvis_tools.models import EventChange, EventList, TaskChange, TaskList
@@ -58,6 +59,18 @@ def create_mcp(
     def ping() -> str:
         """ツールサーバーが動いているか確認する。"""
         return "pong"
+
+    @mcp.tool
+    def get_today() -> TodayInfo:
+        """今日の日付・曜日と、この先 14 日の早見表を返す。
+
+        いつ使うか: 「金曜」「来週の月曜」「明後日」のように、曜日や言い方で日付を言われたとき。
+        自分で曜日を計算せず、この表の names から日付を選ぶ（週は月曜始まり）。
+        「今日」「明日」だけなら使わなくてよい。
+        返すもの: today（YYYY-MM-DD）、weekday（月〜日）、days（date・weekday・names。
+        names は「明日」「今週の金曜」「来週の月曜」などの呼び方）
+        """
+        return today_info(today())
 
     @mcp.tool
     def list_tasks(

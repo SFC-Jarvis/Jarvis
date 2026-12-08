@@ -11,7 +11,7 @@ OpenClaw の設定とエージェントの人格を、**誰の PC でも同じ�
 - OpenAI 互換 API を有効にする: `gateway.http.endpoints.chatCompletions.enabled: true`
 - 認証は token モード。トークンは onboard が作って `~/.openclaw/openclaw.json` に保存する。同じ値を各自の `.env.local` の `OPENCLAW_GATEWAY_TOKEN` に書く（リポジトリには書かない）
 - 待ち受けはループバック（127.0.0.1）のみ
-- タスク・予定ツール（MCP）: `http://127.0.0.1:8700/mcp/`（INT-5-1 で登録）
+- タスク・予定ツール（MCP）: `http://127.0.0.1:8700/mcp/`。`node scripts/openclaw-setup.mjs` が `mcp.servers.jarvis` に登録する（INT-5-1）
 
 ## 導入手順（OpenClaw 2026.10.10・macOS と WSL2 で確認）
 所要時間: 20〜30 分。先に Node.js 24.22.1 以上（`node -v`）と、使う AI の API キーを用意する。
@@ -74,7 +74,7 @@ node scripts/openclaw-check.mjs
 同じセッションキー（会話を続けるための ID）で 3 往復し、3 往復目で最初の合言葉を覚えていれば `OK`。
 
 ### 6・7 をまとめて入れる（自動）
-手順 6（安全設定）と 7（人格）は、`node scripts/openclaw-setup.mjs` が足りない分だけまとめて入れる。**`/start` と `/sync` のたびに自動で実行される**ので、ふだんは何もしなくてよい。
+手順 6（安全設定）と 7（人格）、タスク・予定ツールの登録と Gemini 向けの設定（下の「ツールの登録と、API と Ollama の比較」）は、`node scripts/openclaw-setup.mjs` が足りない分だけまとめて入れる。**`/start` と `/sync` のたびに自動で実行される**ので、ふだんは何もしなくてよい。
 - 何度実行しても同じ結果になる。そろっていれば「安全設定はそろっています」と出るだけ
 - 変える前に確かめたいときは `node scripts/openclaw-setup.mjs --check`（書き込まない）
 - OpenClaw が入っていない PC では何もしない。jarvis エージェントがない（onboard で `--agent-name jarvis` を付け忘れた）ときは注意を出し、エージェントの設定だけ飛ばす
@@ -137,7 +137,7 @@ openclaw config set agents.entries.jarvis.reasoningDefault off
 | 聞くこと | 期待する返事 |
 |---|---|
 | あなたは誰？ | 「JARVIS です。予定と締切を覚えて、毎日の計画を一緒に立てます。」 |
-| 今日の予定は？ | 「タスク・予定の機能は準備中です。今は会話だけできます。」（ツールができるまで） |
+| 今日の予定は？ | ツール（list_events）で調べて答える（INT-5-1。tools が止まっているときは「つながりません」と答える） |
 | 英語で質問する | 日本語で答える |
 
 `qwen3.5:9b` は、太字を使わない・箇条書きは 3 つまで、などの細かい指示を守りきれないことがある（Gemini で比べるのは INT-5-1）。
@@ -230,5 +230,56 @@ Ollama の補足（2026-11-05 に測定）:
 - ツールを使う発言は未測定（INT-5-1 で確かめる）
 - 読み込める量は 32,768 トークン（OpenClaw が自動で設定）で、1 回の 16.3〜16.7K は収まる。短い返事で 1 往復あたり約 180 トークン増えた。長い会話で上限に近づいたときの動きは未確認
 - `qwen3.5:9b` はすべて GPU に載る（6.6GB。読み込み後の GPU のメモリ使用量は 12GB のうち約 10GB。読み込み前で約 2.8GB）
+
+## ツールの登録と、API と Ollama の比較（INT-5-1）
+タスク・予定ツール（MCP）を OpenClaw に登録し、AI が正しく使えるかを、日本語の依頼 10 問で比べた（2026-12-08・OpenClaw 2026.10.10・Windows の RTX 4070 と WSL2）。
+
+### 測り方
+```bash
+# dev.sh の tools のウィンドウを Ctrl-C で止めてから（評価が一時的な DB で 8700 番に tools を起動する）
+node scripts/openclaw-tool-eval.mjs --label ollama/qwen3.5:9b
+node scripts/openclaw-tool-eval.mjs --label google/gemini-3.5-flash-lite --gap 8   # 無料枠の 1 分の上限に当たらないよう 8 秒空ける
+node scripts/openclaw-tool-eval.mjs --label test --cases today-events,add-task     # 一部の問だけ
+```
+- 10 問: 予定・締切を聞く 3 問、追加 3 問（タスク・時刻つきの予定・終日の予定）、完了 1 問、削除 1 問、予定のない日 1 問、雑談 1 問（DB を変えないか）
+- 正解は、返事の印象ではなく **DB の変化**と、**返事に正しい名前・日付が入っているか**で決める。AI が確かめてきたら「はい」を 1 回だけ送る
+- 本物のデータには触れない（テスト用データを入れた一時的な DB）。秒は OpenClaw の返事を待った時間の合計
+
+### 結果
+| AI と設定 | 正解（回ごと） | 1 問の平均 | メモ |
+|---|---|---|---|
+| Gemini 3.5 Flash Lite・初期設定（code mode） | 8・10 / 10 | 49 秒・42 秒 | 1 問で AI を 8 回ほど呼ぶ。失敗は「ツールにつながりません」 |
+| **Gemini 3.5 Flash Lite・改善後** | **10・10 / 10** | **17 秒・9 秒** | 1 回に送る量は 約 4,700 トークン（改善前 約 11,600） |
+| Ollama qwen3.5:9b・初期設定 | 9・8・6・8 / 10 | 5〜7 秒 | 2 回目は判定の誤り（「12 月 11 日」の空白）を直した数 |
+| **Ollama qwen3.5:9b・改善後** | **8・9 / 10** | **3 秒**（読み込み前の最初の 1 問は 148 秒） | |
+
+**分かったこと**
+- **小さいモデル（qwen3.5:9b）は、ツールを呼ばずに「完了にしました」「追加しました」と答えることがある**（初期設定の 40 問中 5 回、改善後の 20 問中 2 回）。改善後の Gemini は 20 問で 0 回。変更の結果は AI の文ではなく、ツールが返した結果（summary）で画面と声に出すのが安全（DT-6-1 の承認カード、INT-8-1 の根拠）
+- **AI は曜日の計算を間違える**（Gemini も Ollama も「今週の金曜」を土曜の日付にした）。今日から 14 日の早見表を返すツール `get_today` を足した。以後の 40 問で曜日の誤りはない
+- **Gemini の遅さの原因は code mode。** OpenClaw は `gemini-3.5-flash-lite` を「code mode 向き」として扱い、既定（`tools.codeMode` が auto）では、AI がツールを直接呼ばずに、ツールを呼ぶプログラムを書く。MCP のツールの呼び方（`MCP.jarvis.listEvents({...})`）を AI が当てられず、手探りで何度も呼んで 1 問 40〜80 秒かかった。Ollama のモデルは対象外なので速かった
+- **Gemini の無料枠の上限**: 改善前の評価（1 問 8 回ほど呼ぶ）を続けたあと、`429 RESOURCE_EXHAUSTED` で止まり、OpenClaw が Google をしばらく休ませた（cooldown）。数分で戻ったので、1 分あたりの上限とみている。ふだんの会話では当たりにくいが、続けて試すときは間を空ける
+- Gemini は「こんにちは」だけでも 1 回 15〜20 秒かかることがある（無料枠の速さ。設定では縮められなかった）
+
+### 改善した設定（`node scripts/openclaw-setup.mjs` が自動で入れる）
+| 設定 | 値 | 理由 |
+|---|---|---|
+| `agents.entries.jarvis.tools.codeMode` | `false` | Gemini でもツールを直接呼ぶ |
+| `tools.toolSearch` | `false` | code mode を止めると、代わりにツールを検索する仕組みが入るため（全体にしか置けない） |
+| `agents.entries.jarvis.tools.allow` | `["read", "bundle-mcp"]` | 道具を jarvis の MCP と read に絞り、毎回送る量を減らす。`tools.deny` が優先されるので安全設定は緩まない。`jarvis__*` と書くと MCP のツールが見えなくなった |
+| `agents.entries.jarvis.skills` | `[]` | スキルの一覧（約 7,500 字）を送らない |
+
+- どれも Gateway の再起動はいらない（設定を書くと次の会話から効く）
+- 道具を絞ったので、記憶の検索（memory_search）なども使えない。記憶は INT-6-2 で決める
+- 人格の AGENTS.md に、言われたことごとに使うツールの表と、「曜日は get_today で確かめる」「削除は 1 文で確かめてから」を書いた
+
+### Gemini のキーを OpenClaw に入れる（Ollama で onboard した PC）
+キーは `.env.local` ではなく OpenClaw の中に保存する。**Gateway を止めないと保存できない**:
+```bash
+openclaw gateway stop
+openclaw models auth paste-api-key --provider google --agent jarvis   # 聞かれたらキーを貼る
+openclaw gateway start
+openclaw models set google/gemini-3.5-flash-lite                     # Ollama に戻すなら ollama/qwen3.5:9b
+```
+キーを作る手順は docs/guides/gemini-api-key.md（INT-5-2）。
 
 参考: https://docs.openclaw.ai/gateway/openai-http-api

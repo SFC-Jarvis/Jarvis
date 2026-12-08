@@ -22,7 +22,7 @@ JARVIS の開発で C が Claude に出した重要な指示と、その結果�
 | 11/11 | 開発体験・記録 | 確認待ちのタスクの扱い、`/report` のファイル保存、「部分的に完了」、進捗ページの不具合修正、この記録 | #17〜#22 |
 | 12/2 | 計画の変更・実装 | 教授の指摘を受けて「先回りする相棒」に位置づけ直し、MVP とタスクを見直した。人格と安全設定（確認なしの実行を見つけて停止）、`/start`・`/sync` で安全設定を自動でそろえる仕組み、セッションを自動で分ける案、DT-4-1 の一覧ツール | #23・#28〜#30 |
 | 12/3 | 画面の提案・実装 | オーナーが画面を目で確かめて 12 回の修正を出し、B への画面の案（表・図・提案・入力の機能）を作った。「図示して」が図にならない原因を OpenClaw の道具と人格で直した。進捗ページの警告を直した | #29・#33 |
-| 12/8 | 実装 | 第5回の 4 つのタスクを選び、DT-5-1（追加・完了・削除のツール）を A と共有するために先にマージした | #35 |
+| 12/8 | 実装 | 第5回の 4 つのタスクを選び、DT-5-1（追加・完了・削除のツール）を A と共有するために先にマージした。INT-5-1 でツールを OpenClaw に登録し、Gemini の遅さを code mode と突き止めて改善した | #35・#36 |
 
 ## 記録
 
@@ -130,6 +130,13 @@ JARVIS の開発で C が Claude に出した重要な指示と、その結果�
 >
 > 【自動翻訳・原文は英語】次に進む前に、まずこの PR をマージしよう
 - 結果: タスクと予定の追加・完了・削除のツール 6 つと入力の確認を作った（テスト 69 件成功）。関数の形を ARCHITECTURE.md に載せ、Owner のセルフマージで先に main に入れた（PR #35）
+
+#### 12/8　INT-5-1　ツールを OpenClaw に登録し、Gemini でも使える速さにする（Claude Code・Windows PC）
+- 指示: Gemini と Ollama で 10 問を比べる。Gemini が遅いので、複数のエージェントで調査と試験を並列に進め、Ollama だけでなく Gemini でも使える妥協案を、設定を実際に変えながら見つける
+> please try to find a viable compromise at least so that jarvis is usable with gemini api as well, not just ollama. activate multiple agents and run the research and testing in parallel, actively trying modifications to better the experience.
+>
+> 【自動翻訳・原文は英語】少なくとも、Ollama だけでなく Gemini の API でも JARVIS が使えるような現実的な妥協案を見つけてほしい。複数のエージェントを動かして調査と試験を並列に進め、体験を良くするための変更を積極的に試して
+- 結果: 調査役 3 つ（code mode の止め方・送る量の内訳・Gemini の上限）が、OpenClaw が Gemini で code mode を自動で使い、1 問で AI を 8 回ほど呼んでいることを突き止めた。code mode と Tool Search を止め、道具を絞り、曜日の早見表のツール get_today を足して、Gemini は 1 問 42〜49 秒・8〜10 問正解 → 9〜17 秒・10 問正解になった。Ollama（9B）はツールを呼ばずに「完了にしました」と答えることがあると分かった（PR #36）
 
 ### 4. 開発体験の改善
 

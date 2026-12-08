@@ -35,7 +35,11 @@
       "group:automation", // cron・gateway（OpenClaw の設定変更）。先回りは JARVIS のコードで行う
       "write", "edit", "apply_patch", // ファイルを書く道具。図を返事に書かずファイルに保存してしまう。読む道具は残す
     ],
+    // 道具を検索して呼ぶ仕組みを止め、jarvis のツールを直接見せる（INT-5-1。全体にしか置けない）
+    toolSearch: false,
   },
+  // タスク・予定ツール（services/tools の MCP。INT-5-1）
+  mcp: { servers: { jarvis: { url: "http://127.0.0.1:8700/mcp/", transport: "streamable-http" } } },
   browser: { enabled: false },
   // 同じネットワークに PC の存在を知らせない（Bonjour / mDNS。既定は minimal）
   discovery: { mdns: { mode: "off" } },
@@ -55,6 +59,11 @@
         reasoningDefault: "off",
         // AI が 30 分ごとに自分で動く Heartbeat を止める（先回りは JARVIS のコードで行う。INT-4-3）
         heartbeat: { every: "0m" },
+        // Gemini で遅くならないように（INT-5-1。1 問 42〜49 秒 → 9〜17 秒）
+        // codeMode: Gemini では既定で「道具を呼ぶプログラムを書く」方式になり、AI を何度も呼ぶ
+        // allow: 道具を jarvis の MCP と read に絞る（tools.deny が優先され、安全設定は緩まない）
+        tools: { codeMode: false, allow: ["read", "bundle-mcp"] },
+        skills: [], // スキルの一覧（約 7,500 字）を毎回送らない
         // 人格（SOUL.md など）は workspace に node scripts/openclaw-persona.mjs で入れる
       },
     },
