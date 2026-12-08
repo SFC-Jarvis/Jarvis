@@ -546,6 +546,14 @@
   opacity: 1;
 }
 
+/*
+ * ぼかしの幕のポップアップが開いている間は、後ろで回り続ける輪と波紋を止める（components/ui/modal-pause.ts）。
+ * SVG の回転は毎コマ描き直しになり、幕の backdrop-filter が画面全体のぼかしを毎コマ計算し直すため
+ */
+html[data-jv-modal] :is(.jv-spin-slow, .jv-spin-reverse, .jv-spin-fast, [class*="animate-ripple"]) {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .jv-spin-slow {
     animation: jv-spin 80s linear infinite;
