@@ -23,7 +23,7 @@ function shownModel(p: Provider, status: SetupStatus): string {
 
 /**
  * 使う AI を選ぶポップアップ（両方つながっているときだけ、ヘッダーのモデルの札から開く）。
- * それぞれの良いところ・気をつけることを並べ、選んで「切り替える」を押す。✕・やめる・Esc で閉じる
+ * それぞれの良いところ・気をつけることを並べ、選んで「切り替える」を押す。✕・Esc で閉じる
  */
 export function ModelSwitchDialog({ status, switchTo, onSwitched, onClose }: Props) {
   const [selected, setSelected] = useState<Provider>(status.active ?? 'google');
@@ -137,14 +137,7 @@ export function ModelSwitchDialog({ status, switchTo, onSwitched, onClose }: Pro
           </p>
         )}
 
-        <div className="flex justify-end gap-3 border-t border-white/8 pt-5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-10 rounded-field px-5 text-meta text-slate-300 hover:bg-white/5"
-          >
-            やめる
-          </button>
+        <div className="flex justify-end border-t border-white/8 pt-5">
           <button
             type="button"
             onClick={() => void submit()}

@@ -76,3 +76,27 @@
 4. OpenClaw の使うモデルを切り替える（`openclaw models set`。Gemini は `JARVIS_GEMINI_MODEL`、Ollama は `JARVIS_OLLAMA_MODEL`）。失敗したら 500 `switch_failed`
 5. 成功なら、切り替えた後の `SetupStatus` を返し、サーバーが覚える判定の結果もそれに置き換える
 - `JARVIS_MOCK=1` のときは切り替えず、409 `not_linked` を返す
+
+## 上限に当たったとき（`POST /api/chat` の 429）
+Gemini の無料枠には、1 分あたりの回数（RPM）・1 分あたりのトークン数（TPM）・1 日あたりの回数（RPD）の上限がある。残りの数を知る方法は Google にも OpenClaw にもないので、**当たったときに**どれに当たったかと、戻る時刻を知らせる。
+1. OpenClaw の失敗の本文に `429`・`RESOURCE_EXHAUSTED`・`rate_limit`・`cooldown`・`quota` があれば、上限で止まったとみなす（本文はログに出さない）
+2. 使っている AI が Gemini なら、`node scripts/gemini-key.mjs quota --json` で Gemini に小さな問い合わせ（出力 1 トークン）を 1 回して、429 の本文（`QuotaFailure` の `quotaId`・`quotaValue` と `RetryInfo` の `retryDelay`）から種類と待ち時間を読む。キーはこのスクリプトの中だけで読む。結果は戻る時刻まで覚え、何度も問い合わせない
+3. `429` と次の形を返す
+```json
+{
+  "error": "AI の上限に当たりました",
+  "code": "rate_limited",
+  "rateLimit": { "limit": "rpm", "quotaValue": 15, "retryAt": "2026-12-08T12:43:37.000Z" }
+}
+```
+| `limit` | 意味 | `retryAt`（戻る見込み） |
+|---|---|---|
+| `rpm` | 1 分あたりの回数 | Google が返した待ち時間のあと（なければ 1 分後） |
+| `tpm` | 1 分あたりのトークン数 | 同上 |
+| `rpd` | 1 日あたりの回数 | 次の太平洋時間の 0 時 |
+| `cooldown` | Google はもう答えられるが、OpenClaw が続けての失敗で休ませている | 1 分後 |
+| `unknown` | 調べられなかった・Gemini 以外 | 1 分後 |
+
+- 画面: 入力欄の上に、どの上限か・戻る時刻と残り（「21:43 ごろ（あと 37 秒）」）を出す。Gemini を使っている間は、ヘッダーのモデルの札にも残り時間を出す
+- 1 通で TPM を超えないよう、`node scripts/openclaw-setup.mjs` が OpenClaw の `models.providers.google.models` の `gemini-3.5-flash-lite` に `contextTokens: 220000`（1 回に送る量の上限）を入れる（Gemini がつながっているときだけ）
+- 実装: apps/web/src/lib/gemini-limit.ts、apps/web/src/lib/rate-limit.ts、scripts/gemini-key.mjs

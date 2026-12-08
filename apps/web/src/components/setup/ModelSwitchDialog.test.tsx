@@ -53,11 +53,11 @@ describe('ModelSwitchDialog', () => {
     expect(onSwitched).not.toHaveBeenCalled();
   });
 
-  it('✕・やめる・Esc で閉じる', async () => {
+  it('✕・Esc で閉じる。「やめる」のボタンは置かない（✕ と同じなので）', async () => {
     const { onClose } = setup();
+    expect(screen.queryByRole('button', { name: 'やめる' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '閉じる' }));
-    await userEvent.click(screen.getByRole('button', { name: 'やめる' }));
     await userEvent.keyboard('{Escape}');
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

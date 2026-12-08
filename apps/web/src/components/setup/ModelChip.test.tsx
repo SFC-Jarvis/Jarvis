@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act } from 'react';
 import type { SetupStatus } from '@/lib/ai-setup';
+import { publishRateLimit } from '@/lib/rate-limit';
 import { ModelChip } from './ModelChip';
 
 const both: SetupStatus = {
@@ -31,6 +33,37 @@ function setup(status: SetupStatus, switchTo = vi.fn()) {
 }
 
 describe('ModelChip', () => {
+  afterEach(() => act(() => publishRateLimit(null)));
+
+  it('Gemini が上限に当たっている間は、札に残り時間を出す', () => {
+    setup(both);
+    act(() =>
+      publishRateLimit({
+        limit: 'rpm',
+        quotaValue: 15,
+        retryAt: new Date(Date.now() + 37_000).toISOString(),
+      }),
+    );
+    expect(
+      screen.getByRole('button', {
+        name: /^使っている AI: Gemini 3\.5 Flash Lite（上限に当たっています。あと 0:3\d）$/,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/上限 · 0:3\d/)).toBeInTheDocument();
+  });
+
+  it('Ollama を使っているときは、Gemini の上限を札に出さない', () => {
+    setup({ ...both, active: 'ollama', model: 'ollama/qwen3.5:9b' });
+    act(() =>
+      publishRateLimit({
+        limit: 'rpd',
+        quotaValue: null,
+        retryAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    );
+    expect(screen.queryByText(/上限 ·/)).not.toBeInTheDocument();
+  });
+
   it('いま使っているモデルを読みやすい名前で出す', () => {
     setup(both);
     expect(

@@ -23,7 +23,7 @@ export const PROVIDER_INFO: Record<Provider, ProviderInfo> = {
     ],
     cons: [
       '会話の内容が Google に送られる（無料枠では製品改善に使われることがある）',
-      '無料枠は 1 分あたりの回数に上限がある',
+      '無料枠は 1 分・1 日あたりの回数と量に上限がある（当たると戻る時刻を知らせる）',
     ],
   },
   ollama: {

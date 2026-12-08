@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { modelName, otherProvider, PROVIDER_INFO } from '@/lib/ai-models';
 import type { Provider, SetupStatus } from '@/lib/ai-setup';
+import { formatShortRemaining, isLimited, useRateLimit } from '@/lib/rate-limit';
 import { type SaveResult, switchModel } from '@/lib/setup-client';
+import { useNow } from '../ui/useNow';
 import { ModelSwitchDialog } from './ModelSwitchDialog';
 
 type Props = {
@@ -36,6 +38,14 @@ export function ModelChip({ status, onStatus, onOpenGuide, switchTo = switchMode
   const active = status.active;
   const other = active ? otherProvider(active) : null;
   const otherLinked = other === 'google' ? status.gemini.linked : status.ollama.linked;
+  // Gemini が上限に当たっている間は、札に残り時間を出す
+  const rateLimit = useRateLimit();
+  const watching = active === 'google' && rateLimit !== null;
+  const now = useNow(watching);
+  const limited = watching && isLimited(rateLimit, now);
+  const remaining = limited
+    ? formatShortRemaining(Date.parse(rateLimit.retryAt) - now.getTime())
+    : '';
 
   // 知らせは、外側を押すか Esc で閉じる
   useEffect(() => {
@@ -59,19 +69,28 @@ export function ModelChip({ status, onStatus, onOpenGuide, switchTo = switchMode
     <div ref={rootRef} className="relative">
       <button
         type="button"
-        aria-label={`使っている AI: ${label}`}
+        aria-label={`使っている AI: ${label}${limited ? `（上限に当たっています。あと ${remaining}）` : ''}`}
         aria-haspopup={otherLinked ? 'dialog' : undefined}
         aria-expanded={otherLinked ? dialog : reminder}
         onClick={() => (otherLinked ? setDialog(true) : setReminder((v) => !v))}
-        className="flex h-8 items-center gap-2 rounded-chip px-3 text-caption text-slate-200 ring-1 ring-white/10 hover:bg-white/5"
+        className={`flex h-8 items-center gap-2 rounded-chip px-3 text-caption ring-1 hover:bg-white/5 ${
+          limited ? 'text-amber-100 ring-amber-300/50' : 'text-slate-200 ring-white/10'
+        }`}
       >
         <span
           aria-hidden="true"
-          className={`size-1.5 rounded-full ${active === 'google' ? 'bg-sky-300' : 'bg-violet-300'}`}
+          className={`size-1.5 rounded-full ${
+            limited ? 'bg-amber-300' : active === 'google' ? 'bg-sky-300' : 'bg-violet-300'
+          }`}
         />
         {/* 狭い画面では AI の種類だけ */}
         <span className="sm:hidden">{PROVIDER_INFO[active].name}</span>
         <span className="hidden sm:inline">{label}</span>
+        {limited && (
+          <span aria-hidden="true" className="font-mono tracking-mono text-amber-200">
+            上限 · {remaining}
+          </span>
+        )}
       </button>
 
       {reminder && (

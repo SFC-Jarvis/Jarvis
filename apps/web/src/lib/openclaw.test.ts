@@ -101,6 +101,18 @@ describe('chat', () => {
     await expect(chat([], 's', real, fetchFn)).rejects.toMatchObject({ status: 401 });
   });
 
+  it('上限・休みで止まったら、rate_limited の印を付けて投げる', async () => {
+    const body =
+      'All models failed (1): google/gemini-3.5-flash-lite: Provider google is in cooldown (rate_limit)';
+    const fetchFn = vi.fn().mockResolvedValue(new Response(body, { status: 500 }));
+    await expect(chat([], 's', real, fetchFn)).rejects.toMatchObject({
+      status: 500,
+      kind: 'rate_limited',
+    });
+    const other = vi.fn().mockResolvedValue(new Response('boom', { status: 500 }));
+    await expect(chat([], 's', real, other)).rejects.toMatchObject({ kind: undefined });
+  });
+
   it('形式が違う返答はエラー', async () => {
     const fetchFn = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     await expect(chat([], 's', real, fetchFn)).rejects.toThrow('形式');

@@ -2,6 +2,7 @@
  * 画面側の会話のデータと、/api/chat の呼び出し。
  * ブラウザから使う。OpenClaw のトークンは扱わない（サーバー側の /api/chat が持つ）。
  */
+import { isRateLimitInfo, type RateLimitInfo } from './rate-limit';
 
 export type Role = 'user' | 'assistant';
 
@@ -91,7 +92,15 @@ export class ChatRequestError extends Error {
   }
 }
 
-type ChatResponse = { reply?: unknown; error?: unknown };
+/** AI の上限（Gemini の RPM・TPM・RPD など）に当たって返答を受け取れなかったとき */
+export class RateLimitError extends ChatRequestError {
+  constructor(readonly info: RateLimitInfo) {
+    super(`AI の上限に当たりました（${info.limit}）`);
+    this.name = 'RateLimitError';
+  }
+}
+
+type ChatResponse = { reply?: unknown; error?: unknown; code?: unknown; rateLimit?: unknown };
 
 /** 止めたときのエラー（AbortError）か */
 export function isAbortError(e: unknown): boolean {
@@ -124,6 +133,9 @@ export async function sendChat(
   }
 
   const data = (await res.json().catch(() => ({}))) as ChatResponse;
+  if (res.status === 429 && data.code === 'rate_limited' && isRateLimitInfo(data.rateLimit)) {
+    throw new RateLimitError(data.rateLimit);
+  }
   if (!res.ok) {
     const detail = typeof data.error === 'string' ? data.error : '';
     throw new ChatRequestError(`/api/chat が ${res.status} を返しました ${detail}`.trim());
