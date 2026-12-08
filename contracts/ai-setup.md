@@ -10,6 +10,9 @@
 - `switchedTo` があれば、チャットの上に「Gemini のキーがないので、Ollama（PC の中の AI）で話します」のように 1 行で知らせる
 - チャットのヘッダーの右端の手順書のボタン（本のアイコン。「AI 接続手順書」）を押すと、同じ案内を開ける。開くときは `?refresh=1` で確かめ直す
 - 案内の状態の印（Gemini・Ollama）の横に「接続を確かめ直す」を置き、押したら `?refresh=1` で確かめ直す
+- 手順書のボタンの左に、いま使っている AI の札（`model` を読みやすくした名前。例: Gemini 3.5 Flash Lite・Ollama · qwen3.5:9b）を出す
+  - もう一方の AI もつながっていれば、札を押すと「使う AI を選ぶ」ポップアップを開く（それぞれの良いところ・気をつけること）。選んで `POST /api/setup/model` を呼ぶ
+  - もう一方がつながっていなければ、札を押すと札の下に「先に AI 接続手順書の手順でつなぐ」と知らせる（手順書を開くボタンつき）
 - 案内は `ready` が true のときだけ閉じられる。どの AI もつながっていなければ閉じられない
 - 案内は、少し暗くしてぼかしたチャットの上のポップアップとして出す（チャットは見えるが操作できない。幕は画面のほかのモーダルと同じ）。詳しい手順（Gemini は画像つき・Ollama はコマンドだけ）も、ページを移らずに案内の上のモーダルで開く
 - 手順書は docs/guides/gemini-api-key.md と docs/guides/ollama.md。番号付きの見出し（`## 1. …`）が案内のカードになる
@@ -23,6 +26,7 @@
   "gemini": { "linked": true, "via": "keychain" },
   "ollama": { "linked": false, "reason": "unreachable" },
   "active": "google",
+  "model": "google/gemini-3.5-flash-lite",
   "switchedTo": null
 }
 ```
@@ -33,6 +37,7 @@
 | `ollama.linked` | Ollama（127.0.0.1:11434）が応え、JARVIS が使うモデル（`JARVIS_OLLAMA_MODEL`、既定 `qwen3.5:9b`）があり、OpenClaw に ollama の設定がある |
 | `ollama.reason` | つながらない理由: `unreachable`（Ollama が動いていない）／ `model_missing`（モデルがない）／ `not_configured`（OpenClaw に設定がない）／ `null` |
 | `active` | OpenClaw で今選ばれている AI: `google` ／ `ollama` ／ `null`（それ以外） |
+| `model` | OpenClaw で今選ばれているモデル（`google/…` ／ `ollama/…`）。分からなければ `null` |
 | `switchedTo` | 選ばれている AI が使えず、もう一方が使えたので切り替えたとき、その先（`google` ／ `ollama`）。両方使えるときは切り替えない |
 
 - 判定には数秒かかる（OS の保管庫と OpenClaw に問い合わせる）。サーバーは結果を 30 秒覚え、キーを保存したら覚えた結果を捨てる
@@ -59,3 +64,15 @@
 | 500 | `save_failed` | キーを保存できませんでした（原因はサーバーのログにだけ書く。キーは書かない） |
 
 - 実装: apps/web/src/lib/ai-setup.ts、apps/web/src/app/api/setup/
+
+## `POST /api/setup/model`
+```json
+{ "provider": "ollama" }
+```
+利用者が、つながっている AI のうちどれを使うかを選ぶ（ヘッダーのモデルの札から）。
+1. `Origin` と `Host` の確かめは `POST /api/setup/gemini-key` と同じ（違えば 403 `forbidden`）
+2. `provider` が `google` ／ `ollama` でなければ 400 `invalid_provider`
+3. その AI がつながっていなければ 409 `not_linked`（覚えている判定の結果を使う。なければ判定する）
+4. OpenClaw の使うモデルを切り替える（`openclaw models set`。Gemini は `JARVIS_GEMINI_MODEL`、Ollama は `JARVIS_OLLAMA_MODEL`）。失敗したら 500 `switch_failed`
+5. 成功なら、切り替えた後の `SetupStatus` を返し、サーバーが覚える判定の結果もそれに置き換える
+- `JARVIS_MOCK=1` のときは切り替えず、409 `not_linked` を返す
