@@ -20,6 +20,7 @@ OpenClaw の安全設定と人格（openclaw/README.md の手順 6・7。足り�
 ## 手順
 1. **メンバーが未設定**なら止めて、`./scripts/setup.sh` の実行を案内する。
    - 「いまの状況」の OpenClaw の設定で、入れた設定・再起動・注意が出ていたら、1〜2 行で伝える（jarvis エージェントがない注意は、openclaw/README.md の onboard のやり直しを案内する）。
+   - 「Gemini のキーが平文のまま」の注意が出ていたら、作業の前に伝え、ユーザー自身のターミナルで `node scripts/gemini-key.mjs migrate` → `node scripts/gemini-key.mjs status` を実行してもらう（キーを扱うので Claude は実行しない。Gateway が 1 回だけ再起動する）。status が「キーあり／なし／設定済み」になれば、その人の INT-6-4・INT-6-5 を `[x]` にしてよい
 2. **再開か開始かを判定する。**
    - 今のブランチが `<自分のID小文字>/<今の期間ID>-*` なら **再開**。
    - 手元にそのブランチがなくても、`git fetch origin` 後に `git branch -r --list 'origin/<自分のID小文字>/<今の期間ID>-*'` で見つかれば、`git switch <ブランチ名>`（origin を追跡）してから **再開**（別の PC で作業していた場合）。

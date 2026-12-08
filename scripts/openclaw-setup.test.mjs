@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildPatch, planSettings, runSetup } from './openclaw-setup.mjs';
+import { buildPatch, geminiKeyNotice, planSettings, runSetup } from './openclaw-setup.mjs';
 
 /** 手順 6・7 をすべて入れ終えた状態の設定 */
 const DONE = {
@@ -258,4 +258,9 @@ test('--check のときは、変更の一覧を出すだけで書き込まない
   );
   assert.equal(personaCalled, false);
   assert.ok(r.changes.length > 0);
+});
+
+test('Gemini のキーが平文のままなら、OS の保管庫に移すよう知らせる', () => {
+  assert.match(geminiKeyNotice(true), /node scripts\/gemini-key\.mjs migrate/);
+  assert.equal(geminiKeyNotice(false), null);
 });

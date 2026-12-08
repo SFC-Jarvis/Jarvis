@@ -8,5 +8,6 @@
 | `tools-api.json` | services/tools の HTTP API（画面が使う） | **自動生成**: `pnpm gen:contracts`。手で編集しない |
 | `openclaw.md` | 画面・音声 → OpenClaw の呼び方 | 手書き |
 | `voice-events.md` | 音声サービス ⇄ 画面のイベント | 手書き（p3 の最初に A・B で決める） |
+| `ai-setup.md` | 画面 ⇄ 画面のサーバー: AI の接続の確認と、Gemini のキーの保存 | 手書き（INT-5-2） |
 
 変更のルール: docs/WORKFLOW.md「仕様の変更」

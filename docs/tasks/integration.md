@@ -51,6 +51,10 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
   - 完了条件: AI Studio を使ったことのない人が、手順書だけでキーを作って貼れた。contracts/ の PR がマージされた
 
 ## p6 第6回（第11週）承認・ブリーフ・記憶
+- [ ] INT-6-4 [S] 自分の PC の Gemini のキーを、平文の保存から OS の保管庫に移す（`node scripts/gemini-key.mjs migrate`。/start が案内する。openclaw/README.md「Gemini のキーの保管」） @A
+  - 完了条件: `node scripts/gemini-key.mjs status` が「キーあり／なし／設定済み」になり、Gemini で返事が来る
+- [ ] INT-6-5 [S] 自分の PC の Gemini のキーを、平文の保存から OS の保管庫に移す（INT-6-4 と同じ） @B
+  - 完了条件: `node scripts/gemini-key.mjs status` が「キーあり／なし／設定済み」になり、Gemini で返事が来る
 - [ ] INT-6-1 [M] 承認の流れ（ツールが承認待ちを返す → 画面で承認 → 実行）の結合確認と、OpenClaw への指示文の調整（部品は DT-6-1・WEB-6-1・VO-6-1）
   - 完了条件: 承認したときだけ反映される
 - [ ] INT-6-2 [S] 記憶を設定する（OpenClaw の標準の記憶を使う）
