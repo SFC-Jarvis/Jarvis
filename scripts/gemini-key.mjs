@@ -269,6 +269,15 @@ async function readPlaintextKey() {
   }
 }
 
+/** 平文で保存された google のキーが残っているか（値は返さない。/start の注意に使う） */
+export async function hasPlaintextKey() {
+  try {
+    return (await readPlaintextKey()) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** 画面に出さずにキーを受け取る。パイプで渡されたときは標準入力をそのまま読む */
 function promptHidden(question) {
   return new Promise((resolve, reject) => {
