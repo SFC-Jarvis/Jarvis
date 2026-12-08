@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { OllamaReason, Provider, SetupStatus } from '@/lib/ai-setup';
 import { parseMarkdown, toSteps } from '@/lib/guide-markdown';
 import { type SaveResult, saveGeminiKey } from '@/lib/setup-client';
+import { usePauseBehindModal } from '../ui/modal-pause';
 import { InlineText } from './GuideMarkdown';
 import { GuideModal } from './GuideModal';
 
@@ -137,6 +138,7 @@ export function SetupDialog({
     !status.gemini.linked && status.ollama.linked ? 'ollama' : 'gemini',
   );
   const [key, setKey] = useState('');
+  usePauseBehindModal();
   const [consent, setConsent] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

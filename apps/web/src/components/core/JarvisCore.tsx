@@ -15,6 +15,7 @@ import {
   spherePoints,
   stepMotion,
 } from '@/lib/core';
+import { isModalOpen, subscribeModal } from '../ui/modal-pause';
 
 /** 大きさを測れないとき（テストの環境など）に使う大きさ */
 const FALLBACK_SIZE = 320;
@@ -144,10 +145,15 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
     };
 
     let raf = 0;
+    let unsubscribe = () => {};
     if (!reduced) {
       let start: number | null = null;
       let last: number | null = null;
+      /** 止めていた間の時間は飛ばす（再開したときに動きが跳ねない） */
+      let pausedAt: number | null = null;
       const frame = (now: number) => {
+        if (pausedAt !== null && start !== null) start += now - pausedAt;
+        pausedAt = null;
         start ??= now;
         const dt = last === null ? 0 : (now - last) / 1000;
         last = now;
@@ -156,10 +162,24 @@ export function JarvisCore({ mode, compact = false, size = null }: Props) {
         paint();
         raf = requestAnimationFrame(frame);
       };
-      raf = requestAnimationFrame(frame);
+      // ぼかしの幕のポップアップが開いている間は止め、最後のコマのまま残す（GPU を使い続けない）
+      const sync = () => {
+        if (isModalOpen()) {
+          if (raf === 0) return;
+          cancelAnimationFrame(raf);
+          raf = 0;
+          pausedAt = last;
+          last = null;
+        } else if (raf === 0) {
+          raf = requestAnimationFrame(frame);
+        }
+      };
+      unsubscribe = subscribeModal(sync);
+      if (!isModalOpen()) raf = requestAnimationFrame(frame);
     }
     return () => {
       apiRef.current = null;
+      unsubscribe();
       cancelAnimationFrame(raf);
       observer?.disconnect();
     };

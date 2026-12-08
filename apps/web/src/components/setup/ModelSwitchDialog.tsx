@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { modelName, PROVIDER_INFO } from '@/lib/ai-models';
 import type { Provider, SetupStatus } from '@/lib/ai-setup';
 import type { SaveResult } from '@/lib/setup-client';
+import { usePauseBehindModal } from '../ui/modal-pause';
 
 type Props = {
   status: SetupStatus;
@@ -29,6 +30,7 @@ export function ModelSwitchDialog({ status, switchTo, onSwitched, onClose }: Pro
   const [selected, setSelected] = useState<Provider>(status.active ?? 'google');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  usePauseBehindModal();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
