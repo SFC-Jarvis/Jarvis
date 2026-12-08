@@ -61,8 +61,6 @@ install_launcher() {
 [ -f .env.local ] || { echo ".env.local がありません。先に ./scripts/setup.sh を実行してください"; exit 1; }
 set -a; source .env.local; set +a
 [ -n "$MOCK" ] && export JARVIS_MOCK=1
-# 開発者の PC では、AI がつながっていても画面を開くと最初に設定の案内を出す（.env.local で 0 にすると出さない）
-export JARVIS_SHOW_SETUP="${JARVIS_SHOW_SETUP:-1}"
 
 probe() { curl -fs -m 2 "$1" >/dev/null 2>&1 && printf "\033[32m起動中\033[0m" || printf "\033[33m停止\033[0m"; }
 status() {
@@ -135,7 +133,7 @@ if tmux has-session -t "$SESSION" 2>/dev/null; then
 fi
 
 # 各ウィンドウで .env.local を読み込んでから実行する
-run() { printf "cd '%s' && set -a && source .env.local && set +a && export JARVIS_MOCK=%s && export JARVIS_SHOW_SETUP=%s && %s" "$ROOT" "${JARVIS_MOCK:-0}" "${JARVIS_SHOW_SETUP}" "$1"; }
+run() { printf "cd '%s' && set -a && source .env.local && set +a && export JARVIS_MOCK=%s && %s" "$ROOT" "${JARVIS_MOCK:-0}" "$1"; }
 
 tmux -u new-session -d -s "$SESSION" -n web -c "$ROOT" "bash -c \"$(run 'pnpm --filter @jarvis/web dev'); exec bash\""
 tmux new-window -t "$SESSION" -n tools -c "$ROOT" "bash -c \"$(run 'cd services/tools && uv run python -m jarvis_tools'); exec bash\""

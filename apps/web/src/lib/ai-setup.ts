@@ -18,8 +18,6 @@ export type SetupStatus = {
   ollama: OllamaState;
   active: Provider | null;
   switchedTo: Provider | null;
-  /** 開発者の PC（dev.sh で起動）では、つながっていても最初に案内を出す（閉じられる） */
-  previewGuide: boolean;
 };
 export type SetupError = {
   code:
@@ -40,7 +38,6 @@ export type SetupConfig = {
   ollamaUrl: string;
   mock: boolean;
   mockSetup: boolean;
-  previewGuide: boolean;
 };
 
 export type SetupDeps = {
@@ -64,7 +61,6 @@ export function setupConfig(env: Record<string, string | undefined> = process.en
     ollamaUrl: (env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434').replace(/\/+$/, ''),
     mock: env.JARVIS_MOCK === '1',
     mockSetup: env.JARVIS_MOCK_SETUP === '1',
-    previewGuide: env.JARVIS_SHOW_SETUP === '1',
   };
 }
 
@@ -76,7 +72,6 @@ export function mockStatus(config: SetupConfig): SetupStatus {
     ollama: { linked: false, reason: null },
     active: null,
     switchedTo: null,
-    previewGuide: config.previewGuide,
   };
 }
 
@@ -165,7 +160,6 @@ export async function readStatus(deps: SetupDeps): Promise<SetupStatus> {
     ollama,
     active,
     switchedTo,
-    previewGuide: deps.config.previewGuide,
   };
 }
 

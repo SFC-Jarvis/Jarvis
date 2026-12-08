@@ -9,7 +9,6 @@ const status: SetupStatus = {
   ollama: { linked: false, reason: 'model_missing' },
   active: null,
   switchedTo: null,
-  previewGuide: false,
 };
 const KEY = 'AQ.test_key-0123456789abcdefghijklmnopqrstuvwxyzABCD';
 const guide = `# キーを作って貼る
@@ -118,9 +117,9 @@ describe('SetupDialog', () => {
     expect(screen.queryByRole('button', { name: '案内を閉じる' })).not.toBeInTheDocument();
   });
 
-  it('つながっているとき（開発者の PC）は、閉じてチャットへ進める', async () => {
+  it('つながっているとき（手順書のボタンで開いたとき）は、閉じてチャットへ進める', async () => {
     const onClose = vi.fn();
-    setup({ status: { ...status, ready: true, previewGuide: true }, onClose });
+    setup({ status: { ...status, ready: true }, onClose });
     await userEvent.click(screen.getByRole('button', { name: 'チャットへ進む' }));
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(2);

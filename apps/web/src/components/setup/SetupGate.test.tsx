@@ -10,7 +10,6 @@ const notReady: SetupStatus = {
   ollama: { linked: false, reason: 'unreachable' },
   active: 'google',
   switchedTo: null,
-  previewGuide: false,
 };
 const ready: SetupStatus = { ...notReady, ready: true, gemini: { linked: true, via: 'keychain' } };
 
@@ -50,15 +49,22 @@ describe('SetupGate', () => {
     expect(screen.queryByRole('button', { name: '案内を閉じる' })).not.toBeInTheDocument();
   });
 
-  it('開発者の PC では、つながっていても最初に案内を出し、閉じるとチャットになる', async () => {
+  it('Ollama だけでもつながっていれば、起動したときに案内を出さない（開発者の PC でも同じ）', async () => {
     render(
-      <SetupGate guides={NO_GUIDES} loadStatus={async () => ({ ...ready, previewGuide: true })}>
+      <SetupGate
+        guides={NO_GUIDES}
+        loadStatus={async () => ({
+          ...notReady,
+          ready: true,
+          ollama: { linked: true, reason: null },
+          active: 'ollama',
+        })}
+      >
         {chat}
       </SetupGate>,
     );
-    await userEvent.click(await screen.findByRole('button', { name: '案内を閉じる' }));
+    expect(await screen.findByRole('button', { name: 'チャットのボタン' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(chatButton()).toBeInTheDocument();
   });
 
   it('使える方に切り替えたときは、1 行で知らせてチャットを出す', async () => {

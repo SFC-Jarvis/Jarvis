@@ -23,14 +23,13 @@ const pill =
 
 /**
  * AI がつながっていればチャットを、なければ少し暗くしてぼかしたチャットの上に案内を出す（contracts/ai-setup.md）。
- * 後ろの幕はほかのモーダルと同じ .jv-scrim。開発者の PC（previewGuide）では、つながっていても最初に案内を出す。
+ * 後ろの幕はほかのモーダルと同じ .jv-scrim。自分から出すのは、どの AI もつながっていないときだけ。
  * ヘッダーの手順書のボタン（AI 接続手順書）からも同じ案内を開ける。AI が 1 つでもつながっていれば閉じられ、どれもつながっていなければ閉じられない
  */
 export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Props) {
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
   const [opened, setOpened] = useState(false);
 
   const check = useCallback(
@@ -57,13 +56,9 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
     setOpened(true);
     void check(true);
   }, [check]);
-  const close = () => {
-    setOpened(false);
-    setDismissed(true);
-  };
+  const close = () => setOpened(false);
 
-  const showGuide =
-    status !== null && (!status.ready || opened || (status.previewGuide && !dismissed));
+  const showGuide = status !== null && (!status.ready || opened);
   const blocked = status === null || error !== null || showGuide;
 
   return (

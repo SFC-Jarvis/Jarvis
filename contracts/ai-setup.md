@@ -6,8 +6,8 @@
 ## 画面の出し分け
 - 画面を開いたら `GET /api/setup/status` を呼ぶ。`ready` が true ならチャット、false なら設定の案内（Gemini のキーの入力と、Ollama のつなぎ方）を出す
 - Gemini と Ollama のどちらか一方でもつながっていれば `ready` は true
+- 案内を自分から出すのは `ready` が false のときだけ（開発者の PC でも同じ）。つながっていれば、ヘッダーの手順書のボタンを押したときだけ開く
 - `switchedTo` があれば、チャットの上に「Gemini のキーがないので、Ollama（PC の中の AI）で話します」のように 1 行で知らせる
-- `previewGuide` が true（開発者の PC。`dev.sh` が `JARVIS_SHOW_SETUP=1` を付けて起動する）なら、つながっていても最初に案内を出す
 - チャットのヘッダーの右端の手順書のボタン（本のアイコン。「AI 接続手順書」）を押すと、同じ案内を開ける。開くときは `?refresh=1` で確かめ直す
 - 案内の状態の印（Gemini・Ollama）の横に「接続を確かめ直す」を置き、押したら `?refresh=1` で確かめ直す
 - 案内は `ready` が true のときだけ閉じられる。どの AI もつながっていなければ閉じられない
@@ -23,8 +23,7 @@
   "gemini": { "linked": true, "via": "keychain" },
   "ollama": { "linked": false, "reason": "unreachable" },
   "active": "google",
-  "switchedTo": null,
-  "previewGuide": false
+  "switchedTo": null
 }
 ```
 | 項目 | 中身 |
@@ -34,7 +33,6 @@
 | `ollama.linked` | Ollama（127.0.0.1:11434）が応え、JARVIS が使うモデル（`JARVIS_OLLAMA_MODEL`、既定 `qwen3.5:9b`）があり、OpenClaw に ollama の設定がある |
 | `ollama.reason` | つながらない理由: `unreachable`（Ollama が動いていない）／ `model_missing`（モデルがない）／ `not_configured`（OpenClaw に設定がない）／ `null` |
 | `active` | OpenClaw で今選ばれている AI: `google` ／ `ollama` ／ `null`（それ以外） |
-| `previewGuide` | 開発者の PC で、つながっていても案内を最初に出すか（`JARVIS_SHOW_SETUP=1`） |
 | `switchedTo` | 選ばれている AI が使えず、もう一方が使えたので切り替えたとき、その先（`google` ／ `ollama`）。両方使えるときは切り替えない |
 
 - 判定には数秒かかる（OS の保管庫と OpenClaw に問い合わせる）。サーバーは結果を 30 秒覚え、キーを保存したら覚えた結果を捨てる

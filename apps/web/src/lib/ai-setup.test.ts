@@ -75,10 +75,6 @@ describe('setupConfig', () => {
     expect(c.ollamaUrl).toBe('http://127.0.0.1:11434');
     expect(c.keyScript).toMatch(/scripts[\\/]gemini-key\.mjs$/);
   });
-  it('JARVIS_SHOW_SETUP=1（dev.sh の既定）なら、つながっていても最初に案内を出す', () => {
-    expect(setupConfig({}).previewGuide).toBe(false);
-    expect(setupConfig({ JARVIS_SHOW_SETUP: '1' }).previewGuide).toBe(true);
-  });
   it('JARVIS_MOCK=1 なら判定しない。JARVIS_MOCK_SETUP=1 で案内の画面を出せる', () => {
     expect(setupConfig({ JARVIS_MOCK: '1' }).mock).toBe(true);
     expect(setupConfig({ JARVIS_MOCK: '1', JARVIS_MOCK_SETUP: '1' }).mockSetup).toBe(true);
@@ -112,7 +108,7 @@ describe('readStatus', () => {
     expect(s.ollama).toEqual({ linked: false, reason: 'unreachable' });
     expect(s.active).toBe('google');
     expect(s.switchedTo).toBeNull();
-    expect(s.previewGuide).toBe(false);
+    expect(s).not.toHaveProperty('previewGuide');
   });
 
   it('Gemini も Ollama もなければ案内を出す', async () => {

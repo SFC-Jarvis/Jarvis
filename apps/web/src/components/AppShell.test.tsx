@@ -9,7 +9,6 @@ const base: SetupStatus = {
   ollama: { linked: false, reason: 'unreachable' },
   active: 'google',
   switchedTo: null,
-  previewGuide: false,
 };
 
 describe('AppShell', () => {
