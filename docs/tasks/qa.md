@@ -36,7 +36,7 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
   - 完了条件: docs/WORKFLOW.md・docs/CODING_RULES.md・docs/members/ がある
 - [x] QA-2-3 [S] Windows（WSL2）での開発環境を検証し、手順書にする @C
   - 完了条件: docs/SETUP_WINDOWS.md の手順で Windows PC に環境ができた
-- [ ] QA-2-4 [S] 自分の PC に環境を作る（setup.sh → dev.sh --mock で画面が開き、/start が動く）
+- [x] QA-2-4 [S] 自分の PC に環境を作る（setup.sh → dev.sh --mock で画面が開き、/start が動く）
   - 完了条件: 3 人全員の PC で動いた（Mac・Windows とも）
 
 ## p3 第3回（第7週）各部品が単体で動く
@@ -49,7 +49,7 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
 ## p4 第4回（第8週）画面と声で会話できる
 - [~] QA-4-1 [M] 会話のテストシナリオ（10 問）を docs/qa/ に作って実行する @B
   - 完了条件: 全員の PC でシナリオが通る
-  - 残り: A・C の PC で docs/qa/scenarios.md を実行する（B は 10 問すべて ○）
+  - 残り: A の PC で docs/qa/scenarios.md を実行する（B は 10 問すべて ○。C も 2026-12-02 に 10 問すべて ○）
 - [ ] QA-4-2 [S] セキュリティ確認（127.0.0.1 だけで待ち受けているか、キーの管理、INT-4-3 の設定で OpenClaw が確認なしにコマンドを実行しないか） @A
   - 完了条件: 確認表に問題がない
 - [ ] QA-4-3 [S] 手順書（docs/SETUP.md・openclaw/README.md）だけで OpenClaw を入れ、`node scripts/openclaw-check.mjs` を実行する。詰まった所を C に伝える @A
