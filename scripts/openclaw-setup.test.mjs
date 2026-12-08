@@ -166,6 +166,48 @@ test('道具を絞っても、安全のための tools.deny はそのまま残�
   assert.ok(deny.to.includes('write'));
 });
 
+test('Gemini がつながっていなければ、モデルの設定は入れない', () => {
+  const plan = planSettings(DONE);
+  assert.equal(
+    plan.changes.some((c) => c.path.startsWith('models.')),
+    false,
+  );
+});
+
+test('Gemini がつながっていれば、1 回に送る量を 22 万トークンまでにする（TPM を 1 通で超えない）', () => {
+  const plan = planSettings({ ...DONE, models: { providers: { google: { apiKey: 'x' } } } });
+  const c = plan.changes.find((x) => x.path === 'models.providers.google.models');
+  assert.deepEqual(c.to, [
+    { name: 'Gemini 3.5 Flash Lite', id: 'gemini-3.5-flash-lite', contextTokens: 220000 },
+  ]);
+  // patch は google のほかの項目（キーなど）に触れない
+  assert.deepEqual(buildPatch([c]), { models: { providers: { google: { models: c.to } } } });
+});
+
+test('ほかのモデルと、足した項目は残して上限だけ直す。入れ終えていれば変えない', () => {
+  const other = { id: 'gemini-3.5-pro', name: 'Pro' };
+  const plan = planSettings({
+    ...DONE,
+    models: {
+      providers: {
+        google: {
+          models: [
+            other,
+            { id: 'gemini-3.5-flash-lite', name: '自分の名前', contextTokens: 1048576 },
+          ],
+        },
+      },
+    },
+  });
+  const c = plan.changes.find((x) => x.path === 'models.providers.google.models');
+  assert.deepEqual(c.to, [
+    other,
+    { name: '自分の名前', id: 'gemini-3.5-flash-lite', contextTokens: 220000 },
+  ]);
+  const done = planSettings({ ...DONE, models: { providers: { google: { models: c.to } } } });
+  assert.deepEqual(done.changes, []);
+});
+
 test('変更の一覧から、1 回で書き込む patch を作る', () => {
   const patch = buildPatch([
     { path: 'tools.exec.mode', to: 'deny' },

@@ -58,10 +58,19 @@ const MCP = [
   ['mcp.servers.jarvis.url', 'http://127.0.0.1:8700/mcp/'],
   ['mcp.servers.jarvis.transport', 'streamable-http'],
 ];
+/**
+ * Gemini のモデルの設定（Gemini がつながっているときだけ）。
+ * contextTokens: 1 回に送る量の上限。無料枠の 1 分あたりのトークン数（TPM）を、1 通で超えないようにする
+ */
+const GEMINI_MODEL = {
+  id: 'gemini-3.5-flash-lite',
+  name: 'Gemini 3.5 Flash Lite',
+  contextTokens: 220000,
+};
 /** 変えたら Gateway の再起動が要る設定 */
 const NEEDS_RESTART = new Set(['browser.enabled']);
 /** config get で読む設定のまとまり */
-const SECTIONS = ['tools', 'browser', 'discovery', 'plugins', 'agents', 'mcp'];
+const SECTIONS = ['tools', 'browser', 'discovery', 'plugins', 'agents', 'mcp', 'models'];
 
 const getPath = (obj, path) =>
   path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
@@ -85,12 +94,33 @@ export function planSettings(current) {
       if (!same(from, to)) changes.push({ path, from, to });
     }
   }
+  const gemini = planGeminiModel(getPath(current, 'models.providers.google'));
+  if (gemini) changes.push(gemini);
   return {
     changes,
     agentMissing,
     needsRestart: changes.some((c) => NEEDS_RESTART.has(c.path)),
     needsMcpReload: changes.some((c) => c.path.startsWith('mcp.')),
   };
+}
+
+/**
+ * Gemini のモデルに送る量の上限を入れる。ほかのモデルと、このモデルに足した項目は残す
+ * （config patch は配列を丸ごと置き換えるので、一覧ごと渡す）
+ */
+function planGeminiModel(google) {
+  if (!google) return null;
+  const models = Array.isArray(google.models) ? google.models : [];
+  const i = models.findIndex((m) => m?.id === GEMINI_MODEL.id);
+  const entry = {
+    name: GEMINI_MODEL.name,
+    ...(i >= 0 ? models[i] : {}),
+    id: GEMINI_MODEL.id,
+    contextTokens: GEMINI_MODEL.contextTokens,
+  };
+  if (i >= 0 && same(models[i], entry)) return null;
+  const to = i >= 0 ? models.map((m, j) => (j === i ? entry : m)) : [...models, entry];
+  return { path: 'models.providers.google.models', from: models, to };
 }
 
 /** 変更の一覧を、config patch に渡す 1 つのオブジェクトにする */
