@@ -7,8 +7,11 @@
 - 画面を開いたら `GET /api/setup/status` を呼ぶ。`ready` が true ならチャット、false なら設定の案内（Gemini のキーの入力と、Ollama のつなぎ方）を出す
 - Gemini と Ollama のどちらか一方でもつながっていれば `ready` は true
 - `switchedTo` があれば、チャットの上に「Gemini のキーがないので、Ollama（PC の中の AI）で話します」のように 1 行で知らせる
-- `previewGuide` が true（開発者の PC。`dev.sh` が `JARVIS_SHOW_SETUP=1` を付けて起動する）なら、つながっていても最初に案内を出す。このときだけ案内を閉じてチャットに進める
-- 案内は、ぼかしたチャットの上のポップアップとして出す（チャットは見えるが操作できない）
+- `previewGuide` が true（開発者の PC。`dev.sh` が `JARVIS_SHOW_SETUP=1` を付けて起動する）なら、つながっていても最初に案内を出す
+- チャットのヘッダーの設定ボタン（「AI の設定」）からも同じ案内を開ける。開くときは `?refresh=1` で確かめ直す
+- 案内は `ready` が true のときだけ閉じられる。どの AI もつながっていなければ閉じられない
+- 案内は、ぼかしたチャットの上のポップアップとして出す（チャットは見えるが操作できない）。画像つきの手順も、ページを移らずに案内の上のモーダルで開く
+- 保存済みの Gemini のキーは、新しいキーで置き換えるだけ。消す操作は作らない（AI がつながらなくなるのを防ぐため）
 - `JARVIS_MOCK=1` のときは判定せず、いつも `ready: true`。`JARVIS_MOCK_SETUP=1` も付けると、案内の画面の見た目を確かめられるよう `ready: false` を返す
 
 ## `GET /api/setup/status`
