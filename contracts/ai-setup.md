@@ -1,0 +1,54 @@
+# AI の接続の確認と、Gemini のキーの保存（INT-5-2）
+
+画面（ブラウザ）⇄ 画面のサーバー（Next.js の Route Handler）のやりとり。
+**Gemini のキーはブラウザから受け取るだけで、画面には一度も返さない。** 保存先は OS の保管庫（`scripts/gemini-key.mjs`。openclaw/README.md「Gemini のキーの保管」）。
+
+## 画面の出し分け
+- 画面を開いたら `GET /api/setup/status` を呼ぶ。`ready` が true ならチャット、false なら設定の案内（Gemini のキーの入力と、Ollama のつなぎ方）を出す
+- Gemini と Ollama のどちらか一方でもつながっていれば `ready` は true
+- `switchedTo` があれば、チャットの上に「Gemini のキーがないので、Ollama（PC の中の AI）で話します」のように 1 行で知らせる
+- `JARVIS_MOCK=1` のときは判定せず、いつも `ready: true`。`JARVIS_MOCK_SETUP=1` も付けると、案内の画面の見た目を確かめられるよう `ready: false` を返す
+
+## `GET /api/setup/status`
+```json
+{
+  "ready": true,
+  "gemini": { "linked": true, "via": "keychain" },
+  "ollama": { "linked": false, "reason": "unreachable" },
+  "active": "google",
+  "switchedTo": null
+}
+```
+| 項目 | 中身 |
+|---|---|
+| `gemini.linked` | OpenClaw が Gemini のキーを使えるか |
+| `gemini.via` | `keychain`（OS の保管庫）／ `plaintext`（paste-api-key で入れた平文。migrate の前）／ `null` |
+| `ollama.linked` | Ollama（127.0.0.1:11434）が応え、JARVIS が使うモデル（`JARVIS_OLLAMA_MODEL`、既定 `qwen3.5:9b`）があり、OpenClaw に ollama の設定がある |
+| `ollama.reason` | つながらない理由: `unreachable`（Ollama が動いていない）／ `model_missing`（モデルがない）／ `not_configured`（OpenClaw に設定がない）／ `null` |
+| `active` | OpenClaw で今選ばれている AI: `google` ／ `ollama` ／ `null`（それ以外） |
+| `switchedTo` | 選ばれている AI が使えず、もう一方が使えたので切り替えたとき、その先（`google` ／ `ollama`）。両方使えるときは切り替えない |
+
+- 判定には数秒かかる（OS の保管庫と OpenClaw に問い合わせる）。サーバーは結果を 30 秒覚え、キーを保存したら覚えた結果を捨てる
+- `?refresh=1` を付けると、覚えた結果を使わずに判定し直す（案内の画面の「もう一度確かめる」）
+
+## `POST /api/setup/gemini-key`
+```json
+{ "key": "<貼られたキー>", "consentFreeTier": true }
+```
+1. `Origin` と `Host` が JARVIS の画面（`127.0.0.1` か `localhost` の、画面のポート）でなければ 403（ほかのサイトからの呼び出しと、DNS の書き換えによる攻撃を防ぐ）
+2. `consentFreeTier` が true でなければ 400 `consent_required`（無料枠では、送った内容が Google の製品改善に使われることへの同意。docs/PROJECT.md「AI の使い方」）
+3. キーの形が違えば 400 `invalid_key`
+4. Google に 1 回だけ問い合わせて、キーが使えるかを確かめる（使えるモデルの一覧。会話の内容は送らない）。断られたら 400 `key_rejected`。上限（429）はキー自体は正しいので通す
+5. OS の保管庫に保存し、OpenClaw に読み直させ（Gateway は止めない）、使う AI を Gemini（`JARVIS_GEMINI_MODEL`、既定 `gemini-3.5-flash-lite`）に切り替える。同意した日時をデータの保存先の `settings.json` に記録する
+
+成功: `200` と、保存後の `GET /api/setup/status` と同じ形。
+失敗: `{ "code": "...", "message": "日本語" }`
+| 状態 | `code` | 例 |
+|---|---|---|
+| 400 | `consent_required` | 無料枠の扱いへの同意が必要です |
+| 400 | `invalid_key` | キーの形が違います。全体を貼り付けたか確かめてください |
+| 400 | `key_rejected` | Google がこのキーを受け付けませんでした。作り直したキーを貼ってください |
+| 403 | `forbidden` | この画面からの操作ではありません |
+| 500 | `save_failed` | キーを保存できませんでした（原因はサーバーのログにだけ書く。キーは書かない） |
+
+- 実装: apps/web/src/lib/ai-setup.ts、apps/web/src/app/api/setup/
