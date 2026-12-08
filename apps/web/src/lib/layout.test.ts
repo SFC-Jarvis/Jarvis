@@ -443,3 +443,32 @@ describe('透明感（オーナーの確認 6）', () => {
     expect(contrast(line, surface)).toBeGreaterThanOrEqual(1.2);
   });
 });
+
+describe('モーダルの後ろの幕', () => {
+  it('どのモーダルも同じ幕（.jv-scrim）で、後ろを少し暗くして少しぼかす', () => {
+    const scrim = block('.jv-scrim-dialog::backdrop');
+    expect(scrim).toContain('background-color: rgb(3 6 14 / 0.45)');
+    expect(scrim).toContain('backdrop-filter: blur(4px)');
+    expect(css).toMatch(/\.jv-scrim,\s*\.jv-scrim-dialog::backdrop \{/);
+  });
+
+  it('部品は幕を自分で作らない（暗い色の全面の幕・dialog の backdrop: を書かない）', () => {
+    const dir = join(process.cwd(), 'src', 'components');
+    const files = (readdirSync(dir, { recursive: true }) as string[]).filter(
+      (f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'),
+    );
+    for (const f of files) {
+      const source = readFileSync(join(dir, f), 'utf8');
+      expect(source, f).not.toMatch(/fixed inset-0[^"'`]*\bbg-(?:black|slate-950|ink)\//);
+      expect(source, f).not.toMatch(/\bbackdrop:bg-/);
+    }
+  });
+
+  it('透明を減らす設定では、幕のぼかしを止めて暗くする', () => {
+    const reduced =
+      css.match(/@media \(prefers-reduced-transparency: reduce\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(reduced).toMatch(
+      /\.jv-scrim,\s*\.jv-scrim-dialog::backdrop \{\s*background-color: rgb\(3 6 14 \/ 0\.8\);\s*backdrop-filter: none;/,
+    );
+  });
+});

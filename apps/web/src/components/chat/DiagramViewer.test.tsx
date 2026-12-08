@@ -25,7 +25,7 @@ describe('DiagramViewer（図の拡大表示。オーナーの確認 11）', () 
   it('全画面の dialog を開き、同じ SVG を画面に収まる最大の大きさで出す（背景は暗く・ぼかす）', () => {
     render(<DiagramViewer svg={SVG} onClose={vi.fn()} />);
     expect(dialog()).toHaveAttribute('open');
-    expect(dialog()).toHaveClass('backdrop:bg-black/70', 'backdrop:backdrop-blur-md');
+    expect(dialog()).toHaveClass('jv-scrim-dialog');
     expect(screen.getByTestId('big')).toBeInTheDocument();
     // mermaid が付けた max-width を外し、枠いっぱいに広げる（縦横比は SVG の viewBox が保つ）
     expect(content()).toHaveClass('[&>svg]:size-full', '[&>svg]:max-w-none!');

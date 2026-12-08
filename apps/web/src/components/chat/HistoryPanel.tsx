@@ -134,11 +134,11 @@ export function HistoryPanel({
   return (
     <>
       {modal && (
-        // 外側を暗くする幕（押すと閉じる処理は document の click で受ける）
+        // 外側を少し暗くしてぼかす幕（どのモーダルも同じ .jv-scrim）（押すと閉じる処理は document の click で受ける）
         <div
           aria-hidden="true"
           data-testid="history-backdrop"
-          className="jv-depth-sidebar fixed inset-0 bg-black/60"
+          className="jv-depth-sidebar jv-scrim fixed inset-0"
         />
       )}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: 重ねて開いている間だけ role="dialog" になり、aria-modal もそのときだけ付ける */}

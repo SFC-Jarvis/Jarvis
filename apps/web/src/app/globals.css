@@ -584,7 +584,23 @@
 }
 
 /* 透明を減らす設定では、ガラスの面を不透明にし、ぼかしを止める（読みやすさを優先） */
+/*
+ * モーダルの後ろの幕。どのモーダル（図の拡大・重ねて開く記録・AI の設定の案内）も同じにする:
+ * 後ろの画面が何かわかる程度に、少し暗くして少しぼかす
+ */
+.jv-scrim,
+.jv-scrim-dialog::backdrop {
+  background-color: rgb(3 6 14 / 0.45);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
 @media (prefers-reduced-transparency: reduce) {
+  .jv-scrim,
+  .jv-scrim-dialog::backdrop {
+    background-color: rgb(3 6 14 / 0.8);
+    backdrop-filter: none;
+  }
   .jv-glass,
   .jv-glass-flat {
     background-color: var(--color-panel);

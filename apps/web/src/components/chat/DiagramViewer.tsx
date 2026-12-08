@@ -119,7 +119,7 @@ export function DiagramViewer({ svg, onClose }: Props) {
         e.preventDefault();
         onClose();
       }}
-      className="m-auto h-[92dvh] max-h-none w-[96vw] max-w-none flex-col overflow-hidden rounded-field border border-white/10 bg-ink/95 p-0 text-slate-100 backdrop:bg-black/70 backdrop:backdrop-blur-md open:flex"
+      className="m-auto h-[92dvh] max-h-none w-[96vw] max-w-none flex-col overflow-hidden rounded-field border border-white/10 bg-ink/95 p-0 text-slate-100 jv-scrim-dialog open:flex"
     >
       <div className="flex shrink-0 items-center justify-end gap-1 border-b border-white/8 px-2 py-1">
         <span className="mr-auto min-w-0 truncate pl-2 text-caption text-slate-400">
