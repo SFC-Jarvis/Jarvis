@@ -14,6 +14,7 @@ import {
   resolverDir,
   setKey,
   storeCommands,
+  summarizeStatus,
   validateKey,
 } from './gemini-key.mjs';
 
@@ -213,4 +214,29 @@ test('写したスクリプトは本人だけが読み書きでき、中身は�
   assert.equal(readFileSync(target, 'utf8'), '// resolver\n');
   assert.equal(statSync(target).mode & 0o777, 0o600);
   assert.equal(statSync(join(base, 'data', 'jarvis')).mode & 0o777, 0o700);
+});
+
+test('status --json: 保管庫にキーがあり参照も設定済み、または平文が残っていれば「つながっている」', () => {
+  assert.deepEqual(summarizeStatus({ stored: true, plaintext: false, refConfigured: true }), {
+    linked: true,
+    via: 'keychain',
+    stored: true,
+    plaintext: false,
+    refConfigured: true,
+  });
+  // 平文は保管庫より優先されるので、平文があれば平文で動く
+  assert.equal(
+    summarizeStatus({ stored: true, plaintext: true, refConfigured: true }).via,
+    'plaintext',
+  );
+  assert.equal(
+    summarizeStatus({ stored: false, plaintext: true, refConfigured: false }).linked,
+    true,
+  );
+  // 保管庫にあっても参照がなければ OpenClaw は使えない
+  assert.deepEqual(
+    summarizeStatus({ stored: true, plaintext: false, refConfigured: false }).linked,
+    false,
+  );
+  assert.equal(summarizeStatus({ stored: false, plaintext: false, refConfigured: true }).via, null);
 });

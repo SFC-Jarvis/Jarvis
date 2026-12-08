@@ -7,7 +7,7 @@
 // 使い方:
 //   node scripts/gemini-key.mjs set       キーを貼って保管庫に入れる（画面に出さない）→ 設定 → reload
 //   node scripts/gemini-key.mjs migrate   paste-api-key で平文で保存したキーを保管庫に移す（1 回だけ）
-//   node scripts/gemini-key.mjs status    保管庫・平文・設定の状態を見る（キーは出さない）
+//   node scripts/gemini-key.mjs status    保管庫・平文・設定の状態を見る（キーは出さない。--json で画面用）
 //   node scripts/gemini-key.mjs resolve   OpenClaw が呼ぶ（標準入力で問い合わせ、標準出力で答える）
 import { execFileSync } from 'node:child_process';
 import {
@@ -152,6 +152,15 @@ export function installResolver({ source, dir }) {
   copyFileSync(source, target);
   chmodSync(target, 0o600);
   return target;
+}
+
+/**
+ * 状態をまとめる（画面の判定に使う。キーの値は含めない）。
+ * 平文の保存は保管庫より優先されるので、平文があれば平文で動いている
+ */
+export function summarizeStatus({ stored, plaintext, refConfigured }) {
+  const via = plaintext ? 'plaintext' : stored && refConfigured ? 'keychain' : null;
+  return { linked: via !== null, via, stored, plaintext, refConfigured };
 }
 
 /** OpenClaw に書く設定。キーの値は入れず、取ってくるコマンドと参照だけ */
@@ -424,6 +433,19 @@ async function main() {
       stored = true;
     } catch {
       // 保管庫にない
+    }
+    if (process.argv.includes('--json')) {
+      // 画面のサーバーが読む（キーの値は出さない）
+      process.stdout.write(
+        JSON.stringify(
+          summarizeStatus({
+            stored,
+            plaintext: hasPlaintext(),
+            refConfigured: refConfigured(ctx.run),
+          }),
+        ),
+      );
+      return;
     }
     console.log(`OS の保管庫（${ctx.kind}）: ${stored ? 'キーあり' : 'キーなし'}`);
     console.log(
