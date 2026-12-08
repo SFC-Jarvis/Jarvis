@@ -114,6 +114,7 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 | `add_event` | `title`、`start_at`、`end_at`（省略可）、`all_day`（既定 false）、`location`・`notes`（省略可） | 変更の結果 | 変える |
 | `complete_event` | `event_id` | 変更の結果 | 変える |
 | `delete_event` | `event_id` | 変更の結果 | 変える |
+| `get_today` | なし | 今日の日付・曜日と、この先 14 日の早見表（「明日」「今週の金曜」「来週の月曜」などの呼び方つき。週は月曜始まり）。AI は曜日の計算を間違えやすいため（INT-5-1 の評価） | 読む |
 | `get_brief` | なし | 今日の予定・今日までのタスク・期限切れのタスク（DT-6-2 で A が作る） | 読む |
 
 - 一覧は最大 50 件。それより多いときは `truncated: true` を付ける（声で読み上げきれないため）
