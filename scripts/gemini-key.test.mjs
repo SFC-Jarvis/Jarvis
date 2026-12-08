@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  buildOpenClawPatch,
+  detectPlatform,
+  KEY_ID,
+  migrate,
+  plaintextKeyFrom,
+  resolveRequest,
+  setKey,
+  storeCommands,
+  validateKey,
+} from './gemini-key.mjs';
+
+const KEY = 'AQ.test_key-0123456789abcdefghijklmnopqrstuvwxyzABCD';
+
+test('OS を見分ける（WSL は /proc/version の microsoft で判断）', () => {
+  assert.equal(detectPlatform({ platform: 'darwin' }), 'macos');
+  assert.equal(
+    detectPlatform({ platform: 'linux', procVersion: 'Linux 6.6 microsoft-standard-WSL2' }),
+    'wsl',
+  );
+  assert.equal(detectPlatform({ platform: 'linux', procVersion: 'Linux 6.8 generic' }), 'linux');
+  assert.equal(detectPlatform({ platform: 'win32' }), 'unsupported');
+});
+
+test('キーの形を確かめ、空白は前後だけ除く', () => {
+  assert.equal(validateKey(`  ${KEY}\n`), KEY);
+  assert.throws(() => validateKey(''), /空/);
+  assert.throws(() => validateKey('abc def ghi jkl mno pqr'), /使えない文字/);
+  assert.throws(() => validateKey('short'), /短すぎ/);
+});
+
+test('キーはコマンドの引数に入れず、標準入力で渡す（ps で見えないように）', () => {
+  for (const kind of ['macos', 'wsl', 'linux']) {
+    const set = storeCommands(kind).set(KEY);
+    assert.ok(!set.args.some((a) => a.includes(KEY)), `${kind} の引数にキーがある`);
+    assert.ok(set.input.includes(KEY), `${kind} は標準入力でキーを渡す`);
+  }
+});
+
+test('WSL は Windows の資格情報マネージャー（PasswordVault）を絶対パスの PowerShell で使う', () => {
+  const get = storeCommands('wsl').get();
+  assert.match(get.cmd, /^\/mnt\/c\/Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe$/);
+  assert.match(get.args.join(' '), /PasswordVault/);
+  assert.match(get.args.join(' '), /JARVIS/);
+});
+
+test('macOS はキーチェーン、Linux は libsecret（secret-tool）を使う', () => {
+  assert.equal(storeCommands('macos').get().cmd, '/usr/bin/security');
+  assert.equal(storeCommands('linux').get().cmd, 'secret-tool');
+  assert.throws(() => storeCommands('unsupported'), /対応していない/);
+});
+
+test('OpenClaw からの問い合わせに、保管庫のキーを返す', () => {
+  const res = resolveRequest(
+    { protocolVersion: 1, provider: 'jarvis_keychain', ids: [KEY_ID] },
+    () => KEY,
+  );
+  assert.deepEqual(res, { protocolVersion: 1, values: { [KEY_ID]: KEY } });
+});
+
+test('知らない ID と、保管庫にキーがないときは NOT_FOUND を返し、値は返さない', () => {
+  const res = resolveRequest({ protocolVersion: 1, ids: ['other', KEY_ID] }, () => {
+    throw new Error('not found');
+  });
+  assert.deepEqual(res.values, {});
+  assert.deepEqual(res.errors, { other: { code: 'NOT_FOUND' }, [KEY_ID]: { code: 'NOT_FOUND' } });
+});
+
+test('OpenClaw の設定は、取ってくるコマンドと google のキーの参照だけで、キーの値は入らない', () => {
+  const patch = buildOpenClawPatch({
+    nodePath: '/n/bin/node',
+    scriptPath: '/r/scripts/gemini-key.mjs',
+  });
+  assert.deepEqual(patch.secrets.providers.jarvis_keychain, {
+    source: 'exec',
+    command: '/n/bin/node',
+    args: ['/r/scripts/gemini-key.mjs', 'resolve'],
+    jsonOnly: true,
+    timeoutMs: 20000,
+    passEnv: ['HOME', 'PATH', 'DBUS_SESSION_BUS_ADDRESS'],
+  });
+  assert.deepEqual(patch.models.providers.google.apiKey, {
+    source: 'exec',
+    provider: 'jarvis_keychain',
+    id: KEY_ID,
+  });
+});
+
+/** 保管庫と openclaw コマンドの代わり。呼ばれた内容を記録する（キーの値は記録に残さない） */
+function fake({ stored = null, plaintext = false } = {}) {
+  const calls = [];
+  const state = { stored, plaintext };
+  const run = (cmd, args, input) => {
+    const line = [cmd, ...args].join(' ');
+    calls.push(input?.includes(KEY) ? `${line} <キーを標準入力で>` : line);
+    if (cmd === 'store-set') state.stored = input.trim();
+    if (args.join(' ').startsWith('models auth logout')) state.plaintext = false;
+    return '';
+  };
+  const store = {
+    get: () => {
+      if (!state.stored) throw new Error('not found');
+      return state.stored;
+    },
+    set: (key) => run('store-set', [], `${key}\n`),
+  };
+  return { run, store, calls, state };
+}
+
+const paths = { nodePath: '/n/node', scriptPath: '/r/gemini-key.mjs' };
+
+test('set はキーを保管庫に入れ、設定を書き、Gateway を止めずに secrets reload する', () => {
+  const f = fake();
+  const r = setKey(KEY, { ...f, ...paths, hasPlaintext: () => false });
+  assert.equal(f.state.stored, KEY);
+  assert.ok(f.calls.some((c) => c === 'openclaw config patch --stdin'));
+  assert.ok(f.calls.includes('openclaw secrets reload'));
+  assert.ok(!f.calls.some((c) => c.includes('gateway stop') || c.includes('gateway restart')));
+  assert.equal(r.reloaded, true);
+});
+
+test('set のとき平文のキーが残っていたら、参照より優先されるので migrate を案内する', () => {
+  const f = fake({ plaintext: true });
+  const r = setKey(KEY, { ...f, ...paths, hasPlaintext: () => true });
+  assert.equal(r.plaintextRemains, true);
+});
+
+test('migrate は平文のキーを保管庫に移し、1 回だけ Gateway を止めて平文を消してから起動する', () => {
+  const f = fake({ plaintext: true });
+  const r = migrate({
+    ...f,
+    ...paths,
+    hasPlaintext: () => f.state.plaintext,
+    readPlaintext: () => KEY,
+  });
+  assert.equal(f.state.stored, KEY);
+  assert.equal(f.state.plaintext, false);
+  const order = f.calls.filter((c) => c.startsWith('openclaw') || c.startsWith('store-set'));
+  assert.deepEqual(order, [
+    'store-set <キーを標準入力で>',
+    'openclaw config patch --stdin',
+    'openclaw gateway stop --force',
+    'openclaw models auth logout google:manual --agent jarvis --yes',
+    'openclaw gateway start',
+  ]);
+  assert.equal(r.migrated, true);
+});
+
+test('migrate の途中で失敗しても、止めた Gateway は必ず起動し直す', () => {
+  const f = fake({ plaintext: true });
+  const run = (cmd, args, input) => {
+    if (args.join(' ').startsWith('models auth logout')) throw new Error('logout に失敗');
+    return f.run(cmd, args, input);
+  };
+  assert.throws(
+    () => migrate({ ...f, run, ...paths, hasPlaintext: () => true, readPlaintext: () => KEY }),
+    /logout に失敗/,
+  );
+  assert.ok(f.calls.includes('openclaw gateway start'));
+});
+
+test('平文のキーがなければ、migrate は何もしない', () => {
+  const f = fake();
+  const r = migrate({ ...f, ...paths, hasPlaintext: () => false, readPlaintext: () => null });
+  assert.equal(r.migrated, false);
+  assert.deepEqual(f.calls, []);
+});
+
+test('paste-api-key の保存（store_json）から、平文の google のキーを取り出す', () => {
+  const json = JSON.stringify({
+    version: 1,
+    profiles: { 'google:manual': { type: 'api_key', provider: 'google', key: KEY } },
+  });
+  assert.equal(plaintextKeyFrom(json), KEY);
+  assert.equal(plaintextKeyFrom(JSON.stringify({ version: 1, profiles: {} })), null);
+  assert.equal(
+    plaintextKeyFrom(
+      JSON.stringify({ profiles: { 'google:manual': { type: 'api_key', keyRef: { id: 'x' } } } }),
+    ),
+    null,
+  );
+});
