@@ -20,14 +20,24 @@ const DONE = {
       'edit',
       'apply_patch',
     ],
+    toolSearch: false,
   },
   browser: { enabled: false },
   discovery: { mdns: { mode: 'off' } },
   plugins: { entries: { bonjour: { enabled: false } } },
   agents: {
     entries: {
-      jarvis: { thinkingDefault: 'off', reasoningDefault: 'off', heartbeat: { every: '0m' } },
+      jarvis: {
+        thinkingDefault: 'off',
+        reasoningDefault: 'off',
+        heartbeat: { every: '0m' },
+        tools: { codeMode: false, allow: ['read', 'bundle-mcp'] },
+        skills: [],
+      },
     },
+  },
+  mcp: {
+    servers: { jarvis: { url: 'http://127.0.0.1:8700/mcp/', transport: 'streamable-http' } },
   },
 };
 
@@ -105,6 +115,57 @@ test('jarvis エージェントがなければ、エージェントの設定は�
   );
 });
 
+test('タスク・予定ツール（MCP）が登録されていなければ、127.0.0.1:8700 を登録する', () => {
+  const plan = planSettings({ ...DONE, mcp: undefined });
+  const mcp = plan.changes.find((c) => c.path === 'mcp.servers.jarvis.url');
+  assert.equal(mcp.to, 'http://127.0.0.1:8700/mcp/');
+  const transport = plan.changes.find((c) => c.path === 'mcp.servers.jarvis.transport');
+  assert.equal(transport.to, 'streamable-http');
+  assert.equal(plan.needsMcpReload, true);
+  assert.equal(plan.needsRestart, false);
+});
+
+test('ほかの MCP サーバーと、jarvis に足した項目はそのまま残す', () => {
+  const plan = planSettings({
+    ...DONE,
+    mcp: {
+      servers: {
+        docs: { url: 'https://example.com/mcp' },
+        jarvis: { ...DONE.mcp.servers.jarvis, timeout: 30 },
+      },
+    },
+  });
+  assert.deepEqual(plan.changes, []);
+  assert.equal(plan.needsMcpReload, false);
+});
+
+test('URL が違っていれば直す', () => {
+  const plan = planSettings({
+    ...DONE,
+    mcp: { servers: { jarvis: { url: 'http://0.0.0.0:9999/mcp/', transport: 'sse' } } },
+  });
+  assert.deepEqual(
+    plan.changes.map((c) => c.path),
+    ['mcp.servers.jarvis.url', 'mcp.servers.jarvis.transport'],
+  );
+});
+
+test('Gemini で遅くならないよう、code mode と Tool Search を止め、道具を jarvis の MCP と read に絞る', () => {
+  const plan = planSettings(FRESH);
+  const to = Object.fromEntries(plan.changes.map((c) => [c.path, c.to]));
+  assert.equal(to['tools.toolSearch'], false);
+  assert.equal(to['agents.entries.jarvis.tools.codeMode'], false);
+  assert.deepEqual(to['agents.entries.jarvis.tools.allow'], ['read', 'bundle-mcp']);
+  assert.deepEqual(to['agents.entries.jarvis.skills'], []);
+});
+
+test('道具を絞っても、安全のための tools.deny はそのまま残す', () => {
+  const plan = planSettings(FRESH);
+  const deny = plan.changes.find((c) => c.path === 'tools.deny');
+  assert.ok(deny.to.includes('group:web'));
+  assert.ok(deny.to.includes('write'));
+});
+
 test('変更の一覧から、1 回で書き込む patch を作る', () => {
   const patch = buildPatch([
     { path: 'tools.exec.mode', to: 'deny' },
@@ -152,6 +213,22 @@ test('足りない設定は patch 1 回で入れ、ブラウザを変えたら G
   assert.equal(JSON.parse(patchCalls[0].input).tools.exec.mode, 'deny');
   assert.ok(calls.some((c) => c.args.join(' ') === 'gateway restart'));
   assert.ok(r.changes.length > 0);
+});
+
+test('MCP を登録したら、次の会話から使えるよう mcp reload を呼ぶ', () => {
+  const { run, calls } = fakeOpenclaw({ ...DONE, mcp: undefined });
+  const r = runSetup({ run, installPersona: noPersona });
+  const patch = JSON.parse(calls.find((c) => c.args[1] === 'patch').input);
+  assert.deepEqual(patch.mcp.servers.jarvis, {
+    url: 'http://127.0.0.1:8700/mcp/',
+    transport: 'streamable-http',
+  });
+  assert.ok(calls.some((c) => c.args.join(' ') === 'mcp reload'));
+  assert.equal(r.mcpReloaded, true);
+  assert.equal(
+    calls.some((c) => c.args[0] === 'gateway'),
+    false,
+  );
 });
 
 test('すべて入れ終えていれば、書き込みも再起動もしない', () => {
