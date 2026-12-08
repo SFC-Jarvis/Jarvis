@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import type { SetupStatus } from '@/lib/ai-setup';
 import { loadSetupStatus } from '@/lib/setup-client';
+import { ConnectingScreen } from './ConnectingScreen';
 import { type Guides, SetupDialog } from './SetupDialog';
 
 type Props = {
@@ -58,8 +59,11 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
   }, [check]);
   const close = () => setOpened(false);
 
-  const showGuide = status !== null && (!status.ready || opened);
-  const blocked = status === null || error !== null || showGuide;
+  // 最初に確かめている間（と、確かめられなかったとき）は、チャットを出さず背景と輪だけの画面にする
+  if (status === null) return <ConnectingScreen error={error} onRetry={() => void check(true)} />;
+
+  const showGuide = !status.ready || opened;
+  const blocked = error !== null || showGuide;
 
   return (
     <>
@@ -76,13 +80,6 @@ export function SetupGate({ guides, children, loadStatus = loadSetupStatus }: Pr
           <button type="button" onClick={() => void check(true)} className={pill}>
             もう一度確かめる
           </button>
-        </div>
-      ) : status === null ? (
-        <div
-          className="jv-scrim fixed inset-0 z-50 flex items-center justify-center"
-          aria-busy="true"
-        >
-          <p className={pill}>AI の接続を確かめています…</p>
         </div>
       ) : showGuide ? (
         <SetupDialog

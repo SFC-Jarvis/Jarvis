@@ -17,14 +17,18 @@ const chat = <button type="button">チャットのボタン</button>;
 const chatButton = () => screen.queryByRole('button', { name: 'チャットのボタン' });
 
 describe('SetupGate', () => {
-  it('確かめている間は、チャットをぼかして操作させない', () => {
+  it('最初に確かめている間は、チャットを出さず、背景と輪の上に確かめ中の文だけを出す（カードにしない）', () => {
     render(
       <SetupGate guides={NO_GUIDES} loadStatus={() => new Promise(() => {})}>
         {chat}
       </SetupGate>,
     );
-    expect(screen.getByText('AI の接続を確かめています…')).toBeInTheDocument();
-    expect(chatButton()).not.toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('AI の接続を確かめています…');
+    expect(status).not.toHaveClass('jv-glass');
+    expect(status.closest('.jv-backdrop')).not.toBeNull();
+    expect(screen.queryByText('チャットのボタン')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('Gemini か Ollama がつながっていれば、チャットをそのまま出す', async () => {
@@ -82,7 +86,10 @@ describe('SetupGate', () => {
         {chat}
       </SetupGate>,
     );
-    expect(await screen.findByRole('status')).toHaveTextContent('Ollama（PC の中の AI）で話します');
+    expect(await screen.findByText(/Ollama（PC の中の AI）で話します/)).toHaveAttribute(
+      'role',
+      'status',
+    );
     expect(chatButton()).toBeInTheDocument();
   });
 
@@ -147,5 +154,21 @@ describe('SetupGate', () => {
     );
     expect(await screen.findByRole('alert')).toHaveTextContent('500');
     expect(screen.getByRole('button', { name: 'もう一度確かめる' })).toBeInTheDocument();
+    expect(screen.queryByText('チャットのボタン')).not.toBeInTheDocument();
+  });
+
+  it('確かめられなかったあと「もう一度確かめる」で、つながればチャットになる', async () => {
+    const loadStatus = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('状態を確かめられませんでした（500）'))
+      .mockResolvedValueOnce(ready);
+    render(
+      <SetupGate guides={NO_GUIDES} loadStatus={loadStatus}>
+        {chat}
+      </SetupGate>,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'もう一度確かめる' }));
+    expect(await screen.findByRole('button', { name: 'チャットのボタン' })).toBeInTheDocument();
+    expect(loadStatus).toHaveBeenLastCalledWith(true);
   });
 });
