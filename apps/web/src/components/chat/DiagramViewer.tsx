@@ -10,6 +10,7 @@ import {
   type ZoomView,
   zoomAt,
 } from '@/lib/diagram';
+import { usePauseBehindModal } from '../ui/modal-pause';
 import { Tooltip } from '../ui/Tooltip';
 
 type Props = {
@@ -30,6 +31,7 @@ const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) /
  * 拡大縮小は transform（translate・scale）だけで行い、新しい依存は使わない
  */
 export function DiagramViewer({ svg, onClose }: Props) {
+  usePauseBehindModal();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ZoomView>(ZOOM_RESET);

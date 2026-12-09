@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type Conversation,
   createConversation,
   createMessage,
   makeTitle,
+  RateLimitError,
   sendChat,
 } from '@/lib/chat';
 import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib/core';
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
+import { publishRateLimit, useRateLimit } from '@/lib/rate-limit-store';
 import { type Suggester, suggestNext } from '@/lib/suggest';
 import { noTitle } from '@/lib/title';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
@@ -41,6 +43,8 @@ type Props = {
   suggest?: Suggester;
   /** 最初の発言から、要約した会話の題名を作る（オーナーの確認 11）。作れなければ null。既定は頼まない（noTitle。B の判断）。テストではモックを渡す */
   titleFor?: (conversationId: string, text: string) => Promise<string | null>;
+  /** ヘッダーの右端に置く操作（AI 接続手順書のボタン） */
+  headerAction?: ReactNode;
 };
 
 /** モックの音声クライアントは画面ごとに 1 つ */
@@ -56,6 +60,7 @@ export function ChatView({
   micGuardMs = MIC_GUARD_MS,
   suggest = suggestNext,
   titleFor = noTitle,
+  headerAction,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),
@@ -66,6 +71,8 @@ export function ChatView({
   const [partial, setPartial] = useState('');
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [errorId, setErrorId] = useState<string | null>(null);
+  /** 返答が AI の上限で止まったときの知らせ（ヘッダーの札とも共有する） */
+  const rateLimit = useRateLimit();
   /** 返事を待つのを止めた会話（「止めました」を出す。オーナーの確認 9） */
   const [stoppedId, setStoppedId] = useState<string | null>(null);
   /** 待っている返事を止めるためのもの */
@@ -257,12 +264,16 @@ export function ChatView({
     try {
       const reply = await sendMessage(conv, controller.signal);
       // 止めたあとに届いた返事は足さない
-      if (!controller.signal.aborted) appendTo(conv.id, 'assistant', reply);
+      if (!controller.signal.aborted) {
+        appendTo(conv.id, 'assistant', reply);
+        publishRateLimit(null);
+      }
     } catch (e) {
       // 止めたのは失敗ではない（「止めました」は stop が出す）
       if (controller.signal.aborted) return;
       // 原因は開発者向けにコンソールへ。画面には日本語の文言だけを出す
       console.error('返答を受け取れませんでした', e);
+      publishRateLimit(e instanceof RateLimitError ? e.info : null);
       setErrorId(conv.id);
     } finally {
       if (abortRef.current === controller) {
@@ -420,6 +431,7 @@ export function ChatView({
         <ChatHeader
           mode={mode}
           menu={sidebar ? undefined : { open: historyOpen, onToggle: toggleHistory, ref: menuRef }}
+          actions={headerAction}
         />
         <main
           ref={bodyRef}
@@ -456,6 +468,7 @@ export function ChatView({
               <div className="flex shrink-0 flex-col items-center gap-2 pt-3 md:px-4 md:pt-0">
                 <ChatNotices
                   sendFailed={errorId === activeId}
+                  rateLimit={rateLimit}
                   onRetry={retry}
                   voiceProblem={voiceChat.problemText}
                   stopped={stoppedId !== null && stoppedId === activeId}

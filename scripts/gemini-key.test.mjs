@@ -9,11 +9,14 @@ import {
   installResolver,
   KEY_ID,
   migrate,
+  parseQuotaError,
   plaintextKeyFrom,
+  probeQuota,
   resolveRequest,
   resolverDir,
   setKey,
   storeCommands,
+  summarizeStatus,
   validateKey,
 } from './gemini-key.mjs';
 
@@ -213,4 +216,114 @@ test('写したスクリプトは本人だけが読み書きでき、中身は�
   assert.equal(readFileSync(target, 'utf8'), '// resolver\n');
   assert.equal(statSync(target).mode & 0o777, 0o600);
   assert.equal(statSync(join(base, 'data', 'jarvis')).mode & 0o777, 0o700);
+});
+
+test('status --json: 保管庫にキーがあり参照も設定済み、または平文が残っていれば「つながっている」', () => {
+  assert.deepEqual(summarizeStatus({ stored: true, plaintext: false, refConfigured: true }), {
+    linked: true,
+    via: 'keychain',
+    stored: true,
+    plaintext: false,
+    refConfigured: true,
+  });
+  // 平文は保管庫より優先されるので、平文があれば平文で動く
+  assert.equal(
+    summarizeStatus({ stored: true, plaintext: true, refConfigured: true }).via,
+    'plaintext',
+  );
+  assert.equal(
+    summarizeStatus({ stored: false, plaintext: true, refConfigured: false }).linked,
+    true,
+  );
+  // 保管庫にあっても参照がなければ OpenClaw は使えない
+  assert.deepEqual(
+    summarizeStatus({ stored: true, plaintext: false, refConfigured: false }).linked,
+    false,
+  );
+  assert.equal(summarizeStatus({ stored: false, plaintext: false, refConfigured: true }).via, null);
+});
+
+/** Google の 429 の本文（無料枠の形） */
+function quotaBody(violations, retryDelay) {
+  const details = [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations },
+    { '@type': 'type.googleapis.com/google.rpc.Help', links: [] },
+  ];
+  if (retryDelay) details.push({ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay });
+  return JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', details } });
+}
+
+test('parseQuotaError: 1 分あたりの回数（RPM）と、戻るまでの秒数を読む', () => {
+  const body = quotaBody(
+    [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '15' }],
+    '37.2s',
+  );
+  assert.deepEqual(parseQuotaError(429, body), {
+    limited: true,
+    limit: 'rpm',
+    quotaValue: 15,
+    retryDelaySec: 38,
+  });
+});
+
+test('parseQuotaError: 1 分あたりのトークン数（TPM）', () => {
+  const body = quotaBody(
+    [{ quotaId: 'GenerateContentInputTokensPerModelPerMinute-FreeTier', quotaValue: '250000' }],
+    '12s',
+  );
+  assert.equal(parseQuotaError(429, body).limit, 'tpm');
+  assert.equal(parseQuotaError(429, body).quotaValue, 250000);
+});
+
+test('parseQuotaError: 複数に当たったら、戻るのが遅い 1 日の上限（RPD）を選ぶ', () => {
+  const body = quotaBody([
+    { quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', quotaValue: '15' },
+    { quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaValue: '1000' },
+  ]);
+  assert.deepEqual(parseQuotaError(429, body), {
+    limited: true,
+    limit: 'rpd',
+    quotaValue: 1000,
+    retryDelaySec: null,
+  });
+});
+
+test('parseQuotaError: 429 でなければ上限ではない。本文が読めなくても 429 なら上限', () => {
+  assert.equal(parseQuotaError(200, '{}').limited, false);
+  assert.deepEqual(parseQuotaError(429, 'not json'), {
+    limited: true,
+    limit: 'unknown',
+    quotaValue: null,
+    retryDelaySec: null,
+  });
+});
+
+test('probeQuota: 出力 1 トークンの依頼を、キーをヘッダーに入れて 1 回だけ送る', async () => {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, init });
+    return new Response(
+      quotaBody([{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }], '5s'),
+      { status: 429 },
+    );
+  };
+  const r = await probeQuota({ key: 'k'.repeat(30), model: 'gemini-3.5-flash-lite', fetchFn });
+  assert.equal(r.limit, 'rpm');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.doesNotMatch(calls[0].url, /key=/);
+  assert.equal(calls[0].init.headers['x-goog-api-key'], 'k'.repeat(30));
+  assert.equal(JSON.parse(calls[0].init.body).generationConfig.maxOutputTokens, 1);
+});
+
+test('probeQuota: つながらなければ unreachable', async () => {
+  const r = await probeQuota({
+    key: 'k'.repeat(30),
+    model: 'm',
+    fetchFn: async () => {
+      throw new Error('ENOTFOUND');
+    },
+  });
+  assert.equal(r.unreachable, true);
+  assert.equal(r.limited, false);
 });

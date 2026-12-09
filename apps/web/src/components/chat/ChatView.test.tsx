@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Conversation } from '@/lib/chat';
+import { type Conversation, RateLimitError } from '@/lib/chat';
 import type { HistoryStore } from '@/lib/history';
 import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import type { VoiceClient, VoiceEvent } from '@/lib/voice';
@@ -300,6 +300,25 @@ describe('ChatView', () => {
     expect(send).toHaveBeenCalledTimes(2);
     const retried = send.mock.calls[1]?.[0] as Conversation;
     expect(retried.messages.map((m) => m.content)).toEqual(['テスト']);
+  });
+
+  it('AI の上限で止まったら、どの上限か・いつ戻るかを出し、届いたら消す', async () => {
+    const retryAt = new Date(Date.now() + 37_000).toISOString();
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new RateLimitError({ limit: 'rpm', quotaValue: 15, retryAt }))
+      .mockResolvedValueOnce('届きました');
+    setup(send);
+    await userEvent.type(box(), 'テスト{Enter}');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Gemini の上限に当たりました');
+    expect(alert).toHaveTextContent('1 分あたりの回数の上限（RPM・15 回）');
+    expect(alert).toHaveTextContent(/あと \d+ 秒/);
+    expect(alert).toHaveTextContent('Ollama');
+    await userEvent.click(screen.getByRole('button', { name: 'もう一度送る' }));
+    expect(await within(latest()).findByText('届きました')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('会話の記録には、今日の会話は時刻だけ、前の日の会話は日付も出す', async () => {

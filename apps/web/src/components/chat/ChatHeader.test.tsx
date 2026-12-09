@@ -11,6 +11,14 @@ describe('ChatHeader', () => {
     expect(screen.getByTestId('state-badge')).toHaveTextContent('⋯考えています');
   });
 
+  it('右端に、状態の札の後ろに渡された操作（手順書のボタン）を置く', () => {
+    render(<ChatHeader mode="idle" actions={<button type="button">設定</button>} />);
+    const settings = screen.getByRole('button', { name: '設定' });
+    expect(screen.getByTestId('state-badge').compareDocumentPosition(settings)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   it('狭い画面（menu あり）では、ロゴの横に記録を開く小さなボタンを出す', () => {
     render(<ChatHeader mode="idle" menu={{ open: false, onToggle: vi.fn() }} />);
     expect(screen.getByRole('heading', { level: 1, name: 'JARVIS' })).toBeInTheDocument();
@@ -25,10 +33,10 @@ describe('ChatHeader', () => {
     );
   });
 
-  it('ロゴだけを出し、説明の文は置かない。幅 640px 未満では小さくする', () => {
+  it('ロゴだけを出し、説明の文は置かない。右上のアイコンとつり合う大きさで、幅 640px 未満では小さくする', () => {
     render(<ChatHeader mode="idle" menu={{ open: false, onToggle: vi.fn() }} />);
     const logo = screen.getByRole('heading', { level: 1, name: 'JARVIS' });
-    expect(logo).toHaveClass('text-meta', 'sm:text-body', 'tracking-logo');
+    expect(logo).toHaveClass('text-body', 'sm:text-display', 'tracking-logo');
     expect(screen.queryByText(/相棒/)).not.toBeInTheDocument();
   });
 

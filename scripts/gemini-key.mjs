@@ -7,8 +7,10 @@
 // 使い方:
 //   node scripts/gemini-key.mjs set       キーを貼って保管庫に入れる（画面に出さない）→ 設定 → reload
 //   node scripts/gemini-key.mjs migrate   paste-api-key で平文で保存したキーを保管庫に移す（1 回だけ）
-//   node scripts/gemini-key.mjs status    保管庫・平文・設定の状態を見る（キーは出さない）
+//   node scripts/gemini-key.mjs status    保管庫・平文・設定の状態を見る（キーは出さない。--json で画面用）
 //   node scripts/gemini-key.mjs resolve   OpenClaw が呼ぶ（標準入力で問い合わせ、標準出力で答える）
+//   node scripts/gemini-key.mjs quota --json  Gemini の上限に当たっているか・どの上限か・いつ戻るかを調べる
+//                                          （画面のサーバーが、上限で返事が来なかったときだけ呼ぶ。キーは出さない）
 import { execFileSync } from 'node:child_process';
 import {
   chmodSync,
@@ -154,6 +156,15 @@ export function installResolver({ source, dir }) {
   return target;
 }
 
+/**
+ * 状態をまとめる（画面の判定に使う。キーの値は含めない）。
+ * 平文の保存は保管庫より優先されるので、平文があれば平文で動いている
+ */
+export function summarizeStatus({ stored, plaintext, refConfigured }) {
+  const via = plaintext ? 'plaintext' : stored && refConfigured ? 'keychain' : null;
+  return { linked: via !== null, via, stored, plaintext, refConfigured };
+}
+
 /** OpenClaw に書く設定。キーの値は入れず、取ってくるコマンドと参照だけ */
 export function buildOpenClawPatch({ nodePath, scriptPath }) {
   return {
@@ -266,6 +277,73 @@ async function readPlaintextKey() {
     return row ? plaintextKeyFrom(String(row.store_json)) : null;
   } finally {
     db.close();
+  }
+}
+
+/**
+ * Google の上限のエラー（429 RESOURCE_EXHAUSTED）の本文から、どの上限か・いつ戻るかを読む。
+ * quotaId の例: GenerateRequestsPerMinutePerProjectPerModel-FreeTier（RPM）、
+ * GenerateContentInputTokensPerModelPerMinute-FreeTier（TPM）、GenerateRequestsPerDayPerProjectPerModel-FreeTier（RPD）
+ * 返す形: { limited, limit: 'rpm'|'tpm'|'rpd'|'unknown'|null, quotaValue: number|null, retryDelaySec: number|null }
+ */
+export function parseQuotaError(status, bodyText) {
+  if (status !== 429) return { limited: false, limit: null, quotaValue: null, retryDelaySec: null };
+  let details = [];
+  try {
+    details = JSON.parse(bodyText)?.error?.details ?? [];
+  } catch {
+    // 本文が JSON でなくても、上限に当たったことは分かる
+  }
+  const typeOf = (d) => String(d?.['@type'] ?? '');
+  const violations = details.find((d) => typeOf(d).endsWith('QuotaFailure'))?.violations ?? [];
+  // 複数の上限に当たったときは、戻るのが遅いもの（日 → 分のトークン → 分の回数）を先に見る
+  const kindOf = (id) => {
+    if (/PerDay/i.test(id)) return 'rpd';
+    if (/Tokens?.*PerMinute|PerMinute.*Tokens?/i.test(id)) return 'tpm';
+    if (/PerMinute/i.test(id)) return 'rpm';
+    return 'unknown';
+  };
+  const order = ['rpd', 'tpm', 'rpm', 'unknown'];
+  const found = violations
+    .map((v) => ({ limit: kindOf(String(v?.quotaId ?? '')), value: Number(v?.quotaValue) }))
+    .sort((a, b) => order.indexOf(a.limit) - order.indexOf(b.limit))[0];
+  const delay = String(details.find((d) => typeOf(d).endsWith('RetryInfo'))?.retryDelay ?? '');
+  const sec = /^(\d+(?:\.\d+)?)s$/.exec(delay);
+  return {
+    limited: true,
+    limit: found?.limit ?? 'unknown',
+    quotaValue: found && Number.isFinite(found.value) ? found.value : null,
+    retryDelaySec: sec ? Math.ceil(Number(sec[1])) : null,
+  };
+}
+
+/**
+ * Gemini に最小の依頼（出力 1 トークン）を 1 回送り、上限に当たっているかを調べる。
+ * 上限に当たっていなければ、その 1 回は普通に数えられる（だから上限のエラーのあとにだけ呼ぶ）
+ */
+export async function probeQuota({ key, model, fetchFn = fetch }) {
+  try {
+    const res = await fetchFn(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: '.' }] }],
+          generationConfig: { maxOutputTokens: 1 },
+        }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    return parseQuotaError(res.status, await res.text());
+  } catch {
+    return {
+      limited: false,
+      limit: null,
+      quotaValue: null,
+      retryDelaySec: null,
+      unreachable: true,
+    };
   }
 }
 
@@ -417,6 +495,21 @@ async function main() {
     );
     return;
   }
+  if (command === 'quota') {
+    // 画面のサーバーが読む。キーは保管庫から読み、このプロセスの外には出さない
+    let key = null;
+    try {
+      key = validateKey(store.get());
+    } catch {
+      key = plaintext;
+    }
+    const model = process.env.JARVIS_GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
+    const result = key
+      ? await probeQuota({ key, model })
+      : { limited: false, limit: null, quotaValue: null, retryDelaySec: null, noKey: true };
+    process.stdout.write(JSON.stringify(result));
+    return;
+  }
   if (command === 'status') {
     let stored = false;
     try {
@@ -425,6 +518,19 @@ async function main() {
     } catch {
       // 保管庫にない
     }
+    if (process.argv.includes('--json')) {
+      // 画面のサーバーが読む（キーの値は出さない）
+      process.stdout.write(
+        JSON.stringify(
+          summarizeStatus({
+            stored,
+            plaintext: hasPlaintext(),
+            refConfigured: refConfigured(ctx.run),
+          }),
+        ),
+      );
+      return;
+    }
     console.log(`OS の保管庫（${ctx.kind}）: ${stored ? 'キーあり' : 'キーなし'}`);
     console.log(
       `平文の保存（${PLAINTEXT_PROFILE}）: ${hasPlaintext() ? '残っている → migrate を実行' : 'なし'}`,
@@ -432,7 +538,7 @@ async function main() {
     console.log(`OpenClaw の参照: ${refConfigured(ctx.run) ? '設定済み' : '未設定 → set を実行'}`);
     return;
   }
-  console.log('使い方: node scripts/gemini-key.mjs set | migrate | status');
+  console.log('使い方: node scripts/gemini-key.mjs set | migrate | status | quota --json');
   process.exitCode = 1;
 }
 

@@ -546,6 +546,14 @@
   opacity: 1;
 }
 
+/*
+ * ぼかしの幕のポップアップが開いている間は、後ろで回り続ける輪と波紋を止める（components/ui/modal-pause.ts）。
+ * SVG の回転は毎コマ描き直しになり、幕の backdrop-filter が画面全体のぼかしを毎コマ計算し直すため
+ */
+html[data-jv-modal] :is(.jv-spin-slow, .jv-spin-reverse, .jv-spin-fast, [class*="animate-ripple"]) {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .jv-spin-slow {
     animation: jv-spin 80s linear infinite;
@@ -593,6 +601,21 @@
   background-color: rgb(3 6 14 / 0.45);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
+}
+/*
+ * ぼかしは幕の 1 回だけにする（開くたびに GPU が跳ねないように）。
+ * - 幕の上の面（.jv-glass）は、すでにぼけた幕の上なので自分ではぼかさず、不透明な面にする
+ * - 幕の上に重ねた幕（案内の上の「画像つきの手順」など）は、もうぼかさず暗くするだけ
+ */
+.jv-scrim .jv-glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--color-panel);
+}
+.jv-scrim .jv-scrim {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: rgb(3 6 14 / 0.35);
 }
 
 @media (prefers-reduced-transparency: reduce) {

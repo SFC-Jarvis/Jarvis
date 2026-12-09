@@ -1,6 +1,6 @@
 'use client';
 
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { CoreMode } from '@/lib/core';
 import { StateBadge } from '../core/StateBadge';
 import { Tooltip } from '../ui/Tooltip';
@@ -19,13 +19,15 @@ type Props = {
     /** 記録を取りやめで閉じたらここにフォーカスを戻す */
     ref?: Ref<HTMLButtonElement>;
   };
+  /** 右端に置く操作（AI 接続手順書のボタン） */
+  actions?: ReactNode;
 };
 
 /**
  * 本体の上の行。狭い画面では左に記録を開く小さなボタンとロゴ、どの幅でも右に状態の札（球体が小さいときだけ見える）。
  * 説明の文は置かず、名前は aria-label とツールチップに任せる（オーナーの確認 2）。重なりは一番手前（オーナーの確認 3）
  */
-export function ChatHeader({ mode, menu }: Props) {
+export function ChatHeader({ mode, menu, actions }: Props) {
   return (
     // 帯（ガラスの面・影・角丸）にせず、背景の上に直接置く（オーナーの確認 7）。
     // 高さ・ノッチの余白は globals.css の .jv-header。帯がないので forced-colors 用の枠もいらない
@@ -73,7 +75,10 @@ export function ChatHeader({ mode, menu }: Props) {
           </>
         )}
       </div>
-      <StateBadge mode={mode} />
+      <div className="flex items-center gap-2">
+        <StateBadge mode={mode} />
+        {actions}
+      </div>
     </header>
   );
 }

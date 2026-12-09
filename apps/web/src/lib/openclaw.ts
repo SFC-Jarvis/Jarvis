@@ -4,6 +4,8 @@
  * 仕様: contracts/openclaw.md
  */
 
+import { isRateLimitText } from './gemini-limit';
+
 export type ChatRole = 'system' | 'user' | 'assistant';
 export type ChatMessage = { role: ChatRole; content: string };
 
@@ -41,6 +43,8 @@ export class OpenClawError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** rate_limited: AI の回数・量の上限か、OpenClaw の休みで止まった */
+    readonly kind?: 'rate_limited',
   ) {
     super(message);
     this.name = 'OpenClawError';
@@ -80,7 +84,16 @@ export async function chat(
     body: JSON.stringify({ model: 'openclaw/default', messages }),
     signal,
   });
-  if (!res.ok) throw new OpenClawError(`OpenClaw が ${res.status} を返しました`, res.status);
+  if (!res.ok) {
+    // 本文は上限かどうかの判定だけに使う（ログに出さない）
+    const detail = await res.text().catch(() => '');
+    const limited = res.status === 429 || isRateLimitText(detail);
+    throw new OpenClawError(
+      `OpenClaw が ${res.status} を返しました`,
+      res.status,
+      limited ? 'rate_limited' : undefined,
+    );
+  }
 
   const data = (await res.json()) as CompletionResponse;
   const content = data.choices?.[0]?.message?.content;

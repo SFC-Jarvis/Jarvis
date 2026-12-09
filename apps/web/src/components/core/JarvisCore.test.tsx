@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
+import { usePauseBehindModal } from '../ui/modal-pause';
 import { JarvisCore } from './JarvisCore';
 
 describe('JarvisCore', () => {
@@ -121,6 +122,30 @@ describe('JarvisCore の描画ループ', () => {
 
     expect(cancel).not.toHaveBeenCalled();
     expect(ctx.clearRect).toHaveBeenCalledTimes(3);
+  });
+
+  it('ぼかしの幕のポップアップが開いている間は描くのを止め、閉じたら続きから動かす', () => {
+    setMotionPref(false);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((cb: FrameRequestCallback) => frames.push(cb)),
+    );
+    const cancel = vi.fn(() => frames.splice(0));
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+
+    render(<JarvisCore mode="idle" />);
+    frames.shift()?.(0);
+    frames.shift()?.(16);
+    const modal = renderHook(() => usePauseBehindModal());
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveLength(0);
+    const painted = ctx.clearRect.mock.calls.length;
+
+    modal.unmount();
+    expect(frames).toHaveLength(1);
+    frames.shift()?.(5000);
+    expect(ctx.clearRect).toHaveBeenCalledTimes(painted + 1);
   });
 
   it('動きを減らす設定では、ループを回さず 1 枚だけ描く', () => {

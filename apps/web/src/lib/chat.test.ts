@@ -9,6 +9,7 @@ import {
   isLongText,
   LINE_CHARS,
   makeTitle,
+  RateLimitError,
   sendChat,
   sessionKeyOf,
 } from './chat';
@@ -74,6 +75,19 @@ describe('sendChat', () => {
     await expect(sendChat(conversationWith('こんにちは'), fetchFn)).rejects.toThrow(
       ChatRequestError,
     );
+  });
+
+  it('上限で止まったら、どの上限か・戻る時刻を持った RateLimitError を投げる', async () => {
+    const rateLimit = { limit: 'rpm', quotaValue: 15, retryAt: '2026-12-08T12:00:37.000Z' };
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ error: 'x', code: 'rate_limited', rateLimit }, { status: 429 }),
+      );
+    const err = await sendChat(conversationWith('こんにちは'), fetchFn).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(RateLimitError);
+    expect(err).toBeInstanceOf(ChatRequestError);
+    expect((err as RateLimitError).info).toEqual(rateLimit);
   });
 
   it('返答の形が違えば ChatRequestError を投げる', async () => {
