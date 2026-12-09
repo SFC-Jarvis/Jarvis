@@ -12,7 +12,7 @@ import { announcementFor, type CoreMode, coreSizeForArea, tabTitle } from '@/lib
 import { browserHistoryStore, type HistoryStore } from '@/lib/history';
 import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layout';
 import { type Suggester, suggestNext } from '@/lib/suggest';
-import { requestTitle } from '@/lib/title';
+import { noTitle } from '@/lib/title';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
 import { useElementSize } from '../ui/useElementSize';
@@ -39,7 +39,7 @@ type Props = {
   micGuardMs?: number;
   /** 返事のあとの続きの提案を作る関数（今は決まりで作る。あとで AI に替えられる） */
   suggest?: Suggester;
-  /** 最初の発言から、要約した会話の題名を作る（オーナーの確認 11）。作れなければ null。テストではモックを渡す */
+  /** 最初の発言から、要約した会話の題名を作る（オーナーの確認 11）。作れなければ null。既定は頼まない（noTitle。B の判断）。テストではモックを渡す */
   titleFor?: (conversationId: string, text: string) => Promise<string | null>;
 };
 
@@ -55,7 +55,7 @@ export function ChatView({
   voice = defaultVoice,
   micGuardMs = MIC_GUARD_MS,
   suggest = suggestNext,
-  titleFor = (id, text) => requestTitle(id, text),
+  titleFor = noTitle,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),

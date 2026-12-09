@@ -1062,3 +1062,26 @@ describe('ChatView', () => {
     });
   });
 });
+
+describe('会話の題名を AI に頼まない（B の判断・WEB-5-2 の H。WEB-7-1 で再検討）', () => {
+  it('titleFor を渡さなければ /api/title を呼ばず、最初の発言が題名のまま', async () => {
+    stubScreen();
+    const fetchFn = vi.fn(async (_url: RequestInfo | URL) => new Response('{}'));
+    vi.stubGlobal('fetch', fetchFn);
+    render(
+      <ChatView
+        sendMessage={vi.fn().mockResolvedValue('はい')}
+        history={memoryHistory().store}
+        voice={fakeVoice().client}
+        micGuardMs={0}
+      />,
+    );
+    await userEvent.type(box(), '買い物リストを作って{Enter}');
+    await within(latest()).findByText('はい');
+    expect(fetchFn.mock.calls.some(([url]) => String(url).includes('/api/title'))).toBe(false);
+    expect(
+      within(history()).getByRole('button', { name: /買い物リストを作って/ }),
+    ).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+});

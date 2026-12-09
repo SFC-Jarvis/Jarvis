@@ -1,5 +1,6 @@
 import {
   cleanTitle,
+  noTitle,
   requestTitle,
   TITLE_CLIENT_TIMEOUT_MS,
   TITLE_PROMPT,
@@ -113,5 +114,15 @@ describe('requestTitle（画面から /api/title を呼ぶ）', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('noTitle（AI に題名を頼まない既定）', () => {
+  it('何も呼ばずに null を返す', async () => {
+    const fetchFn = vi.fn();
+    vi.stubGlobal('fetch', fetchFn);
+    expect(await noTitle('c1', 'レポートを相談したい')).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
