@@ -1,7 +1,9 @@
 /**
  * 会話の題名を AI に要約させる（オーナーの確認 11）。
  * 最初の発言を送ったとき、返事と並行して /api/title を 1 回だけ呼ぶ。届くまでは最初の発言が仮の題名。
- * 失敗・時間切れ・モックのときは仮の題名のまま
+ * 失敗・時間切れ・モックのときは仮の題名のまま。
+ * 2026-12-09: 会話ごとに AI を 1 回余分に呼び、Gemini の無料枠を減らすため、画面の既定では呼ばない（noTitle）。
+ * B の判断（PR #33 の H）。route と requestTitle は WEB-7-1 での再検討のために残す
  */
 import { TITLE_MAX } from './chat';
 import type { ChatMessage } from './openclaw';
@@ -81,4 +83,12 @@ export async function requestTitle(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * AI に題名を頼まない既定（画面の titleFor の既定値）。いつも null を返し、最初の発言が題名のまま。
+ * 無料枠の様子を見て、WEB-7-1 で requestTitle に戻すかを決める
+ */
+export async function noTitle(_conversationId: string, _text: string): Promise<string | null> {
+  return null;
 }
