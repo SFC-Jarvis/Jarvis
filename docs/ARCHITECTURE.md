@@ -106,11 +106,11 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 ### MCP ツール（OpenClaw の AI が使う）
 | ツール | 引数 | 返すもの | 種類 |
 |---|---|---|---|
-| `list_tasks` | `status`: `open`（既定）/ `done` / `all`、`due_on_or_before`: 日付（省略可） | タスクの一覧（期限の近い順、期限なしは最後） | 読む |
+| `list_tasks` | `status`: `open`（既定）/ `done` / `all`、`due_on_or_before`: 日付（省略可）、`title_contains`: 名前の一部（省略可。空白の有無は無視） | タスクの一覧（期限の近い順、期限なしは最後）。各項目に締切の曜日 `due_weekday` | 読む |
 | `add_task` | `title`、`due_date`（省略可）、`notes`（省略可） | 変更の結果（下） | 変える |
 | `complete_task` | `task_id` | 変更の結果 | 変える |
 | `delete_task` | `task_id` | 変更の結果 | 変える |
-| `list_events` | `from_date`・`to_date`: 日付（省略すると今日だけ） | 予定の一覧（始まりの早い順） | 読む |
+| `list_events` | `from_date`・`to_date`: 日付（省略すると今日だけ）、`title_contains`: 名前の一部（省略可。日付を両方省くと全期間から探す） | 予定の一覧（始まりの早い順）。各項目に始まりの曜日 `weekday` | 読む |
 | `add_event` | `title`、`start_at`、`end_at`（省略可）、`all_day`（既定 false）、`location`・`notes`（省略可） | 変更の結果 | 変える |
 | `complete_event` | `event_id` | 変更の結果 | 変える |
 | `delete_event` | `event_id` | 変更の結果 | 変える |

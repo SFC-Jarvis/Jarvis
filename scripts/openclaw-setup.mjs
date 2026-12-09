@@ -44,7 +44,6 @@ const REQUIRED_DENY = [
 const AGENT = [
   ['agents.entries.jarvis.thinkingDefault', 'off'], // 考える途中の文を返事に出さない
   ['agents.entries.jarvis.reasoningDefault', 'off'],
-  ['agents.entries.jarvis.heartbeat.every', '0m'], // AI が 30 分ごとに自分で動かない
   // Gemini で遅くならないように（INT-5-1 の評価: 1 問 42〜49 秒 → 9〜17 秒）
   // - codeMode: Gemini では既定で「道具を呼ぶプログラムを書く」方式になり、1 問で AI を 8 回ほど呼んでいた
   // - allow: 道具を jarvis の MCP と read に絞り、毎回送る量を減らす（tools.deny が優先されるので安全設定は緩まない）
@@ -53,6 +52,14 @@ const AGENT = [
   ['agents.entries.jarvis.tools.allow', ['read', 'bundle-mcp']],
   ['agents.entries.jarvis.skills', []],
 ];
+/**
+ * AI が 30 分ごとに自分で動く Heartbeat を止める（先回りは JARVIS のコードで行う。INT-4-3）。
+ * 2026.10 までの OpenClaw だけにある設定。2026.11 以降は heartbeat のキーが拒否され、patch 全体が失敗する（B の報告）。
+ * 新しい OpenClaw では、代わりに「Proactive check」の自動実行を止める（planProactive）
+ */
+const LEGACY_HEARTBEAT = ['agents.entries.jarvis.heartbeat.every', '0m'];
+/** 新しい OpenClaw で、エージェントごとに作られる自動実行（Heartbeat の後継）の名前 */
+const PROACTIVE_PREFIX = 'Proactive check (';
 /** タスク・予定ツール（MCP。services/tools）の登録（INT-5-1）。jarvis に足した項目（timeout など）は残す */
 const MCP = [
   ['mcp.servers.jarvis.url', 'http://127.0.0.1:8700/mcp/'],
@@ -68,7 +75,7 @@ const getPath = (obj, path) =>
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** 今の設定と、そろえたい設定を比べて、変える項目を決める */
-export function planSettings(current) {
+export function planSettings(current, { legacyHeartbeat = true } = {}) {
   const changes = [];
   for (const [path, to] of [...GLOBAL, ...MCP]) {
     const from = getPath(current, path);
@@ -80,7 +87,8 @@ export function planSettings(current) {
 
   const agentMissing = getPath(current, 'agents.entries.jarvis') === undefined;
   if (!agentMissing) {
-    for (const [path, to] of AGENT) {
+    const agent = legacyHeartbeat ? [...AGENT, LEGACY_HEARTBEAT] : AGENT;
+    for (const [path, to] of agent) {
       const from = getPath(current, path);
       if (!same(from, to)) changes.push({ path, from, to });
     }
@@ -91,6 +99,24 @@ export function planSettings(current) {
     needsRestart: changes.some((c) => NEEDS_RESTART.has(c.path)),
     needsMcpReload: changes.some((c) => c.path.startsWith('mcp.')),
   };
+}
+
+/**
+ * Heartbeat の設定がある古い OpenClaw（2026.10 まで）か。
+ * 自動実行の一覧に手がかり（Proactive check / Heartbeat の名前）があればそれを優先し、なければ版の番号で決める
+ */
+export function hasLegacyHeartbeat(versionText, jobs = []) {
+  if (jobs.some((j) => j.name?.startsWith(PROACTIVE_PREFIX))) return false;
+  if (jobs.some((j) => j.name?.startsWith('Heartbeat ('))) return true;
+  const m = /(\d{4})\.(\d+)\.\d+/.exec(versionText);
+  if (!m) return false;
+  const [year, month] = [Number(m[1]), Number(m[2])];
+  return year < 2026 || (year === 2026 && month < 11);
+}
+
+/** 止める自動実行（有効な Proactive check。jarvis のほか、onboard の名残の main なども） */
+export function planProactive(jobs) {
+  return jobs.filter((j) => j.enabled && j.name?.startsWith(PROACTIVE_PREFIX));
 }
 
 /** 変更の一覧を、config patch に渡す 1 つのオブジェクトにする */
@@ -115,6 +141,15 @@ const defaultRun = (cmd, args, input) =>
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
   });
 
+/** 自動実行の一覧。読めない（古い OpenClaw など）ときは空 */
+function readJobs(run) {
+  try {
+    return JSON.parse(run('openclaw', ['automations', 'list', '--all', '--json'])).jobs ?? [];
+  } catch {
+    return [];
+  }
+}
+
 function readSections(run) {
   const current = {};
   for (const s of SECTIONS) {
@@ -132,18 +167,32 @@ export function runSetup({
   check = false,
   installPersona = defaultInstallPersona,
 } = {}) {
+  let version;
   try {
-    run('openclaw', ['--version']);
+    version = run('openclaw', ['--version']);
   } catch {
     return { skipped: true, changes: [] };
   }
-  const plan = planSettings(readSections(run));
+  const jobs = readJobs(run);
+  const plan = planSettings(readSections(run), {
+    legacyHeartbeat: hasLegacyHeartbeat(version, jobs),
+  });
+  const toDisable = planProactive(jobs);
+  const disabledJobs = toDisable.map((j) => j.name);
   if (check)
-    return { skipped: false, ...plan, persona: null, restarted: false, mcpReloaded: false };
+    return {
+      skipped: false,
+      ...plan,
+      disabledJobs,
+      persona: null,
+      restarted: false,
+      mcpReloaded: false,
+    };
 
   if (plan.changes.length) {
     run('openclaw', ['config', 'patch', '--stdin'], JSON.stringify(buildPatch(plan.changes)));
   }
+  for (const job of toDisable) run('openclaw', ['automations', 'disable', job.id]);
   let restarted = false;
   if (plan.needsRestart) {
     run('openclaw', ['gateway', 'restart']);
@@ -159,7 +208,7 @@ export function runSetup({
     sourceDir: join(root, 'openclaw', 'agents', 'jarvis'),
     workspaceDir: resolveWorkspace({ run }),
   });
-  return { skipped: false, ...plan, persona, restarted, mcpReloaded };
+  return { skipped: false, ...plan, disabledJobs, persona, restarted, mcpReloaded };
 }
 
 /** Gemini のキーが平文のまま（paste-api-key・onboard で入れた）なら、移すよう知らせる文 */
@@ -194,6 +243,10 @@ async function main() {
   if (r.agentMissing)
     console.log(
       '  注意: jarvis エージェントがありません（onboard で --agent-name jarvis を付け忘れた可能性。openclaw/README.md）',
+    );
+  if (r.disabledJobs.length)
+    console.log(
+      `  AI が自分で動く自動実行を${check ? '止める必要があります' : '止めました'}: ${r.disabledJobs.join('、')}`,
     );
   if (r.restarted) console.log('  Gateway を再起動しました');
   if (r.mcpReloaded)
