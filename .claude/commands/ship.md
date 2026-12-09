@@ -19,10 +19,10 @@ allowed-tools: Bash(node scripts/jarvis.mjs:*), Bash(pnpm check), Bash(pnpm form
    - 衝突した場合は `/sync` の手順で解決する。
    - その後 `pnpm check` を実行し、`git push --force-with-lease` する。
 3. **PR の本文を確認する。**
-   - 「期間とタスク」と「報告用メモ」が最新か確認する。古ければ `/done` の手順で更新する。
+   - 「これは何」「見てほしいこと」「試し方」と、作業用メモの「期間とタスク」「報告用メモ」が最新か確認する。古ければ `/done` の手順で更新する（形は /done の PR 本文テンプレート）。
    - PR のタイトルがそのまま squash コミットになる。Conventional Commits の形になっているか確認する。
 4. **Draft を外してレビューを依頼する。**
    - `gh pr ready` で Draft を外す。
-   - `gh pr edit --add-reviewer <自分以外のメンバーの GitHub ユーザー名>` でレビューを依頼する。未設定の人は飛ばす。
+   - `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f "reviewers[]=<自分以外のメンバーの GitHub ユーザー名>"` でレビューを依頼する（`gh pr edit` は失敗するため使わない）。未設定の人は飛ばす。
 5. **`gh pr checks` で CI の状況を表示する。**
    - CI が全部通り、自分以外の 1 人が Approve すればマージできる（マージは人が GitHub 上で行う）。

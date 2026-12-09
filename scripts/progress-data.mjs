@@ -11,6 +11,7 @@ import {
   ROOT,
   today,
 } from './jarvis.mjs';
+import { ownWorkLeft, waitingOn } from './task-priority.mjs';
 
 const execFileAsync = promisify(execFile);
 const OID_RE = /^[0-9a-f]{40}$/;
@@ -58,7 +59,8 @@ function listedInChecklist(body, id) {
 }
 
 // 全員担当のタスクは 1 つのチェックを共有するので、PR の作者以外のカードには PR の状況を出さない
-function forMember(task, githubLogin, prs) {
+// 全員担当の [~] は、そのメンバーから見てほかの人の作業待ちなら、そのメンバーの分は完了（waiting）にする
+function forMember(task, memberId, githubLogin, prs, allTasks) {
   if (task.owner !== 'all' || task.status === 'merged') return task;
   const isOwn = (number) => prs.some((pr) => pr.number === number && pr.author === githubLogin);
   const doneInPrs = task.doneInPrs.filter(isOwn);
@@ -68,11 +70,34 @@ function forMember(task, githubLogin, prs) {
   if (doneInPrs.length) status = 'pr';
   else if (task.partial || partialInPrs.length) status = 'partial';
   else if (mentionedInPrs.length) status = 'working';
-  return { ...task, status, doneInPrs, partialInPrs, mentionedInPrs };
+  const waitingFor = status === 'partial' ? waitingForOthers(task, allTasks, memberId) : [];
+  if (waitingFor.length) status = 'waiting';
+  return { ...task, status, doneInPrs, partialInPrs, mentionedInPrs, waitingFor };
 }
 
-/** main のタスクに、未マージの PR の状況を重ねて status（merged / pr / partial / working / open）を付ける */
+const isFinished = (t) => t.status === 'merged' || t.status === 'pr';
+
+// 自分の作業が残っていなければ、ほかの人の何を待っているかを返す（残っていれば待ちではない）
+function waitingForOthers(task, allTasks, member) {
+  if (ownWorkLeft(task, allTasks, member, isFinished)) return [];
+  return waitingOn(task, allTasks, member, isFinished);
+}
+
+/**
+ * main のタスクに、未マージの PR の状況を重ねて status（merged / pr / partial / waiting / working / open）を付ける。
+ * waiting: [~] で、残りがほかの人の作業待ち（「前提:」の行）。担当者の分は完了として数える。
+ * 全員担当のものは誰が待っているかがメンバーで違うので、ここでは partial のままにし、forMember で決める
+ */
 export function mergeTaskStatus(mainTasks, prs) {
+  const merged = withPrStatus(mainTasks, prs);
+  return merged.map((t) => {
+    if (t.status !== 'partial' || t.owner === 'all') return { ...t, waitingFor: [] };
+    const waitingFor = waitingForOthers(t, merged, t.owner);
+    return { ...t, status: waitingFor.length ? 'waiting' : 'partial', waitingFor };
+  });
+}
+
+function withPrStatus(mainTasks, prs) {
   return mainTasks.map((t) => {
     const doneInPrs = prs
       .filter((pr) => pr.tasks.some((x) => x.id === t.id && x.done))
@@ -90,8 +115,17 @@ export function mergeTaskStatus(mainTasks, prs) {
     else if (doneInPrs.length) status = 'pr';
     else if (t.partial || partialInPrs.length) status = 'partial';
     else if (mentionedInPrs.length) status = 'working';
-    return { ...t, status, doneInPrs, partialInPrs, mentionedInPrs };
+    return { ...t, ...prDeps(t, prs), status, doneInPrs, partialInPrs, mentionedInPrs };
   });
+}
+
+// 「前提:」は未マージの PR で書き足されることが多いので、PR の先頭のタスクに前提があればそちらを使う
+function prDeps(t, prs) {
+  const withDeps = prs
+    .flatMap((pr) => pr.tasks.filter((x) => x.id === t.id))
+    .find((x) => (x.needs ?? []).length || (x.waitsFor ?? []).length);
+  if (!withDeps) return { needs: t.needs ?? [], waitsFor: t.waitsFor ?? [] };
+  return { needs: withDeps.needs ?? [], waitsFor: withDeps.waitsFor ?? [] };
 }
 
 function summarize(tasks) {
@@ -101,15 +135,42 @@ function summarize(tasks) {
     merged: count('merged'),
     pr: count('pr'),
     partial: count('partial'),
+    waiting: count('waiting'),
     working: count('working'),
     open: count('open'),
+    // 完了の数に * を付けるときの内訳（マージ待ちの PR）
+    prNumbers: [
+      ...new Set(tasks.filter((t) => t.status === 'pr').flatMap((t) => t.doneInPrs)),
+    ].sort((a, b) => a - b),
   };
+}
+
+// メンバーのカード: 前の期間の main に入っていないもの（持ち越し）を古い順に先に、そのあと今の期間
+function memberTasks(tasks, schedule, current, id, m, prs) {
+  const order = schedule.periods.map((p) => p.id);
+  const now = order.indexOf(current.id);
+  const mine = (t) => isMine(t, id) && order.indexOf(t.period) <= now;
+  return tasks
+    .filter(mine)
+    .map((t) => {
+      const carried = t.period !== current.id;
+      const label = schedule.periods.find((p) => p.id === t.period)?.label ?? t.period;
+      return {
+        ...forMember(t, id, m.github, prs, tasks),
+        carried,
+        carriedFrom: carried ? label : '',
+      };
+    })
+    .filter((t) => !t.carried || t.status !== 'merged')
+    .sort(
+      (a, b) =>
+        Number(b.carried) - Number(a.carried) || order.indexOf(a.period) - order.indexOf(b.period),
+    );
 }
 
 export function buildProgress({ schedule, mainTasks, prs, date, fetchedAt, warnings = [] }) {
   const tasks = mergeTaskStatus(mainTasks, prs);
   const current = findPeriod(schedule, date);
-  const inCurrent = tasks.filter((t) => t.period === current.id);
   return {
     date,
     fetchedAt,
@@ -128,7 +189,7 @@ export function buildProgress({ schedule, mainTasks, prs, date, fetchedAt, warni
     }),
     members: Object.entries(schedule.members)
       .map(([id, m]) => {
-        const mine = inCurrent.filter((t) => isMine(t, id)).map((t) => forMember(t, m.github, prs));
+        const mine = memberTasks(tasks, schedule, current, id, m, prs);
         return { id, name: m.name, summary: summarize(mine), tasks: mine };
       })
       .sort((a, b) => a.id.localeCompare(b.id)),

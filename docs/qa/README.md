@@ -6,6 +6,7 @@
 - `security-checklist.md` … セキュリティ確認表（QA-4-2〜）
 - `ux-metrics.md` … 体験の計測（応答時間・使いやすさ）（QA-3-2〜）
 - `manual-checks.md` … 実機でしか確かめられない確認（マイク・スピーカー・GPU）
+- `setup-check.md` … 手順書だけで環境を作れるかの確認表（QA-5-2〜）
 
 ## セキュリティ確認の観点（初版）
 - [ ] すべてのサーバーが 127.0.0.1 だけで待ち受けている（`lsof -iTCP -sTCP:LISTEN`）
