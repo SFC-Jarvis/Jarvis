@@ -112,25 +112,37 @@ pnpm --filter @jarvis/web test     # 画面のテストだけ（ブラウザは�
 ### OpenClaw（統合: C が記入）
 画面や音声を本物の AI とつなぐときに必要（それまでは `--mock` で開発できる）。所要時間 20〜30 分。
 詳しい手順・画面での答え方・うまくいかないときは **[openclaw/README.md](../openclaw/README.md)**。
-AI は Gemini の API が基本（Mac・Windows とも）。Ollama を選ぶときは、README の「Windows（WSL2）で Ollama を使うとき」に従う（Gemini のキーはいらない）。基本の流れ:
+AI は Gemini の API が基本（Mac・Windows とも）。Ollama を選ぶときは、下の「Ollama」の節に従う（Gemini のキーはいらない）。
 
-1. 自分の Google アカウントで Gemini の API キーを作る（https://aistudio.google.com/apikey。共通のキーは使わない）
-2. `curl -fsSL https://openclaw.ai/install.sh | bash` でインストール
-3. README のコマンドで `openclaw onboard`（待ち受けは 127.0.0.1・認証は token・エージェントは `jarvis` 1 つ）
+**先に確かめる**: `node -v` が **v24.22.1 以上**（OpenClaw の条件）。古ければ `fnm install 24 && fnm default 24` でそろえる。
+
+基本の流れ（コマンドはすべてリポジトリの一番上のフォルダで実行する）:
+
+1. 自分の Google アカウントで Gemini の API キーを作る（https://aistudio.google.com/apikey。共通のキーは使わない）。無料枠では、送った内容が Google の製品改善に使われることがある（docs/PROJECT.md「AI の使い方」）
+2. `curl -fsSL https://openclaw.ai/install.sh | bash` でインストールし、`openclaw --version` で確かめる
+3. README の手順 2 のコマンドで `openclaw onboard`（待ち受けは 127.0.0.1・認証は token・エージェントは `jarvis` 1 つ）。キーはここで貼る
 4. `openclaw models set google/gemini-3.5-flash-lite` と `openclaw config set gateway.http.endpoints.chatCompletions.enabled true`
-5. `openclaw gateway auth-token --show` の値を `.env.local` の `OPENCLAW_GATEWAY_TOKEN` に貼り、`JARVIS_MOCK=0` にする
-6. `node scripts/openclaw-check.mjs` で `OK` が出れば完了（3 往復して話が続くかを確かめる）
+5. **キーを OS の保管庫に移す**: `node scripts/gemini-key.mjs migrate`（Gateway が 1 回だけ再起動する）→ `node scripts/gemini-key.mjs status` で「OS の保管庫（…）: キーあり」と「OpenClaw の参照: 設定済み」を確かめる。キーを替えるときは `node scripts/gemini-key.mjs set`
+6. **自分のターミナルで** `openclaw gateway auth-token --show` を実行し、表示された値を `.env.local` の `OPENCLAW_GATEWAY_TOKEN=` に貼り、`JARVIS_MOCK=0` にする（Claude Code からは表示されない作り）
+7. `node scripts/openclaw-setup.mjs` で、安全設定・JARVIS の人格・タスクと予定のツール（MCP）の登録をまとめて入れる。`入れた設定 …` か `安全設定はそろっています` と出れば OK。**`/start` と `/sync` が毎回自動で実行する**ので、2 回目からは何もしなくてよい
+8. `node scripts/openclaw-check.mjs` で `OK` が出れば会話はつながっている（3 往復して話が続くかを確かめる）
+9. `dev.sh`（`--mock` を付けない）で開き、画面で「今日の予定は？」と聞く。予定の一覧で答えればツールも動いている。**ツールは dev.sh の tools のウィンドウ（127.0.0.1:8700）が動いている間だけ使える**
 
-トークンと API キーは、チャット・PR・スクリーンショットに出さない。
+- PR #40（AI の設定の画面）が main に入ると、キーは画面からも貼れるようになり、画像つきの手順書（docs/guides/gemini-api-key.md）も入る。それまでは上の手順で行う
+- トークンと API キーは、チャット・PR・スクリーンショットに出さない。`.env.local` は Claude にも読ませない
 
 ### Ollama（統合: C が記入・選ぶ人だけ）
 PC の中の AI を使いたい人だけ（GPU のメモリ 8GB 以上が目安）。Windows（WSL2）は Windows 側にアプリ版を入れ、WSL2 の OpenClaw から `http://127.0.0.1:11434` でつなぐ（RTX 4070 で確認）。
-```bash
-brew install ollama        # Mac。Windows は https://ollama.com からアプリ版を入れる
-ollama serve               # アプリ版なら起動するだけ
-ollama pull qwen3.5:9b     # 使うモデル（6.6GB）。Windows ではアプリ版に付いてくる ollama を使う
-curl http://127.0.0.1:11434/api/tags   # qwen3.5:9b が出れば OK（WSL2 からも確かめる）
-```
+1. Ollama を入れてモデルを取る:
+   ```bash
+   brew install ollama        # Mac。Windows は https://ollama.com からアプリ版を入れる
+   ollama serve               # アプリ版なら起動するだけ
+   ollama pull qwen3.5:9b     # 使うモデル（6.6GB）。WSL2 からは README の API での取り方を使う
+   curl http://127.0.0.1:11434/api/tags   # qwen3.5:9b が出れば OK（WSL2 からも確かめる）
+   ```
+2. **モデルが出ることを確かめてから** OpenClaw をつなぐ。README の「Windows（WSL2）で Ollama を使うとき」の手順 4〜7（onboard を `--auth-choice ollama` で行う。Mac も同じ）。モデルがないまま onboard すると、入っていない別のモデル（`gemma4` など）が設定され、`openclaw models list` に「not present」の警告が出る
+3. 上の「OpenClaw」の手順 6〜9 は同じ（手順 4・5 は不要）
+4. Gemini と両方つないだときは `openclaw models set ollama/qwen3.5:9b`（または `google/gemini-3.5-flash-lite`）で使う方を選ぶ
 
 ### AivisSpeech（音声: A が記入）
 （ダウンロード先・起動方法・使う声のモデルを記入）
@@ -142,5 +154,15 @@ cd services/voice && uv sync --extra runtime
 
 ## うまくいかないとき
 - `./scripts/dev.sh status` で周辺サービスの状態を見る
+- 本物の AI につないだときのよくある症状:
+
+  | 症状 | 原因と直し方 |
+  |---|---|
+  | 「今日の予定は？」に、予定を見ずに答える | tools が動いていないか、ツールが登録されていない。`dev.sh` の tools のウィンドウを見る。`node scripts/openclaw-setup.mjs --check` で足りない設定を確かめる |
+  | Gemini で 401・「No API key」 | 保管庫にキーがない。`node scripts/gemini-key.mjs status` → `set` |
+  | Gemini で 429・「quota」「rate_limit」 | 無料枠の上限（1 分あたりの回数・トークン数、1 日あたりの回数）。1 分ほど待つ。1 日の上限は太平洋時間の 0 時（日本時間 17 時、夏時間は 16 時）に戻る |
+  | `openclaw-check` がトークンの誤り（401・403）で止まる | `.env.local` のトークンが古い（onboard をやり直すと変わる）。手順 6 をもう一度 |
+  | OpenClaw のコマンドが Node.js の版が古いと言って止まる | `node -v` を見て、v24.22.1 より古ければ `fnm install 24 && fnm default 24` |
+
 - `pnpm check` で CI と同じチェックを手元で実行できる
 - 解決したら、その方法をこのファイルに追記する

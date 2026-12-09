@@ -226,3 +226,100 @@ test('部分的に完了のタスクは状態と残りの作業を表示する',
   assert.match(html, /残り: &lt;A&gt; の確認/);
   assert.match(html, /部分 1/);
 });
+
+test('ほかの人の作業待ちのタスクは、担当者の分は完了として数え、何を待っているかを表示する', () => {
+  const s = { total: 2, merged: 1, pr: 0, partial: 0, waiting: 1, working: 0, open: 0 };
+  const html = renderPage(
+    progress({
+      overall: s,
+      members: [
+        {
+          id: 'C',
+          name: 'Sota',
+          summary: s,
+          tasks: [task({ status: 'waiting', waitingFor: ['QA-4-2（A）', '<B> の確認'] })],
+        },
+      ],
+    }),
+  );
+  assert.match(html, /自分の分は完了/);
+  assert.match(html, /待ち: QA-4-2（A）・&lt;B&gt; の確認/);
+  assert.match(html, /<b>2 \/ 2<\/b> 件完了/);
+  assert.match(html, /待ち 1/);
+});
+
+test('未マージや待ちを含む完了の数には * を付け、内訳と PR 番号を添える', () => {
+  const s = {
+    total: 5,
+    merged: 3,
+    pr: 1,
+    partial: 0,
+    waiting: 1,
+    working: 0,
+    open: 0,
+    prNumbers: [40],
+  };
+  const html = renderPage(progress({ overall: s }));
+  assert.match(html, /<b>5 \/ 5<\/b> 件完了<sup>\*<\/sup>/);
+  assert.match(html, /未マージの PR 1 件（<a href="#pr-40">#40<\/a>）/);
+  assert.match(html, /ほかの人の作業待ち 1 件/);
+  const all = { total: 1, merged: 1, pr: 0, partial: 0, waiting: 0, working: 0, open: 0 };
+  assert.doesNotMatch(renderPage(progress({ overall: all, members: [] })), /<sup>\*/);
+});
+
+test('期間ごとの一覧を担当者ごとに分け、カードの持ち越しには印を付ける', () => {
+  const html = renderPage(
+    progress({
+      periods: [
+        {
+          id: 'p3',
+          label: '第3回',
+          end: '2026-11-12',
+          goal: '単体で動く',
+          isCurrent: true,
+          summary,
+          tasks: [
+            task({ id: 'Q-1', owner: 'all' }),
+            task({ id: 'C-1' }),
+            task({ id: 'A-1', owner: 'A' }),
+          ],
+        },
+      ],
+      members: [
+        { id: 'A', name: 'メンバーA', summary, tasks: [] },
+        {
+          id: 'C',
+          name: 'Sota',
+          summary,
+          tasks: [task({ id: 'C-0', carried: true, carriedFrom: '第2回' })],
+        },
+      ],
+    }),
+  );
+  const at = (s) => html.indexOf(s);
+  assert.ok(at('class="group">担当 A') > 0);
+  assert.ok(at('class="group">担当 A') < at('<code>A-1</code>'));
+  assert.ok(at('<code>A-1</code>') < at('class="group">担当 C'));
+  assert.ok(at('class="group">担当 C') < at('<code>C-1</code>'));
+  assert.ok(at('<code>C-1</code>') < at('class="group">全員'));
+  assert.match(html, /第2回から持ち越し/);
+});
+
+test('完了の数のすぐ後ろの括弧に、未確定の内訳だけを出し、残りは別に出す', () => {
+  const s = {
+    total: 9,
+    merged: 2,
+    pr: 1,
+    partial: 1,
+    waiting: 5,
+    working: 0,
+    open: 0,
+    prNumbers: [43],
+  };
+  const html = renderPage(progress({ overall: s }));
+  assert.match(
+    html,
+    /<b>8 \/ 9<\/b> 件完了<sup>\*<\/sup> <span class="pending">（うち 未マージの PR 1 件（<a href="#pr-43">#43<\/a>）・ほかの人の作業待ち 5 件）<\/span>/,
+  );
+  assert.match(html, /残り: 部分 1・作業中 0・未完了 0/);
+});

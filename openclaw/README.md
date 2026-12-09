@@ -16,7 +16,7 @@ OpenClaw の設定とエージェントの人格を、**誰の PC でも同じ�
 ## 導入手順（OpenClaw 2026.10.10・macOS と WSL2 で確認）
 所要時間: 20〜30 分。先に Node.js 24.22.1 以上（`node -v`）と、使う AI の API キーを用意する。
 **AI は Gemini の API が基本**（Mac・Windows とも。docs/PROJECT.md「AI の使い方」）。キーは**各自が自分の Google アカウントで**作る（https://aistudio.google.com/apikey。共通のキーは配らない）。無料枠は送った内容が製品改善に使われるので、試しの会話だけにする。
-キーの取り方を初めての人向けにまとめた手順書は INT-5-2 で `docs/guides/gemini-api-key.md` に書き、初回の画面（WEB-6-2）でも表示する。
+キーの取り方を初めての人向けにまとめた画像つきの手順書（docs/guides/gemini-api-key.md）と、キーを貼る画面は PR #40（INT-5-2）で入る。main に入るまでは、この README とキーの保管庫の手順（下の「Gemini のキーの保管」）で行う。
 Ollama（PC の中の AI）は選べる。GPU（メモリ 8GB 以上が目安）がある PC で使うときは、下の「Windows（WSL2）で Ollama を使うとき」を読む。
 
 ### 1. インストール
@@ -299,6 +299,6 @@ openclaw models set google/gemini-3.5-flash-lite   # Ollama に戻すなら olla
 - OpenClaw は起動時と reload のときに、`~/.local/share/jarvis/gemini-key.mjs`（macOS は `~/Library/Application Support/JARVIS/`）を呼んでキーを受け取る。リポジトリの外に写すので、ブランチを切り替えても読める
 - キーはコマンドの引数に入れず標準入力で渡す。画面・ログには出さない
 - 確かめ方: `openclaw secrets audit --check` に google のキーの `PLAINTEXT_FOUND`・`REF_SHADOWED` が出なければよい（Gateway のトークンの平文は残る。.env.local と同じ扱い）
-キーを作る手順は docs/guides/gemini-api-key.md（INT-5-2）。
+キーを作る画像つきの手順は、PR #40 のマージ後に docs/guides/gemini-api-key.md に入る（INT-5-2）。
 
 参考: https://docs.openclaw.ai/gateway/openai-http-api
