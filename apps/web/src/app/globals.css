@@ -1,19 +1,530 @@
 @import "tailwindcss";
 
-/* 案 2（コア）の背景: ほぼ黒に、薄い光と方眼 */
+/*
+ * 広い画面（球体の列と会話の列の 2 列）。部品では wide:〜 のクラスで使う。
+ * lib/layout.ts の WIDE_QUERY と同じ条件にする（テストで確かめる）
+ */
+@custom-variant wide (@media (min-width: 1024px) and (min-aspect-ratio: 4 / 3));
+
+/*
+ * 画面の決まり（docs/design/chat-screen-review.md U-1・U-2・U-8）。
+ * 文字の大きさ・状態の色・動きの時間はここだけで決め、部品ではクラス（text-caption など）で使う。
+ */
+@theme {
+  /* 文字は 5 段階（大きさ / 行の高さ）。球体とつり合うよう小さめ（オーナーの確認 2） */
+  --text-caption: 11px;
+  --text-caption--line-height: 16px;
+  --text-meta: 13px;
+  --text-meta--line-height: 20px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-lead: 17px;
+  --text-lead--line-height: 28px;
+  --text-display: 22px;
+  --text-display--line-height: 32px;
+
+  /*
+   * 英字の字間は 3 種類（日本語の本文には使わない。オーナーの確認 4 で元の画面の広い字間に戻した）。
+   * logo: ロゴ「JARVIS」。caps: 大文字の英字のラベル（状態の英語・話し手）。
+   * mono: 等幅の短い文字（時刻・経過時間など。数字は tabular-nums と一緒に使う）
+   */
+  --tracking-caps: 0.26em;
+  --tracking-logo: 0.42em;
+  --tracking-mono: 0.1em;
+
+  /* 背景と面。面（記録の列・入力欄・自分の発言）には紺〜藍の色味を入れる */
+  /* 背景は真っ黒より少し明るい紺（ガラスの面の後ろが透けて見えるように。オーナーの確認 6） */
+  --color-ink: #070b14;
+  --color-panel: #0a1020;
+  --color-surface: #0f1a33;
+  /* 状態の色（lib/core.ts の STATE_COLORS と同じ値）。待機は JARVIS の水色、話し中は琥珀 */
+  --color-state-idle: #38bdf8;
+  --color-state-listening: #34d399;
+  --color-state-thinking: #a78bfa;
+  --color-state-speaking: #fcd34d;
+  --color-focus: #7dd3fc;
+
+  /* 動きは 3 つの時間と 1 つの加減速にそろえる */
+  --motion-fast: 150ms;
+  --motion-base: 240ms;
+  --motion-slow: 400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /*
+   * 会話の列の幅（オーナーの確認 9 で 38em から広げた）。会話の一覧・入力欄・知らせで同じ幅を使い、左右の端をそろえる。
+   * 本体の左右の余白（--frame-gap）はそのまま
+   */
+  --container-chat: 50rem;
+
+  /*
+   * 丸いアイコンのボタンの見える大きさは 3 段階（オーナーの確認 9）。部品では size-btn-sm などで使う。
+   * sm: 小さな補助（コピー・全文の開閉）、md: ＋・送信・記録を開く・止める、lg: マイク（押しやすく少し大きく、塗りの面）。
+   * 押せる範囲は外側のボタンで 44px（size-11）をとる
+   */
+  --spacing-btn-sm: 32px;
+  --spacing-btn-md: 40px;
+  --spacing-btn-lg: 48px;
+
+  /*
+   * 角の半径は 2 種類（丸すぎない。オーナーの確認 7）。部品では rounded-field・rounded-chip で使う。
+   * 高さ 40px 以上（入力欄・コードブロック・表・図・吹き出し・知らせ・例のボタン）は field、
+   * それより小さいもの（チップ・札・提案の案内・キー・ツールチップ）は chip（layout.test.ts で確かめる）。
+   * rounded-full は丸いアイコンのボタン（マイク・送信など）と状態の点だけに使う
+   */
+  --radius-field: 10px;
+  --radius-chip: 6px;
+  /* コードの中のインラインコード（文字の高さほどの小さな囲み） */
+  --radius-code: 4px;
+
+  --animate-ripple: jv-ripple 1.6s var(--ease-standard) infinite;
+  /* 終わったら残さない（backwards）: 動きの opacity が残ると、中のガラスのぼかしが効かない（オーナーの確認 9） */
+  --animate-rise: jv-rise var(--motion-base) var(--ease-standard) backwards;
+
+  @keyframes jv-ripple {
+    from {
+      opacity: 0.6;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.5);
+    }
+  }
+
+  @keyframes jv-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+/* 今の状態の色。部品では text-state・bg-state/10・ring-state などで使う */
+@theme inline {
+  --color-state: var(--state);
+}
+
+/* 状態の色を変数にして、切り替えるときは札・文字・背景の光・リングが一緒に滑らかに変わる */
+@property --state {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #38bdf8;
+}
+
+[data-state] {
+  --state: var(--color-state-idle);
+  transition: --state var(--motion-slow) var(--ease-standard);
+}
+[data-state="listening"] {
+  --state: var(--color-state-listening);
+}
+[data-state="thinking"] {
+  --state: var(--color-state-thinking);
+}
+[data-state="speaking"] {
+  --state: var(--color-state-speaking);
+}
+
+/* フォーカスの枠は全体で同じにする（U-12） */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * 奥行き（オーナーの確認 3）。重なりの順と影を 4 段階で決め、部品では .jv-depth-* で使う。
+ * 手前から: ヘッダー → サイドバー（会話の記録）→ 本体（球体とチャット）→ 背景の光（一番奥）。
+ * 影は「近い影（輪郭）」と「遠い影（広がり）」の 2 段を重ね、手前ほど強く広くする
+ */
+:root {
+  --depth-glow-z: 0;
+  --depth-content-z: 10;
+  --depth-sidebar-z: 20;
+  --depth-header-z: 30;
+  --depth-glow-shadow: none;
+  --depth-content-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 6px 16px rgb(0 0 0 / 0.28);
+  --depth-sidebar-shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.35);
+  --depth-header-shadow: 0 2px 6px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.45);
+
+  /*
+   * 透明感（ガラスの面）。ヘッダー・サイドバー・入力欄・吹き出しで同じものを使う。
+   * 面は紺の半透明（下が一番明るい背景の光でも、slate-400 の文字が 4.5:1 以上。layout.test.ts で確かめる）
+   */
+  --glass-bg: rgb(10 16 32 / 0.5);
+  /* 層ごとの面の明るさ（手前ほど少し明るく、不透明に） */
+  --glass-bg-header: rgb(18 27 50 / 0.6);
+  --glass-bg-sidebar: rgb(13 21 40 / 0.54);
+  --glass-bg-input: rgb(15 26 51 / 0.58);
+  --glass-blur: 24px;
+  /* 面の存在が分かる 1px の枠（白 8%。オーナーの確認 9）。レイアウトを変えない内側の影で描く */
+  --glass-ring: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  /* 上端の 1px の細い光の線 */
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.1);
+
+  /*
+   * 本体の外周の余白（オーナーの確認 6）。縦長 16px・幅 768px 以上 24px。ノッチ（safe-area）より狭くしない。
+   * 確認 7 でヘッダーは帯をやめ、記録は左端に接したパネルにしたので、余白をとるのは本体（.jv-main-frame）だけ
+   */
+  --frame-gap: 16px;
+  /* ヘッダーの上の余白（ノッチの分だけ） */
+  --frame-top: env(safe-area-inset-top, 0px);
+}
+@media (min-width: 768px) {
+  :root {
+    --frame-gap: 24px;
+  }
+}
+
+/*
+ * ヘッダー: 帯（ガラスの面・影・角丸）にせず、背景の上に直接置く（オーナーの確認 7）。
+ * 高さ 56px にノッチの分を足す。端の位置は本体にそろえる: ☰ の見える丸（押せる範囲 44px の中の 36px）の
+ * 左端と、状態の札の右端が、本体と記録の文字の端（--frame-gap: 縦長 16px・768px 以上 24px）にくる
+ */
+.jv-header {
+  height: calc(56px + var(--frame-top));
+  padding-top: var(--frame-top);
+  padding-right: max(var(--frame-gap), env(safe-area-inset-right));
+  padding-left: max(calc(var(--frame-gap) - 4px), env(safe-area-inset-left));
+}
+
+/*
+ * 本体（球体・会話・入力欄）の余白。左右は外周の余白、下は入力欄と画面の下端の間を少し広く（+8px。確認 7）。
+ * 上はヘッダーのすぐ下から（記録のパネルがヘッダーの下から画面の下まで続くので、画面全体には余白をとらない）
+ */
+.jv-main-frame {
+  padding: 0 max(var(--frame-gap), env(safe-area-inset-right))
+    max(clamp(24px, 4vh, 48px), calc(env(safe-area-inset-bottom) + 8px))
+    max(var(--frame-gap), env(safe-area-inset-left));
+}
+
+/* 記録のパネルの中の余白（文字は中の pl-4・768px 以上 pl-6 で、本体の左端と ☰ にそろえる）。ノッチとホームバーを避ける */
+.jv-sidebar {
+  padding: 8px 0 calc(env(safe-area-inset-bottom) + 8px) env(safe-area-inset-left);
+}
+/* 広い画面の記録の列は画面の一番上から始まる。一番上のロゴの行（56px）はノッチの分だけ下げる（オーナーの確認 8） */
+.jv-sidebar[data-column] {
+  padding-top: var(--frame-top);
+}
+
+/*
+ * 広い画面の記録の列: 上に行くほど背景に溶ける（オーナーの確認 10）。
+ * ガラスの面（半透明・ぼかし・影）と右の線は列の後ろの疑似要素に描き、縦のグラデーションで上端を透明にする。
+ * 中の文字（ロゴ・見出し・一覧）は消さない。ロゴは面の溶けた所に乗るので、背景（グリッド・光）と同じ層に見える
+ */
+.jv-sidebar-column {
+  position: relative;
+}
+.jv-sidebar-column::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--glass-bg-sidebar);
+  background-image: linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05));
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  box-shadow: var(--glass-highlight), var(--depth-sidebar-shadow);
+  mask-image: linear-gradient(to top, #000 55%, transparent);
+}
+.jv-sidebar-column::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background-image: linear-gradient(to top, rgb(255 255 255 / 0.08) 55%, transparent);
+}
+
+/* 狭い画面で重ねて開く記録: 列のときと同じく、ヘッダーのすぐ下から画面の下まで、左端に接したパネル */
+.jv-overlay-panel {
+  position: fixed;
+  top: calc(var(--frame-top) + 56px);
+  bottom: 0;
+  left: 0;
+  width: min(320px, calc(100vw - 48px));
+}
+
+/*
+ * 背景: ほぼ黒に方眼と、球体の中心に合わせた光（U-16・R-D4）。光は状態の色で薄く染める。
+ * 球体の大きさ（--core-size）もここで決め、光の位置と球体の大きさが同じ値から決まるようにする。
+ * ここの値は測れないとき（最初の描画）の大きさ。測れたら ChatView が本体の大きさから決めた値
+ * （lib/core.ts の coreSizeForArea）を style で上書きする
+ */
 .jv-backdrop {
-  background-color: #04060a;
+  /* 縦長: 球体は上に小さく */
+  --core-size: clamp(140px, min(28vh, 58vw), 280px);
+  --glow-x: 50%;
+  /* ノッチの分・ヘッダー 56px・球体の上の余白 8px の下、球体の中心 */
+  --glow-y: calc(var(--frame-top) + 56px + 8px + var(--core-size) / 2);
+  position: relative;
+  isolation: isolate;
+  background-color: var(--color-ink);
+  /* 一番奥: 方眼と、周りに向かってごく薄く暗くなる周辺減光（オーナーの確認 4） */
   background-image:
-    radial-gradient(circle at 42% 40%, rgb(56 189 248 / 0.1), transparent 55%),
-    linear-gradient(rgb(148 163 184 / 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(148 163 184 / 0.04) 1px, transparent 1px);
+    radial-gradient(ellipse at var(--glow-x) 45%, transparent 55%, rgb(0 0 0 / 0.5) 100%),
+    linear-gradient(rgb(148 163 184 / 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(148 163 184 / 0.06) 1px, transparent 1px);
   background-size:
     auto,
     48px 48px,
     48px 48px;
 }
+/* 背景の光は一番奥の層（ヘッダー・サイドバー・本体のガラスの面の後ろで透けて見える） */
+.jv-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--depth-glow-z);
+  pointer-events: none;
+  box-shadow: var(--depth-glow-shadow);
+  background-image:
+    radial-gradient(
+      circle at var(--glow-x) var(--glow-y),
+      color-mix(in srgb, var(--state) 10%, transparent),
+      transparent 55%
+    ),
+    /*
+     * ガラスの面の後ろでぼけて見える大きな光の玉（オーナーの確認 9 で濃くした）。
+     * violet は記録の列の後ろ（左）、sky は入力欄の後ろ（下）を通り、ガラスが透けていると分かるようにする
+     */
+    radial-gradient(
+      circle at 8% 42%,
+      color-mix(in srgb, var(--color-state-thinking) 20%, transparent),
+      transparent 36%
+    ),
+    radial-gradient(
+      circle at 62% 96%,
+      color-mix(in srgb, var(--color-state-idle) 18%, transparent),
+      transparent 34%
+    );
+}
 
-/* コアの周りのリングをゆっくり回す */
+/*
+ * 奥行き・ガラスの面・仕切りの線。components の層に置き、部品の Tailwind のクラス（utilities の層）で
+ * 上書きできるようにする（例: 重ねて開く記録の fixed、自分の発言の水色の bg-*）
+ */
+@layer components {
+  /* 重なりの順と影（上の 4 段階）。ガラスの面は --jv-shadow を自分の影に使う */
+  .jv-depth-header {
+    position: relative;
+    z-index: var(--depth-header-z);
+    --jv-shadow: var(--depth-header-shadow);
+    --jv-glass-bg: var(--glass-bg-header);
+  }
+  .jv-depth-sidebar {
+    z-index: var(--depth-sidebar-z);
+    --jv-shadow: var(--depth-sidebar-shadow);
+    --jv-glass-bg: var(--glass-bg-sidebar);
+  }
+  .jv-depth-content {
+    position: relative;
+    z-index: var(--depth-content-z);
+    --jv-shadow: var(--depth-content-shadow);
+  }
+
+  /* ガラスの面（半透明 + ぼかし + 上端の光の線 + 影） */
+  .jv-glass {
+    background-color: var(--jv-glass-bg, var(--glass-bg));
+    /* 面の上の方を少しだけ明るくし、面全体に白を 5% 混ぜて背景より少し明るく（オーナーの確認 9） */
+    background-image:
+      linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 45%),
+      linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05));
+    backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+    box-shadow:
+      var(--glass-highlight), var(--glass-ring), var(--jv-shadow, var(--depth-content-shadow));
+  }
+  /*
+   * 立体のボタン（オーナーの確認 4）。上端の 1px のハイライトと、下にごく薄い内側の影。
+   * マウスを乗せると少し浮き（影が 1 段強く・1px 上へ）、押すと沈む（影が弱く・元の高さ）。
+   * ボタンの中の見た目の span に付けるか、ボタンそのもの（会話の項目）に付ける
+   */
+  .jv-raise {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      inset 0 -1px 2px rgb(0 0 0 / 0.25),
+      0 1px 2px rgb(0 0 0 / 0.25);
+    transition:
+      box-shadow var(--motion-fast) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard),
+      background-color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
+      border-color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
+      color var(--jv-raise-color-duration, var(--motion-fast)) var(--ease-standard),
+      opacity var(--motion-fast) var(--ease-standard);
+  }
+  /* 背景のないボタン（☰ など）: ふだんは影なし。hover と押したときだけ .jv-raise と同じ */
+  .jv-raise-ghost {
+    box-shadow: none;
+    transition:
+      box-shadow var(--motion-fast) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard),
+      background-color var(--motion-fast) var(--ease-standard),
+      color var(--motion-fast) var(--ease-standard);
+  }
+  :is(button:hover:not(:disabled, [aria-disabled="true"])) > :is(.jv-raise, .jv-raise-ghost),
+  .jv-raise:is(button):hover:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      inset 0 -1px 2px rgb(0 0 0 / 0.25),
+      0 2px 4px rgb(0 0 0 / 0.3),
+      0 6px 14px rgb(0 0 0 / 0.25);
+    transform: translateY(-1px);
+  }
+  :is(button:active:not(:disabled, [aria-disabled="true"])) > :is(.jv-raise, .jv-raise-ghost),
+  .jv-raise:is(button):active:not(:disabled) {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.06),
+      inset 0 1px 3px rgb(0 0 0 / 0.3);
+    transform: translateY(0);
+  }
+
+  /* 入力欄の面 */
+  .jv-glass-input {
+    --jv-glass-bg: var(--glass-bg-input);
+  }
+  /* 吹き出し用の平らなガラス（ぼかしなし。それ以外は .jv-glass と同じ。発言が多くても重くならない） */
+  .jv-glass-flat {
+    background-color: var(--jv-glass-bg, var(--glass-bg));
+    background-image:
+      linear-gradient(180deg, rgb(255 255 255 / 0.035), transparent 45%),
+      linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05));
+    box-shadow:
+      var(--glass-highlight), var(--glass-ring), var(--jv-shadow, var(--depth-content-shadow));
+  }
+
+  /* サイドバーの仕切り: 太い線ではなく、上下が消えていく細い光の線（右端に 1px） */
+  .jv-edge-light {
+    position: relative;
+  }
+  .jv-edge-light::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+    background-image: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(125 211 252 / 0.28) 30%,
+      rgb(125 211 252 / 0.28) 70%,
+      transparent
+    );
+  }
+}
+@media (min-width: 768px) {
+  .jv-backdrop {
+    --core-size: clamp(190px, min(35vh, 33vw), 420px);
+  }
+}
+@media (min-width: 1024px) {
+  /*
+   * 左の記録の列（320px・左端に接する。1024px 以上ではいつも出す。オーナーの確認 8）があるときは、本体（列を除いた部分）の中央。
+   * 測れないときの球体の大きさも、列を除いた本体の幅で決める
+   */
+  .jv-backdrop[data-sidebar] {
+    --core-size: clamp(190px, min(35vh, calc((100vw - 320px) * 0.33)), 420px);
+    --glow-x: calc(50% + 160px);
+  }
+}
+/* 高さが低い画面（横にしたスマートフォンなど）では球体を小さくする */
+@media (max-height: 560px) {
+  .jv-backdrop {
+    --core-size: 96px;
+  }
+}
+/* 全文を開いたときは球体を 96px にする */
+.jv-backdrop[data-compact] {
+  --core-size: 96px;
+}
+/* 2 列のときは球体の列（本体の 40%。オーナーの確認 9）の中央。縦は球体と状態の文字のかたまりの中心 */
+@media (min-width: 1024px) and (min-aspect-ratio: 4 / 3) {
+  .jv-backdrop {
+    --glow-x: calc(var(--frame-gap) + (100% - var(--frame-gap) * 2) * 0.2);
+    /* 本体はヘッダーの下から、下の余白（外周 + 8px）の上まで。球体は空いたヘッダーの行のぶん 12px 上げる */
+    --glow-y: calc(50% + 12px + var(--frame-top) / 2 - var(--frame-gap) / 2);
+  }
+  .jv-backdrop[data-sidebar] {
+    --glow-x: calc(320px + var(--frame-gap) + (100% - 320px - var(--frame-gap) * 2) * 0.2);
+  }
+}
+
+.jv-core-size {
+  width: var(--core-size, 320px);
+  height: var(--core-size, 320px);
+  transition:
+    width var(--motion-slow) var(--ease-standard),
+    height var(--motion-slow) var(--ease-standard);
+}
+.jv-core-size[data-compact] {
+  --core-size: 96px;
+}
+
+/*
+ * 球体を浮いて見せる接地の影と反射のハイライトは、球体の大きさの変化に追従させ、はみ出さないよう
+ * canvas に描く（lib/core.ts の groundShadow・sheenHighlight。オーナーの確認 4・6）
+ */
+
+/*
+ * 状態の表示は画面の中で 1 か所（R-D8）。ふだんは球体の下だけ。
+ * 球体が小さいとき（全文を開いた・縦長・高さが低い）だけヘッダーの札を出し、球体の下の文字は隠す
+ */
+.jv-state-badge {
+  display: none;
+}
+[data-compact] .jv-state-badge {
+  display: inline-flex;
+}
+[data-compact] .jv-core-label {
+  display: none;
+}
+@media (max-width: 767px), (max-height: 560px) {
+  .jv-state-badge {
+    display: inline-flex;
+  }
+  .jv-core-label {
+    display: none;
+  }
+}
+
+/*
+ * 会話の一覧の上下をぼかす（前・後の発言が続いていると分かるように）。
+ * スクロールできる続きがある側だけ（ConversationLog が data-fade-top・data-fade-bottom を付ける。オーナーの確認 7）。
+ * 祖先に mask があると内側のガラスのぼかし（backdrop-filter）は何も透けないので、ぼかしのあるガラス（上端に止めた
+ * 自分の発言）が一覧の中にある間は、ConversationLog が上下とも付けない（オーナーの確認 9）
+ */
+.jv-fade[data-fade-top] {
+  mask-image: linear-gradient(to bottom, transparent, #000 48px);
+}
+.jv-fade[data-fade-bottom] {
+  mask-image: linear-gradient(to top, transparent, #000 48px);
+}
+.jv-fade[data-fade-top][data-fade-bottom] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
+}
+/* キーボードで一覧にフォーカスしている間はぼかしを外し、枠を内側に描く（枠が切れないように。R-D12） */
+.jv-fade:focus-visible,
+.jv-fade[data-fade-top][data-fade-bottom]:focus-visible {
+  mask-image: none;
+  outline-offset: -2px;
+}
+
+/* 日本語は文節で改行する（U-14） */
+.jv-phrase {
+  word-break: auto-phrase;
+}
+
+/* コアの周りのリング。考えている間だけ、速く回る輪を重ねる（U-8） */
 @keyframes jv-spin {
   to {
     transform: rotate(360deg);
@@ -21,20 +532,102 @@
 }
 
 .jv-spin-slow,
-.jv-spin-reverse {
+.jv-spin-reverse,
+.jv-spin-fast {
   transform-box: fill-box;
   transform-origin: center;
-  animation: jv-spin 80s linear infinite;
 }
 
-.jv-spin-reverse {
-  animation-duration: 40s;
-  animation-direction: reverse;
+.jv-ring-fast {
+  opacity: 0;
+  transition: opacity var(--motion-slow) var(--ease-standard);
+}
+[data-mode="thinking"] .jv-ring-fast {
+  opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .jv-spin-slow,
+@media (prefers-reduced-motion: no-preference) {
+  .jv-spin-slow {
+    animation: jv-spin 80s linear infinite;
+  }
   .jv-spin-reverse {
-    animation: none;
+    animation: jv-spin 40s linear infinite reverse;
+  }
+  .jv-spin-fast {
+    animation: jv-spin 6s linear infinite;
+  }
+}
+
+/* 動きを減らす設定では、色の切り替えも一瞬にする */
+@media (prefers-reduced-motion: reduce) {
+  [data-state],
+  .jv-core-size,
+  .jv-ring-fast {
+    transition: none;
+  }
+  /* ボタンは浮き沈みの移動をしない（影の変化だけ） */
+  .jv-raise,
+  .jv-raise-ghost,
+  :is(button:hover, button:active) > :is(.jv-raise, .jv-raise-ghost),
+  .jv-raise:is(button):is(:hover, :active) {
+    transform: none;
+  }
+}
+
+/* 上に重ねた自分の発言の後ろの影（オーナーの確認 14）。吹き出しと同じ幅の暗い面の縁をぼかし、
+   下側をやや濃く・広くして、会話の一部ではないと分かるようにする */
+.jv-head-shadow {
+  background-color: rgb(7 11 20 / 0.9);
+  box-shadow:
+    0 0 18px 14px rgb(7 11 20 / 0.9),
+    0 12px 32px 20px rgb(7 11 20 / 0.88);
+}
+
+/* 透明を減らす設定では、ガラスの面を不透明にし、ぼかしを止める（読みやすさを優先） */
+/*
+ * モーダルの後ろの幕。どのモーダル（図の拡大・重ねて開く記録・AI の設定の案内）も同じにする:
+ * 後ろの画面が何かわかる程度に、少し暗くして少しぼかす
+ */
+.jv-scrim,
+.jv-scrim-dialog::backdrop {
+  background-color: rgb(3 6 14 / 0.45);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .jv-scrim,
+  .jv-scrim-dialog::backdrop {
+    background-color: rgb(3 6 14 / 0.8);
+    backdrop-filter: none;
+  }
+  .jv-glass,
+  .jv-glass-flat {
+    background-color: var(--color-panel);
+    backdrop-filter: none;
+  }
+  .jv-head-shadow {
+    background-color: var(--color-ink);
+    box-shadow:
+      0 0 16px 14px var(--color-ink),
+      0 10px 28px 18px var(--color-ink);
+  }
+}
+
+/* 色を強制する設定では、背景の飾りの光を出さない（境目は透明な線が受け持つ） */
+@media (forced-colors: active) {
+  .jv-backdrop::before {
+    display: none;
+  }
+  /* 記録の列の溶ける線は色を強制すると消えるので、ふつうの線にする */
+  .jv-sidebar-column {
+    border-right: 1px solid CanvasText;
+  }
+  /* 上に重ねた発言の影は消えるので、吹き出しの枠で区別する */
+  .jv-head-shadow {
+    display: none;
+  }
+  .jv-head-bubble {
+    border-color: CanvasText;
   }
 }

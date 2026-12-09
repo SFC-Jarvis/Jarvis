@@ -49,16 +49,22 @@ export class OpenClawError extends Error {
 
 type CompletionResponse = { choices?: { message?: { content?: string } }[] };
 
-/** 1 回分の返答を取得する（ストリーミングは担当者が追加する） */
+/**
+ * 1 回分の返答を取得する（ストリーミングは担当者が追加する）。
+ * signal で止められる（画面の「止める」。オーナーの確認 9）。止めたら AbortError を投げる
+ */
 export async function chat(
   messages: ChatMessage[],
   sessionKey: string,
   config: OpenClawConfig,
   fetchFn: typeof fetch = fetch,
   sleep: (ms: number) => Promise<void> = wait,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (config.mock) {
+    signal?.throwIfAborted();
     if (config.mockDelayMs > 0) await sleep(config.mockDelayMs);
+    signal?.throwIfAborted();
     const last = messages.at(-1)?.content ?? '';
     return `（モック）「${last}」を受け取りました`;
   }
@@ -72,6 +78,7 @@ export async function chat(
       'x-openclaw-session-key': sessionKey,
     },
     body: JSON.stringify({ model: 'openclaw/default', messages }),
+    signal,
   });
   if (!res.ok) throw new OpenClawError(`OpenClaw が ${res.status} を返しました`, res.status);
 

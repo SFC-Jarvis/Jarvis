@@ -10,8 +10,9 @@
  *   {"type":"reply","text":"10 時から会議です"}            AI の返答（会話に入れる）
  *   {"type":"speaking","state":"start"}                    読み上げ開始（"end" で終了）
  *   {"type":"error","message":"..."}                       エラー（開発者向けの原因）
- * 画面 → 音声: 録音開始（セッションキー `voice:<会話ID>` を渡す）・録音停止。
+ * 画面 → 音声: 録音開始（セッションキー `voice:<会話ID>` を渡す）・録音停止・録音の取り消し（送らない）。
  * マイクの音声の送信と読み上げの再生は、VoiceClient の実装（Pipecat のクライアントなど）が受け持つ。
+ * 取り消し（cancel）は 2026-12-02 の画面の見直し（R-E9）で足した案。A と決めるまでは案のまま。
  */
 
 export type VoiceEvent =
@@ -25,6 +26,8 @@ export type VoiceClient = {
   start: (sessionKey: string) => Promise<void>;
   /** 録音を止め、話した内容を音声サービスに渡す */
   stop: () => Promise<void>;
+  /** 録音を止め、話した内容を捨てる（音声サービスに渡さない） */
+  cancel: () => Promise<void>;
   /** イベントを受け取る。戻り値の関数で登録を外す */
   onEvent: (listener: (e: VoiceEvent) => void) => () => void;
 };
@@ -97,6 +100,9 @@ export function createMockVoiceClient({
       emit({ type: 'speaking', state: 'start' });
       await sleep(speakMs);
       emit({ type: 'speaking', state: 'end' });
+    },
+    async cancel() {
+      recording = false;
     },
     onEvent(listener) {
       listeners.add(listener);
