@@ -96,7 +96,11 @@ openclaw config set browser.enabled false --strict-json        # ブラウザの
 openclaw config set discovery.mdns.mode off
 openclaw config set plugins.entries.bonjour.enabled false --strict-json
 # AI が 30 分ごとに自分で動く Heartbeat を止める（先回りは JARVIS のコードで行う）
+# OpenClaw 2026.10 まで:
 openclaw config set agents.entries.jarvis.heartbeat.every 0m
+# OpenClaw 2026.11 以降（heartbeat の設定はなく、入れると「Unrecognized key」で拒否される）:
+#   openclaw automations list --all で「Proactive check (jarvis)」などの ID を見て、有効なものをすべて止める
+#   openclaw automations disable <ID>
 
 openclaw gateway restart                                       # browser.enabled を反映する
 openclaw security audit                                        # 0 critical を確認
@@ -106,7 +110,7 @@ openclaw security audit                                        # 0 critical を�
   - 「ホームの〇〇.md を読んで」→ 読めないと答える
   - 「https://example.com を開いて」→ 読み取れないと答える
   - 「図示して」→ 画像のファイルや `[embed]`・`MESSAGE:` ではなく、返事の中の mermaid か表で答える（2026-12-03 に、止める前は `message` の道具で workspace の SVG を送ろうとし、`MESSAGE:webchat,...[embed ...]` の文字が画面に出た。`qwen3.5:9b` では、そのあとも図を workspace のファイルに保存して返事に書かないことがあったので、ファイルを書く道具も止めた）
-- `openclaw automations list --all` で `Heartbeat (jarvis)` が `disabled` になる（`openclaw automations disable` は「system-owned」で拒否されるので、上の設定で止める）
+- `openclaw automations list --all` で `Heartbeat (jarvis)` が `disabled` になる（`openclaw automations disable` は「system-owned」で拒否されるので、上の設定で止める）。2026.11 以降は `Proactive check (jarvis)`（と、onboard の名残の `Proactive check (main)`）が `disabled` になる。`node scripts/openclaw-setup.mjs` が版を見分けて自動で行う（2026-12-09、B の報告で直した）
 - `Memory Dreaming`（毎日 3 時に記憶を整理する）は、INT-6-2（記憶）で使うかを決めるまで残す
 
 **`openclaw security audit` の結果**（2026-12-02・OpenClaw 2026.10.10・`ollama/qwen3.5:9b`）
