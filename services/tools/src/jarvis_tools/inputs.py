@@ -3,6 +3,7 @@
 AI の書き間違いを、保存する前にここで止める。メッセージは AI が読んで言い直せる日本語にする。
 """
 
+import calendar
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, tzinfo
@@ -34,13 +35,30 @@ class NewEvent:
     notes: str
 
 
+def _no_such_date(value: str, name: str) -> str:
+    """形は合っているがない日付（2026-02-30 など）の説明。何月が何日までかをコードで計算して書く。
+
+    AI が「2 月は 29 日まで（平年）」のように誤って説明したため（QA-5-1 の T9）
+    """
+    year, month = int(value[:4]), int(value[5:7])
+    if not 1 <= month <= 12:
+        return (
+            f"{name}: {value} という日付はありません。月は 1〜12 にしてください（YYYY-MM-DD の形）"
+        )
+    last = calendar.monthrange(year, month)[1]
+    return (
+        f"{name}: {value} という日付はありません。{year} 年 {month} 月は {last} 日までです"
+        "（YYYY-MM-DD の形で、ある日付を渡してください）"
+    )
+
+
 def parse_date(value: str, name: str) -> date:
     """YYYY-MM-DD の日付を確かめて返す。"""
-    try:
-        if _DATE.fullmatch(value):
+    if _DATE.fullmatch(value):
+        try:
             return date.fromisoformat(value)
-    except ValueError:
-        pass
+        except ValueError:
+            raise InvalidArgumentError(_no_such_date(value, name)) from None
     raise InvalidArgumentError(
         f"{name} は YYYY-MM-DD の形にしてください（例: 2026-12-05）。受け取った値: {value!r}"
     )

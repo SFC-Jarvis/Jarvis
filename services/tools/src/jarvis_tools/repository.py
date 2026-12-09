@@ -31,10 +31,36 @@ LIST_LIMIT = 50
 _TASK_STATUSES = {"open", "done", "all"}
 
 
+def _title_filter(title_contains: str, where: list[str], params: list[object]) -> None:
+    """名前の一部で絞る条件を足す。
+
+    空白（半角・全角）の有無は無視し、% と _ はそのままの文字として扱う。
+
+    AI が「QA用」を「QA 用」のように書き換えて渡しても見つかるようにする（QA-5-1 の T3）
+    """
+    needle = _strip_spaces(title_contains)
+    escaped = needle.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    where.append("replace(replace(title, ' ', ''), ?, '') LIKE ? ESCAPE '!'")
+    params += [_FULL_SPACE, f"%{escaped}%"]
+
+
+_FULL_SPACE = "　"
+
+
+def _strip_spaces(text: str) -> str:
+    return text.replace(" ", "").replace(_FULL_SPACE, "")
+
+
 def list_tasks(
-    conn: sqlite3.Connection, status: str = "open", due_on_or_before: str | None = None
+    conn: sqlite3.Connection,
+    status: str = "open",
+    due_on_or_before: str | None = None,
+    title_contains: str | None = None,
 ) -> TaskList:
-    """タスクの一覧。期限の近い順で、期限なしは最後。最大 50 件。"""
+    """タスクの一覧。期限の近い順で、期限なしは最後。最大 50 件。
+
+    title_contains で名前の一部で絞れる（空白の有無は無視する）。
+    """
     if status not in _TASK_STATUSES:
         raise InvalidArgumentError("status は open・done・all のどれかにしてください")
     where: list[str] = []
@@ -46,6 +72,8 @@ def list_tasks(
         parse_date(due_on_or_before, "due_on_or_before")
         where.append("due_date IS NOT NULL AND due_date <= ?")
         params.append(due_on_or_before)
+    if title_contains:
+        _title_filter(title_contains, where, params)
     sql = "SELECT * FROM tasks"
     if where:
         sql += " WHERE " + " AND ".join(where)
@@ -63,19 +91,31 @@ def list_events(
     today: date,
     from_date: str | None = None,
     to_date: str | None = None,
+    title_contains: str | None = None,
 ) -> EventList:
-    """予定の一覧。日付を省略すると今日だけ。始まりの早い順（終日の予定が先）。最大 50 件。"""
-    start = parse_date(from_date, "from_date") if from_date is not None else today
-    end = parse_date(to_date, "to_date") if to_date is not None else start
-    if end < start:
-        raise InvalidArgumentError(
-            "終わりの日（to_date）は始まりの日（from_date）以降にしてください"
-        )
-    rows = conn.execute(
-        "SELECT * FROM events WHERE substr(start_at, 1, 10) BETWEEN ? AND ?"
-        " ORDER BY start_at, id LIMIT ?",
-        (start.isoformat(), end.isoformat(), LIST_LIMIT + 1),
-    ).fetchall()
+    """予定の一覧。日付を省略すると今日だけ。始まりの早い順（終日の予定が先）。最大 50 件。
+
+    title_contains で名前の一部で絞れる。そのとき日付を両方省略すると、全期間から探す
+    （名前で言われた予定が今日の範囲の外にあって見つからなかったため。QA-5-1 の T8）
+    """
+    where: list[str] = []
+    params: list[object] = []
+    if not (title_contains and from_date is None and to_date is None):
+        start = parse_date(from_date, "from_date") if from_date is not None else today
+        end = parse_date(to_date, "to_date") if to_date is not None else start
+        if end < start:
+            raise InvalidArgumentError(
+                "終わりの日（to_date）は始まりの日（from_date）以降にしてください"
+            )
+        where.append("substr(start_at, 1, 10) BETWEEN ? AND ?")
+        params += [start.isoformat(), end.isoformat()]
+    if title_contains:
+        _title_filter(title_contains, where, params)
+    sql = "SELECT * FROM events"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    params.append(LIST_LIMIT + 1)
+    rows = conn.execute(sql + " ORDER BY start_at, id LIMIT ?", params).fetchall()
     items = [Event(**{**dict(r), "all_day": bool(r["all_day"])}) for r in rows[:LIST_LIMIT]]
     return EventList(items=items, truncated=len(rows) > LIST_LIMIT)
 

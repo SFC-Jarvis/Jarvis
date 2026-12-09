@@ -76,35 +76,58 @@ def create_mcp(
     def list_tasks(
         status: Literal["open", "done", "all"] = "open",
         due_on_or_before: str | None = None,
+        title_contains: str | None = None,
     ) -> TaskList:
         """利用者のタスク（やること・課題・締切のある作業）の一覧を返す。
 
         いつ使うか: 「やることは？」「今週の締切は？」と聞かれたとき。完了・削除の前に、
-        名前で言われたタスクの ID を調べるとき。
+        名前で言われたタスクの ID を調べるとき（title_contains を使う）。
         引数:
         - status: open（未完了・既定）／ done（完了済み）／ all（両方）
         - due_on_or_before: この日までに期限が来るタスクだけにする。YYYY-MM-DD の形
           （例: 2026-12-05）。「今週」「明日」などは、今日の日付から実際の日付に直してから渡す
-        返すもの: 期限の近い順（期限なしは最後）。50 件より多いときは truncated が true
+        - title_contains: 名前の一部（例: 「レポート」）。利用者の言葉のまま渡す。
+          空白の有無は無視する
+        返すもの: 期限の近い順（期限なしは最後）。due_weekday は締切の曜日（返事に曜日を書くときは
+        これを使い、自分で計算しない）。50 件より多いときは truncated が true
         """
         with open_db() as conn:
-            return repository.list_tasks(conn, status=status, due_on_or_before=due_on_or_before)
+            return repository.list_tasks(
+                conn,
+                status=status,
+                due_on_or_before=due_on_or_before,
+                title_contains=title_contains,
+            )
 
     @mcp.tool
-    def list_events(from_date: str | None = None, to_date: str | None = None) -> EventList:
+    def list_events(
+        from_date: str | None = None,
+        to_date: str | None = None,
+        title_contains: str | None = None,
+    ) -> EventList:
         """利用者の予定（授業・バイト・部活・約束など、時間の決まったもの）の一覧を返す。
 
         いつ使うか: 「今日の予定は？」「明日空いてる？」と聞かれたとき。完了・削除の前に、
-        名前で言われた予定の ID を調べるとき。
+        名前で言われた予定の ID を調べるとき（title_contains を使い、日付は省略する）。
         引数:
         - from_date: この日から（YYYY-MM-DD）。省略すると今日
         - to_date: この日まで（YYYY-MM-DD）。省略すると from_date と同じ日だけ
           「明日」「来週の金曜」などは、今日の日付から実際の日付に直してから渡す
+        - title_contains: 名前の一部（例: 「バイト」）。利用者の言葉のまま渡す。
+          空白の有無は無視する。
+          日付を両方省略すると、全期間から探す
         返すもの: 始まりの早い順（終日の予定が先）。start_at は終日なら YYYY-MM-DD、
-        それ以外は時差付きの時刻。50 件より多いときは truncated が true
+        それ以外は時差付きの時刻。weekday は始まりの日の曜日（返事に曜日を書くときはこれを使い、
+        自分で計算しない）。50 件より多いときは truncated が true
         """
         with open_db() as conn:
-            return repository.list_events(conn, today=today(), from_date=from_date, to_date=to_date)
+            return repository.list_events(
+                conn,
+                today=today(),
+                from_date=from_date,
+                to_date=to_date,
+                title_contains=title_contains,
+            )
 
     @mcp.tool
     def add_task(title: str, due_date: str | None = None, notes: str = "") -> TaskChange:

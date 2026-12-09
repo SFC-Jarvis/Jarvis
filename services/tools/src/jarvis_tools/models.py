@@ -1,11 +1,19 @@
 """タスク・予定のデータの形（docs/ARCHITECTURE.md「データ設計・ツール仕様」）。"""
 
+from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 TaskStatus = Literal["open", "done"]
 EventStatus = Literal["scheduled", "done"]
+
+_WEEKDAYS = "月火水木金土日"
+
+
+def _weekday(iso: str) -> str:
+    """YYYY-MM-DD（または時刻付き）の先頭の日付の曜日（月〜日）。"""
+    return _WEEKDAYS[date.fromisoformat(iso[:10]).weekday()]
 
 
 class Task(BaseModel):
@@ -17,6 +25,12 @@ class Task(BaseModel):
     created_at: str
     updated_at: str
     completed_at: str | None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def due_weekday(self) -> str | None:
+        """締切の曜日（月〜日）。AI が曜日を自分で計算して誤るので、データに入れて渡す（QA-5-1）"""
+        return _weekday(self.due_date) if self.due_date else None
 
 
 class Event(BaseModel):
@@ -31,6 +45,12 @@ class Event(BaseModel):
     created_at: str
     updated_at: str
     completed_at: str | None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def weekday(self) -> str:
+        """始まりの日の曜日（月〜日。QA-5-1）"""
+        return _weekday(self.start_at)
 
 
 class TaskList(BaseModel):
