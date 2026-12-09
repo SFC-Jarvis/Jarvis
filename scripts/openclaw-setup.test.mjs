@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildPatch, geminiKeyNotice, planSettings, runSetup } from './openclaw-setup.mjs';
+import {
+  buildPatch,
+  geminiKeyNotice,
+  hasLegacyHeartbeat,
+  planProactive,
+  planSettings,
+  runSetup,
+} from './openclaw-setup.mjs';
 
 /** 手順 6・7 をすべて入れ終えた状態の設定 */
 const DONE = {
@@ -225,12 +232,23 @@ test('変更の一覧から、1 回で書き込む patch を作る', () => {
 });
 
 /** openclaw コマンドの代わり。呼ばれた内容を記録する */
-function fakeOpenclaw(config, { installed = true } = {}) {
+function fakeOpenclaw(
+  config,
+  { installed = true, version = '2026.10.10', jobs = undefined, rejectHeartbeat = false } = {},
+) {
   const calls = [];
   const run = (cmd, args, input) => {
     calls.push({ cmd, args, input });
     if (!installed) throw new Error('openclaw: command not found');
-    if (args[0] === '--version') return 'OpenClaw 2026.10.10\n';
+    if (args[0] === '--version') return `OpenClaw ${version} (abc1234)\n`;
+    if (args[0] === 'automations' && args[1] === 'list') {
+      if (jobs === undefined) throw new Error('unknown command');
+      return JSON.stringify({ jobs });
+    }
+    // 2026.11 以降の OpenClaw は heartbeat のキーを拒否し、patch 全体が失敗する
+    if (args[1] === 'patch' && rejectHeartbeat && input.includes('"heartbeat"')) {
+      throw new Error('agents.entries.jarvis: Unrecognized key: "heartbeat"');
+    }
     if (args[0] === 'config' && args[1] === 'get') {
       const v = config[args[2]];
       if (v === undefined) throw new Error('unset');
@@ -309,4 +327,104 @@ test('--check のときは、変更の一覧を出すだけで書き込まない
 test('Gemini のキーが平文のままなら、OS の保管庫に移すよう知らせる', () => {
   assert.match(geminiKeyNotice(true), /node scripts\/gemini-key\.mjs migrate/);
   assert.equal(geminiKeyNotice(false), null);
+});
+
+// OpenClaw 2026.11 以降は Heartbeat の設定がなくなり、「Proactive check」という普通の自動実行になった（B の報告・PR #33）
+const proactive = (agent, enabled = true) => ({
+  id: `id-${agent}`,
+  name: `Proactive check (${agent})`,
+  enabled,
+});
+const NEW_DONE = {
+  ...DONE,
+  agents: {
+    entries: {
+      jarvis: { ...DONE.agents.entries.jarvis, heartbeat: undefined },
+    },
+  },
+};
+
+test('版の番号から、Heartbeat の設定がある古い OpenClaw かを決める', () => {
+  assert.equal(hasLegacyHeartbeat('OpenClaw 2026.10.10 (7dc3350)'), true);
+  assert.equal(hasLegacyHeartbeat('OpenClaw 2026.10.35 (abc)'), true);
+  assert.equal(hasLegacyHeartbeat('OpenClaw 2026.11.13 (abc)'), false);
+  assert.equal(hasLegacyHeartbeat('OpenClaw 2026.12.6 (abc)'), false);
+  assert.equal(hasLegacyHeartbeat('OpenClaw 2027.1.1 (abc)'), false);
+});
+
+test('自動実行の一覧に Proactive check があれば、版の番号によらず新しい OpenClaw として扱う', () => {
+  assert.equal(hasLegacyHeartbeat('OpenClaw 2026.10.10', [proactive('jarvis')]), false);
+  assert.equal(
+    hasLegacyHeartbeat('OpenClaw 2026.12.6', [
+      { id: 'h', name: 'Heartbeat (jarvis)', enabled: true },
+    ]),
+    true,
+  );
+});
+
+test('新しい OpenClaw では、Heartbeat の設定を入れない', () => {
+  const plan = planSettings(FRESH, { legacyHeartbeat: false });
+  assert.equal(
+    plan.changes.some((c) => c.path.includes('heartbeat')),
+    false,
+  );
+  assert.ok(plan.changes.some((c) => c.path === 'agents.entries.jarvis.thinkingDefault'));
+});
+
+test('有効な Proactive check は、どのエージェントのものも止める（止めてあるもの・ほかの自動実行はそのまま）', () => {
+  const jobs = [
+    proactive('jarvis'),
+    proactive('main'),
+    proactive('old', false),
+    { id: 'm', name: 'Memory Dreaming Promotion', enabled: true },
+  ];
+  assert.deepEqual(
+    planProactive(jobs).map((j) => j.id),
+    ['id-jarvis', 'id-main'],
+  );
+});
+
+test('OpenClaw 2026.11.13 では、heartbeat なしで設定を入れ、Proactive check を止める', () => {
+  const { run, calls } = fakeOpenclaw(FRESH, {
+    version: '2026.11.13',
+    jobs: [proactive('jarvis'), proactive('main')],
+    rejectHeartbeat: true,
+  });
+  const r = runSetup({ run, installPersona: noPersona });
+  const patch = calls.find((c) => c.args[1] === 'patch');
+  assert.equal(patch.input.includes('heartbeat'), false);
+  assert.equal(JSON.parse(patch.input).tools.exec.mode, 'deny');
+  const disabled = calls.filter((c) => c.args[0] === 'automations' && c.args[1] === 'disable');
+  assert.deepEqual(
+    disabled.map((c) => c.args[2]),
+    ['id-jarvis', 'id-main'],
+  );
+  assert.deepEqual(r.disabledJobs, ['Proactive check (jarvis)', 'Proactive check (main)']);
+});
+
+test('Proactive check を止め終えていれば、何も書き込まない', () => {
+  const { run, calls } = fakeOpenclaw(NEW_DONE, {
+    version: '2026.11.13',
+    jobs: [proactive('jarvis', false)],
+  });
+  const r = runSetup({ run, installPersona: noPersona });
+  assert.equal(
+    calls.some((c) => c.args[1] === 'patch' || c.args[1] === 'disable'),
+    false,
+  );
+  assert.deepEqual(r.changes, []);
+  assert.deepEqual(r.disabledJobs, []);
+});
+
+test('--check のときは、止める Proactive check を一覧に出すだけで止めない', () => {
+  const { run, calls } = fakeOpenclaw(NEW_DONE, {
+    version: '2026.11.13',
+    jobs: [proactive('jarvis')],
+  });
+  const r = runSetup({ run, check: true, installPersona: noPersona });
+  assert.equal(
+    calls.some((c) => c.args[1] === 'disable'),
+    false,
+  );
+  assert.deepEqual(r.disabledJobs, ['Proactive check (jarvis)']);
 });

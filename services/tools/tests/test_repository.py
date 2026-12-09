@@ -118,3 +118,54 @@ def test_終わりの日が始まりの日より前ならエラーにする(conn
 def test_知らないstatusはエラーにする(conn: sqlite3.Connection) -> None:
     with pytest.raises(InvalidArgumentError, match="status"):
         list_tasks(conn, status="later")
+
+
+# QA-5-1（B の確認表）で見つかった問題への対応（2026-12-09）
+
+
+def test_タスクと予定に曜日が付く(conn: sqlite3.Connection) -> None:
+    # AI が曜日を自分で計算して誤るので（T1・T2）、データに曜日を入れて渡す
+    add_task(conn, "レポート", "2026-12-15")
+    add_task(conn, "いつか")
+    add_event(conn, "学園祭", "2026-12-04", all_day=True)
+    add_event(conn, "授業", "2026-12-04T10:40:00+09:00")
+    tasks = list_tasks(conn).items
+    assert [t.due_weekday for t in tasks] == ["火", None]
+    events = list_events(conn, today=TODAY, from_date="2026-12-04").items
+    assert [e.weekday for e in events] == ["金", "金"]
+
+
+def test_名前の一部でタスクを探せて空白の有無は無視する(conn: sqlite3.Connection) -> None:
+    # AI が「QA用」を「QA 用」と書き換えても見つかるようにする（T3）
+    add_task(conn, "QA用レポート課題", "2026-12-15")
+    add_task(conn, "買い物")
+    found = list_tasks(conn, title_contains="QA 用 レポート").items
+    assert [t.title for t in found] == ["QA用レポート課題"]
+    assert [t.title for t in list_tasks(conn, title_contains="qa用").items] == ["QA用レポート課題"]
+
+
+def test_名前で予定を探すときは日付を省略すると全期間から探す(conn: sqlite3.Connection) -> None:
+    # 12/18 の予定が「今日だけ」の範囲から外れて見つからなかった（T8）
+    add_event(conn, "QA用バイト", "2026-12-18T18:00:00+09:00")
+    add_event(conn, "授業", "2026-12-02T10:40:00+09:00")
+    found = list_events(conn, today=TODAY, title_contains="QA 用バイト").items
+    assert [e.title for e in found] == ["QA用バイト"]
+    # 日付を渡せば、その範囲の中から探す
+    assert (
+        list_events(conn, today=TODAY, from_date="2026-12-02", title_contains="バイト").items == []
+    )
+
+
+def test_名前の検索で記号はそのままの文字として扱う(conn: sqlite3.Connection) -> None:
+    add_task(conn, "100%の力")
+    add_task(conn, "1000の力")
+    assert [t.title for t in list_tasks(conn, title_contains="100%").items] == ["100%の力"]
+    assert [t.title for t in list_tasks(conn, title_contains="_").items] == []
+
+
+def test_形は合っているがない日付は何月が何日までかを伝える(conn: sqlite3.Connection) -> None:
+    # AI が「2 月は 29 日まで（平年）」と誤って説明した（T9）
+    with pytest.raises(
+        InvalidArgumentError, match=r"2026-02-30 という日付はありません.*2026 年 2 月は 28 日まで"
+    ):
+        list_tasks(conn, due_on_or_before="2026-02-30")

@@ -69,3 +69,13 @@ def test_dbがまだなくても空の一覧を返す(tmp_path: Path) -> None:
 def test_日付の形が違うとinvalid_argumentのエラーになる(tmp_path: Path) -> None:
     with pytest.raises(ToolError, match=r"^invalid_argument: "):
         call(tmp_path / "jarvis.db", "list_tasks", {"due_on_or_before": "12月5日"})
+
+
+def test_list_eventsとlist_tasksは名前の一部で探せる(tmp_path: Path) -> None:
+    db = tmp_path / "jarvis.db"
+    seed_one(db)
+    events = call(db, "list_events", {"title_contains": "授業"})
+    assert [e["title"] for e in events["items"]] == ["授業"]
+    assert events["items"][0]["weekday"] == "水"
+    tasks = call(db, "list_tasks", {"title_contains": "レポート"})
+    assert tasks["items"][0]["due_weekday"] == "土"
