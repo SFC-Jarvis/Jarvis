@@ -323,3 +323,15 @@ test('完了の数のすぐ後ろの括弧に、未確定の内訳だけを出�
   );
   assert.match(html, /残り: 部分 1・作業中 0・未完了 0/);
 });
+
+test('読み込みが表示のコードも返したら、そのコードでページを作る（main のコードを使うとき）', async () => {
+  const load = async () => ({
+    progress: progress(),
+    renderPage: () => 'main の表示',
+    sha: 'a'.repeat(40),
+  });
+  await withServer({ load }, async (base) => {
+    const res = await fetch(`${base}/`);
+    assert.equal(await res.text(), 'main の表示');
+  });
+});

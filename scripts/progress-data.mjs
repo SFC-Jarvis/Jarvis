@@ -115,8 +115,17 @@ function withPrStatus(mainTasks, prs) {
     else if (doneInPrs.length) status = 'pr';
     else if (t.partial || partialInPrs.length) status = 'partial';
     else if (mentionedInPrs.length) status = 'working';
-    return { ...t, ...prDeps(t, prs), status, doneInPrs, partialInPrs, mentionedInPrs };
+    const remaining = t.done ? t.remaining : prRemaining(t, prs);
+    return { ...t, ...prDeps(t, prs), remaining, status, doneInPrs, partialInPrs, mentionedInPrs };
   });
+}
+
+// 「残り:」は /done で PR の中で書き換えることが多いので、PR で [~] にして残りを書いていればそちらを使う
+function prRemaining(t, prs) {
+  const fromPr = prs
+    .flatMap((pr) => pr.tasks.filter((x) => x.id === t.id))
+    .find((x) => x.partial && x.remaining);
+  return fromPr ? fromPr.remaining : t.remaining;
 }
 
 // 「前提:」は未マージの PR で書き足されることが多いので、PR の先頭のタスクに前提があればそちらを使う

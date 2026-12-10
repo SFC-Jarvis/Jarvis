@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // 進捗ページのサーバー（依存なし）。製品の画面（apps/web）とは別のポートで動く開発用の道具。
+// ページはいつも最新の origin/main のコードで作る（progress-main-code.mjs）。手元のブランチを切り替えても、
+// main が新しくなっても、起動し直さなくてよい。
 //   node scripts/progress-server.mjs   → http://127.0.0.1:3100（JARVIS_PROGRESS_PORT で変更）
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { collectProgress } from './progress-data.mjs';
+import { createMainCodeLoader } from './progress-main-code.mjs';
 import { renderError, renderPage } from './progress-page.mjs';
 
 export const LISTEN_HOST = '127.0.0.1';
@@ -42,7 +44,7 @@ function cachedLoader(load, ttlMs) {
   };
 }
 
-export function createProgressServer({ load = collectProgress, ttlMs = 60_000 } = {}) {
+export function createProgressServer({ load = createMainCodeLoader(), ttlMs = 60_000 } = {}) {
   const getProgress = cachedLoader(load, ttlMs);
   return createServer(async (req, res) => {
     // 別のサイトから DNS を使って入り込まれないように、Host を確かめる
@@ -52,8 +54,12 @@ export function createProgressServer({ load = collectProgress, ttlMs = 60_000 } 
     if (url.pathname === '/health') return send(res, 200, 'ok');
     if (url.pathname !== '/') return send(res, 404, 'Not Found');
     try {
-      const progress = await getProgress(url.searchParams.has('refresh'));
-      return send(res, 200, renderPage(progress), 'text/html; charset=utf-8');
+      const loaded = await getProgress(url.searchParams.has('refresh'));
+      // main のコードで読んだときは、同じコミットの表示のコードを使う（データと表示の版をそろえる）
+      const { progress, render } = loaded?.renderPage
+        ? { progress: loaded.progress, render: loaded.renderPage }
+        : { progress: loaded, render: renderPage };
+      return send(res, 200, render(progress), 'text/html; charset=utf-8');
     } catch (e) {
       console.error('進捗の取得に失敗:', e instanceof Error ? e.message : e);
       const html = renderError(
