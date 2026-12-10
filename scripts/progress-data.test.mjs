@@ -424,3 +424,34 @@ test('main [ ] で、未マージの PR で [~] かつ前提がほかの人の�
   ]);
   assert.equal(t.status, 'waiting');
 });
+
+test('未マージの PR で書き換えた「残り:」を、main の文より優先して出す', () => {
+  const main = [task('QA-5-1', { partial: true, remaining: '直してからやり直す' })];
+  const [t] = mergeTaskStatus(main, [
+    pr(47, [task('QA-5-1', { partial: true, remaining: 'B が確認表をやり直す' })]),
+  ]);
+  assert.equal(t.remaining, 'B が確認表をやり直す');
+});
+
+test('main [ ] で、未マージの PR で [~] にしたときも、その PR の「残り:」を出す', () => {
+  const [t] = mergeTaskStatus(
+    [task('DT-6-1')],
+    [pr(9, [task('DT-6-1', { partial: true, remaining: '画面との結合の確認' })])],
+  );
+  assert.equal(t.status, 'partial');
+  assert.equal(t.remaining, '画面との結合の確認');
+});
+
+test('PR に「残り:」がなければ main の「残り:」のまま', () => {
+  const main = [task('QA-5-2', { partial: true, remaining: 'A の確認' })];
+  const [t] = mergeTaskStatus(main, [pr(3, [task('QA-5-2', { partial: true, remaining: '' })])]);
+  assert.equal(t.remaining, 'A の確認');
+});
+
+test('main で完了したタスクには、PR の「残り:」を出さない', () => {
+  const main = [task('X-1', { done: true, remaining: '' })];
+  const [t] = mergeTaskStatus(main, [
+    pr(3, [task('X-1', { partial: true, remaining: '古い残り' })]),
+  ]);
+  assert.equal(t.remaining, '');
+});

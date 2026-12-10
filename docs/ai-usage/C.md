@@ -225,6 +225,12 @@ JARVIS の開発で C が Claude に出した重要な指示と、その結果�
 - 指示: レビューが要るすべての PR の説明を短くし、PR #40 では手順書を説明から読めるようにする。/done のひな形も直し、A の PR も同じ形にする。未コミットの変更が 9 件ある理由を調べて解消する
 - 結果: 説明を「これは何・見てほしいこと・試し方」と折りたたみの作業用メモにし、#31〜#33・#40 を直した。ひな形は単独の PR #44 にし、失敗していた `gh pr edit` を `gh api` に替えた。9 件は実行の権限の違いで、画像に付けてしまった権限は外した。Windows の git だけ権限を無視する設定を入れ、WSL の git は今までどおりにした（PR #40・#44）
 
+#### 12/10　進捗ページをいつも最新の main で作る（Claude Code・Windows PC）
+> can the progress page reflect the current branch's task state, as how 3000 handles live view? ideally, i want 3100 to always reflect the latest main, and the task state should be pushed to main once a member finishes a task (not as a pr and keeping the pr as a draft for /ship and review).
+>
+> 【自動翻訳・原文は英語】3000 番のように、進捗ページも今のブランチのタスクの状態をそのまま映せない？ できれば 3100 はいつも最新の main を映し、メンバーがタスクを終えたら、その状態を（PR ではなく）main に入れたい。PR は /ship とレビューのために Draft のまま残す
+- 結果: main のルールは PR 経由のみで、管理者も PR を通すときしか迂回できないので、直接は入れられないと確かめた。進捗ページはもともと Draft の PR の [x] をタスクごとに重ねて数えていたので、完了はマージ前でも出ると説明した（タスクごとに PR を分けても途中の状態にはならない）。表示が古かった原因はサーバーが起動時のコードを使い続けていたことなので、ページを開くたびに origin/main の scripts を取り出して読み込み直す形にし、PR で書き換えた「残り:」も出すようにした（PR #49）
+
 ### 5. 計画の変更・チーム運営
 
 #### 10/28　第2回を環境構築の発表にする（Claude アプリ）
