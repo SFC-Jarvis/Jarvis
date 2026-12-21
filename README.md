@@ -27,7 +27,7 @@
 
 最後は共通で次の 2 つ:
 ```bash
-./scripts/setup.sh          # メンバー ID（A/B/C）を聞かれる。担当が未定なら、先に 1. のページを読んで相談して決める
+./scripts/setup.sh          # メンバー ID（A/B/C）と名前を聞かれる。担当が未定なら、先に 1. のページを読んで相談して決める
 ./scripts/dev.sh --mock     # ブラウザで http://localhost:3000 が開けば OK
 ```
 
