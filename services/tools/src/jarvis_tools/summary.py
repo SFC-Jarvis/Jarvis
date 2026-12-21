@@ -5,7 +5,8 @@
 
 from datetime import date, datetime
 
-from jarvis_tools.models import Event, Task
+from jarvis_tools.models import Event, RecurringEvent, Task
+from jarvis_tools.profile import load_profile
 
 
 def _day(d: date) -> str:
@@ -107,3 +108,23 @@ def memory_saved(text: str) -> str:
 
 def memory_forgotten(text: str) -> str:
     return f"「{_memo(text)}」を忘れました"
+
+
+# --- 毎週の繰り返しの予定と欠席（DT-6-4）---
+
+
+def _weekly(weekday: str, start_time: str, end_time: str) -> str:
+    return f"{weekday}曜 {start_time}〜{end_time}"
+
+
+def add_recurring_text(title: str, weekday: str, start_time: str, end_time: str, kind: str) -> str:
+    label = load_profile().event_kind_label(kind)
+    return f"毎週の予定「{title}」（{_weekly(weekday, start_time, end_time)}・{label}）を追加"
+
+
+def delete_recurring_text(r: RecurringEvent) -> str:
+    return f"毎週の予定「{r.title}」（{_weekly(r.weekday, r.start_time, r.end_time)}）を削除"
+
+
+def absence_text(title: str, day: date) -> str:
+    return f"「{title}」（{_day(day)}）を欠席として記録"

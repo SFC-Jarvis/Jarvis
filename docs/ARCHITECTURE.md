@@ -57,7 +57,7 @@ DT-6-1 で実装した（`services/tools/src/jarvis_tools/approvals.py`）:
 
 ## データ設計・ツール仕様
 DT-3-1 の仕様案（2026-11-05・全員で確認中）。実装は DT-4-1・DT-5-1（MCP）、DT-5-2（画面用 HTTP API）、DT-6-1（承認）。
-記憶（INT-6-2）は版 2 として加えた。毎週の繰り返しの予定とプロフィール「多忙な大学生」（予定の種類・逆算の雛形）は DT-6-4 で版 3 として加える。作業計画のツール（DT-7-2）はそれを使う。
+記憶（INT-6-2）は版 2 として加えた。毎週の繰り返しの予定とプロフィール「多忙な大学生」（予定の種類・逆算の雛形）は DT-6-4 で版 3 として加えた。作業計画のツール（DT-7-2）はそれを使う。
 
 ### 決めごと
 | 項目 | 決めたこと | 理由 |
@@ -127,7 +127,28 @@ CREATE TABLE memories (
   text       TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 500),
   created_at TEXT NOT NULL
 );
+
+-- 版 3: 毎週の繰り返しの予定・欠席・作業の種類（DT-6-4）。種類の一覧はプロフィールと同じ
+CREATE TABLE recurring_events (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL,         -- 1〜100 文字
+  kind TEXT NOT NULL DEFAULT 'other',                  -- class・part_time・internship・club・circle・other
+  weekday INTEGER NOT NULL,                            -- 0 が月曜
+  start_time TEXT NOT NULL, end_time TEXT NOT NULL,    -- HH:MM。end_time > start_time（日をまたがない）
+  location TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
+  starts_on TEXT, ends_on TEXT,                        -- 期間（学期など。なければずっと）
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE recurring_absences (                      -- 欠席した回
+  id INTEGER PRIMARY KEY,
+  recurring_event_id INTEGER NOT NULL REFERENCES recurring_events (id) ON DELETE CASCADE,
+  date TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE (recurring_event_id, date)
+);
+ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'other';   -- report・exam・assignment など
+ALTER TABLE tasks ADD COLUMN effort_minutes INTEGER;               -- 15〜1440。なければ雛形の標準
+ALTER TABLE events ADD COLUMN task_id INTEGER REFERENCES tasks (id) ON DELETE SET NULL;
+-- pending_actions は作り直して、action に add_recurring_event・delete_recurring_event・record_absence を足す
 ```
+- 毎週の予定は、`list_events`（今日の予定を含む）でその日の時刻に展開して出す。展開した回は `id` が `null` で、`recurring_event_id`・`kind`・`absent`（欠席を記録した回）を持つ。名前で探して日付を省いたときは、この先 7 日分を出す
 - 時刻の列は、アプリが ISO 8601（時差付き）で入れる。SQLite の `CHECK` では形までは確かめない（入口の Pydantic で確かめる）
 - `end_at >= start_at` の比較は、どちらも同じ時差で保存する前提（アプリが PC のタイムゾーンにそろえて入れる）
 
@@ -135,7 +156,7 @@ CREATE TABLE memories (
 | ツール | 引数 | 返すもの | 種類 |
 |---|---|---|---|
 | `list_tasks` | `status`: `open`（既定）/ `done` / `all`、`due_on_or_before`: 日付（省略可）、`title_contains`: 名前の一部（省略可。空白の有無は無視） | タスクの一覧（期限の近い順、期限なしは最後）。各項目に締切の曜日 `due_weekday` | 読む |
-| `add_task` | `title`、`due_date`（省略可）、`notes`（省略可） | 変更の結果（下） | 変える |
+| `add_task` | `title`、`due_date`（省略可）、`notes`（省略可）、`kind`（作業の種類。既定 `other`）・`effort_minutes`（省略可。DT-6-4） | 変更の結果（下） | 変える |
 | `complete_task` | `task_id` | 変更の結果 | 変える |
 | `delete_task` | `task_id` | 変更の結果 | 変える |
 | `list_events` | `from_date`・`to_date`: 日付（省略すると今日だけ）、`title_contains`: 名前の一部（省略可。日付を両方省くと全期間から探す） | 予定の一覧（始まりの早い順）。各項目に始まりの曜日 `weekday` | 読む |
@@ -144,6 +165,10 @@ CREATE TABLE memories (
 | `delete_event` | `event_id` | 変更の結果 | 変える |
 | `get_today` | なし | 今日の日付・曜日と、この先 14 日の早見表（「明日」「今週の金曜」「来週の月曜」などの呼び方つき。週は月曜始まり）。AI は曜日の計算を間違えやすいため（INT-5-1 の評価） | 読む |
 | `get_brief` | なし | 今日の予定・今日までのタスク・期限切れのタスク（DT-6-2 で A が作る） | 読む |
+| `list_recurring_events` | `title_contains`（省略可） | 毎週の予定の一覧（曜日・始まりの順） | 読む（DT-6-4） |
+| `add_recurring_event` | `title`・`weekday`（月〜日）・`start_time`・`end_time`（HH:MM）・`kind`・`location`・`notes`・`starts_on`・`ends_on` | 承認待ち | 変える（DT-6-4） |
+| `delete_recurring_event` | `recurring_event_id` | 承認待ち（欠席の記録も消える） | 変える（DT-6-4） |
+| `record_absence` | `recurring_event_id`・`date`（その予定の曜日の日） | 承認待ち | 変える（DT-6-4） |
 | `remember` | `text`（1〜500 文字） | 変更の結果（`status` はいつも `done`。**承認なしですぐ保存する**） | 覚える（INT-6-2） |
 | `recall` | `query`: 探す言葉（空白で区切ると、どれかに近いもの。省くと最近の 20 件） | メモの一覧（当たりの多い順） | 読む（INT-6-2） |
 | `forget` | `memory_id` | 変更の結果（消したメモ） | 消す（INT-6-2） |
@@ -208,12 +233,12 @@ DT-5-3 の仕様（2026-12-08・Sota が確認済み）。データは DT-6-4、
 ### 入力
 | 入力 | 中身 | どこから |
 |---|---|---|
-| タスク | `id`・`title`・`due_date`・`kind`（作業の種類）・`effort_minutes`（作業の大きさ。なければ雛形の標準） | `tasks`（版 2 で `kind`・`effort_minutes` を足す） |
-| 作業ブロック | 計画で入れた作業の時間。`task_id` 付きの予定。完了にしたか（`status`）も見る | `events`（版 2 で `task_id` を足す） |
-| ふさがった時間 | 予定と、毎週の繰り返しの予定（授業・バイトなど）をその日の時刻に展開したもの | `events`・`recurring_events`（版 2） |
-| プロフィール | 作業してよい時間・余白・ブロックの長さ・1 日の上限・作業の種類ごとの雛形（下の表） | データのファイル `profiles/busy_student.json`（Pydantic で読み込む。指示文ではない） |
-| 利用者の設定 | 作業してよい時間（曜日ごと）・1 日の上限。プロフィールの値より優先する | `settings`（版 2。設定画面 WEB-7-2 で変える） |
-| 欠席 | 繰り返しの予定のうち、その日だけ出なかった回 | `recurring_exceptions`（版 2） |
+| タスク | `id`・`title`・`due_date`・`kind`（作業の種類）・`effort_minutes`（作業の大きさ。なければ雛形の標準） | `tasks`（版 3 で `kind`・`effort_minutes` を足した） |
+| 作業ブロック | 計画で入れた作業の時間。`task_id` 付きの予定。完了にしたか（`status`）も見る | `events`（版 3 で `task_id` を足した） |
+| ふさがった時間 | 予定と、毎週の繰り返しの予定（授業・バイトなど）をその日の時刻に展開したもの | `events`・`recurring_events`（版 3。展開は `recurring.occurrences`。`list_events` も同じものを返す） |
+| プロフィール | 作業してよい時間・余白・ブロックの長さ・1 日の上限・作業の種類ごとの雛形（下の表） | データのファイル `services/tools/src/jarvis_tools/profiles/busy_student.json`（`profile.load_profile()` が Pydantic で読み込む。指示文ではない） |
+| 利用者の設定 | 作業してよい時間（曜日ごと）・1 日の上限。プロフィールの値より優先する | `settings`（DT-7-2 で足す。設定画面 WEB-7-2 で変える） |
+| 欠席 | 繰り返しの予定のうち、その日だけ出なかった回 | `recurring_absences`（版 3。`recurring.list_absences`） |
 | 今 | 時差付きの現在時刻 | 呼び出し元 |
 
 **プロフィール「多忙な大学生」**（DT-6-4 でこの値のファイルを作る）。下の値は既定値で、作業してよい時間と 1 日の上限は利用者が変えられる（生活の時間帯は人によって違うため）

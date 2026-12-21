@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from jarvis_tools import repository, summary
+from jarvis_tools import recurring, repository, summary
 from jarvis_tools.errors import ConflictError, NotFoundError, ToolsError
 from jarvis_tools.inputs import parse_new_event, parse_new_task, timestamp
 from jarvis_tools.models import (
@@ -22,6 +22,8 @@ from jarvis_tools.models import (
     PayloadValue,
     PendingAction,
     PendingActionName,
+    RecurringAbsence,
+    RecurringEvent,
     Task,
 )
 
@@ -69,13 +71,22 @@ def _create(
 
 
 def request_add_task(
-    conn: sqlite3.Connection, *, title: str, due_date: str | None, notes: str, now: datetime
+    conn: sqlite3.Connection,
+    *,
+    title: str,
+    due_date: str | None,
+    notes: str,
+    now: datetime,
+    kind: str = "other",
+    effort_minutes: int | None = None,
 ) -> Requested:
-    new = parse_new_task(title, due_date, notes)
+    new = parse_new_task(title, due_date, notes, kind, effort_minutes)
     payload: dict[str, PayloadValue] = {
         "title": new.title,
         "due_date": new.due_date,
         "notes": new.notes,
+        "kind": new.kind,
+        "effort_minutes": new.effort_minutes,
     }
     return _create(conn, "add_task", payload, summary.add_task_text(new.title, new.due_date), now)
 
@@ -147,6 +158,64 @@ def request_delete_event(conn: sqlite3.Connection, event_id: int, *, now: dateti
     return _create(
         conn, "delete_event", {"event_id": event_id}, summary.delete_event_text(event), now
     )
+
+
+def request_add_recurring_event(
+    conn: sqlite3.Connection,
+    *,
+    title: str,
+    weekday: str,
+    start_time: str,
+    end_time: str,
+    kind: str,
+    location: str,
+    notes: str,
+    starts_on: str | None,
+    ends_on: str | None,
+    now: datetime,
+) -> Requested:
+    new = recurring.parse_new_recurring(
+        title=title,
+        weekday=weekday,
+        start_time=start_time,
+        end_time=end_time,
+        kind=kind,
+        location=location,
+        notes=notes,
+        starts_on=starts_on,
+        ends_on=ends_on,
+    )
+    payload: dict[str, PayloadValue] = {
+        "title": new.title,
+        "weekday": recurring.WEEKDAYS[new.weekday],
+        "start_time": new.start_time,
+        "end_time": new.end_time,
+        "kind": new.kind,
+        "location": new.location,
+        "notes": new.notes,
+        "starts_on": new.starts_on,
+        "ends_on": new.ends_on,
+    }
+    text = summary.add_recurring_text(
+        new.title, recurring.WEEKDAYS[new.weekday], new.start_time, new.end_time, new.kind
+    )
+    return _create(conn, "add_recurring_event", payload, text, now)
+
+
+def request_delete_recurring_event(
+    conn: sqlite3.Connection, recurring_event_id: int, *, now: datetime
+) -> Requested:
+    r = recurring.get_recurring_event(conn, recurring_event_id)
+    payload: dict[str, PayloadValue] = {"recurring_event_id": recurring_event_id}
+    return _create(conn, "delete_recurring_event", payload, summary.delete_recurring_text(r), now)
+
+
+def request_record_absence(
+    conn: sqlite3.Connection, recurring_event_id: int, *, date: str, now: datetime
+) -> Requested:
+    r, d = recurring.check_absence(conn, recurring_event_id, date)
+    payload: dict[str, PayloadValue] = {"recurring_event_id": recurring_event_id, "date": date}
+    return _create(conn, "record_absence", payload, summary.absence_text(r.title, d), now)
 
 
 # --- 一覧・承認・却下 ---
@@ -228,9 +297,15 @@ def _int(payload: dict[str, PayloadValue], key: str) -> int:
     return int(payload[key] or 0)
 
 
-def _run(
-    conn: sqlite3.Connection, action: PendingAction, now: datetime
-) -> tuple[Task | Event, str]:
+def _opt_int(payload: dict[str, PayloadValue], key: str) -> int | None:
+    value = payload.get(key)
+    return None if value is None else int(value)
+
+
+Changed = Task | Event | RecurringEvent | RecurringAbsence
+
+
+def _run(conn: sqlite3.Connection, action: PendingAction, now: datetime) -> tuple[Changed, str]:
     """承認待ちの中身を実行し、変えたものと実行後の文を返す。"""
     p = action.payload
     match action.action:
@@ -240,6 +315,8 @@ def _run(
                 title=_str(p, "title"),
                 due_date=_opt_str(p, "due_date"),
                 notes=_str(p, "notes"),
+                kind=_opt_str(p, "kind") or "other",
+                effort_minutes=_opt_int(p, "effort_minutes"),
                 now=now,
             )
             return task, summary.task_added(task)
@@ -267,6 +344,30 @@ def _run(
         case "delete_event":
             event = repository.delete_event(conn, _int(p, "event_id"))
             return event, summary.event_deleted(event)
+        case "add_recurring_event":
+            new = recurring.parse_new_recurring(
+                title=_str(p, "title"),
+                weekday=_str(p, "weekday"),
+                start_time=_str(p, "start_time"),
+                end_time=_str(p, "end_time"),
+                kind=_str(p, "kind"),
+                location=_str(p, "location"),
+                notes=_str(p, "notes"),
+                starts_on=_opt_str(p, "starts_on"),
+                ends_on=_opt_str(p, "ends_on"),
+            )
+            r = recurring.add_recurring_event(conn, new, now=now)
+            text = summary.add_recurring_text(r.title, r.weekday, r.start_time, r.end_time, r.kind)
+            return r, summary.done(text)
+        case "delete_recurring_event":
+            r = recurring.delete_recurring_event(conn, _int(p, "recurring_event_id"))
+            return r, summary.done(summary.delete_recurring_text(r))
+        case "record_absence":
+            absence = recurring.record_absence(
+                conn, _int(p, "recurring_event_id"), day=_str(p, "date"), now=now
+            )
+            day = datetime.fromisoformat(absence.date).date()
+            return absence, summary.done(summary.absence_text(absence.title, day))
 
 
 def _save_result(
@@ -279,6 +380,14 @@ def _save_result(
         )
 
 
+_ID_KEYS: dict[type, str] = {
+    Task: "task_id",
+    Event: "event_id",
+    RecurringEvent: "recurring_event_id",
+    RecurringAbsence: "absence_id",
+}
+
+
 def approve(conn: sqlite3.Connection, pending_id: int, *, now: datetime) -> ApprovalResult:
     """承認して実行する。実行できなかったら failed にして、理由を result に残してエラーを投げる。"""
     action = _get_pending(conn, pending_id, now)
@@ -288,8 +397,9 @@ def approve(conn: sqlite3.Connection, pending_id: int, *, now: datetime) -> Appr
     except ToolsError as e:
         _save_result(conn, pending_id, "failed", {"code": e.code, "message": str(e)})
         raise
-    kind = "task_id" if isinstance(item, Task) else "event_id"
-    _save_result(conn, pending_id, "approved", {kind: item.id, "summary": done_text})
+    _save_result(
+        conn, pending_id, "approved", {_ID_KEYS[type(item)]: item.id, "summary": done_text}
+    )
     return ApprovalResult(status="done", summary=done_text, pending_id=pending_id, item=item)
 
 

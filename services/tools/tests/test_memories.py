@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
-from jarvis_tools import memories
+from jarvis_tools import memories, schema
 from jarvis_tools.api import create_app
 from jarvis_tools.config import Settings
 from jarvis_tools.db import connect
@@ -41,8 +41,8 @@ def conn(tmp_path: Path) -> Iterator[sqlite3.Connection]:
 
 def test_版1のdbに記憶のテーブルを足しても今のデータは残る(tmp_path: Path) -> None:
     c = connect(tmp_path / "jarvis.db")
-    c.execute("CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT)")
-    c.execute("INSERT INTO tasks (title) VALUES ('残すタスク')")
+    c.executescript(schema._V1)
+    c.execute("INSERT INTO tasks (title, created_at, updated_at) VALUES ('残すタスク', 'x', 'x')")
     c.execute("PRAGMA user_version = 1")
     c.commit()
     migrate(c)

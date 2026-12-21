@@ -25,6 +25,8 @@ class Task(BaseModel):
     created_at: str
     updated_at: str
     completed_at: str | None
+    kind: str = "other"  # 作業の種類（プロフィールの task_kinds。DT-6-4）
+    effort_minutes: int | None = None  # 作業の大きさ（分）。なければ雛形の標準
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -34,7 +36,12 @@ class Task(BaseModel):
 
 
 class Event(BaseModel):
-    id: int
+    """予定。
+
+    毎週の繰り返しの予定をその日に展開した回は、id が None で recurring_event_id を持つ。
+    """
+
+    id: int | None
     title: str
     notes: str
     location: str
@@ -45,6 +52,10 @@ class Event(BaseModel):
     created_at: str
     updated_at: str
     completed_at: str | None
+    task_id: int | None = None  # 作業計画で入れた作業ブロックなら、そのタスク（DT-7-2）
+    recurring_event_id: int | None = None  # 毎週の繰り返しの予定を展開した回（DT-6-4）
+    kind: str | None = None  # 繰り返しの予定の種類（授業・バイトなど）
+    absent: bool = False  # 繰り返しの予定のうち、欠席を記録した回
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -94,7 +105,15 @@ class EventChange(BaseModel):
 # --- 承認（DT-6-1）---
 
 PendingActionName = Literal[
-    "add_task", "complete_task", "delete_task", "add_event", "complete_event", "delete_event"
+    "add_task",
+    "complete_task",
+    "delete_task",
+    "add_event",
+    "complete_event",
+    "delete_event",
+    "add_recurring_event",
+    "delete_recurring_event",
+    "record_absence",
 ]
 PendingStatus = Literal["pending", "approved", "rejected", "expired", "failed"]
 PayloadValue = str | int | bool | None
@@ -133,7 +152,7 @@ class ApprovalResult(BaseModel):
     status: Literal["done"]
     summary: str
     pending_id: int
-    item: Task | Event
+    item: "Task | Event | RecurringEvent | RecurringAbsence"
 
 
 # --- 記憶（INT-6-2）---
@@ -159,3 +178,50 @@ class MemoryChange(BaseModel):
     status: Literal["done"]
     summary: str
     item: Memory
+
+
+# --- 毎週の繰り返しの予定（DT-6-4）---
+
+
+class RecurringEvent(BaseModel):
+    """毎週の繰り返しの予定（授業・バイト・部活など）。一覧ではその日の時刻に展開して出す。"""
+
+    id: int
+    title: str
+    kind: str  # プロフィールの予定の種類（class・part_time など）
+    weekday: str  # 月〜日
+    start_time: str  # HH:MM
+    end_time: str
+    location: str
+    notes: str
+    starts_on: str | None  # この日から（学期の始まりなど。なければずっと）
+    ends_on: str | None  # この日まで
+    created_at: str
+    updated_at: str
+
+
+class RecurringEventList(BaseModel):
+    """毎週の予定の一覧（曜日と始まりの順）。"""
+
+    items: list[RecurringEvent]
+
+
+class RecurringAbsence(BaseModel):
+    """繰り返しの予定のうち、その日だけ出なかった回（欠席）。"""
+
+    id: int
+    recurring_event_id: int
+    title: str
+    date: str  # YYYY-MM-DD
+    created_at: str
+
+
+class PendingChange(BaseModel):
+    """承認待ちを作った結果（毎週の予定の追加・削除・欠席）。summary は承認を求める 1 文。"""
+
+    status: Literal["pending"]
+    summary: str
+    pending_id: int
+
+
+ApprovalResult.model_rebuild()

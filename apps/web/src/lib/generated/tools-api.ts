@@ -150,7 +150,7 @@ export interface components {
             /** Pending Id */
             pending_id: number;
             /** Item */
-            item: components["schemas"]["Task"] | components["schemas"]["Event"];
+            item: components["schemas"]["Task"] | components["schemas"]["Event"] | components["schemas"]["RecurringEvent"] | components["schemas"]["RecurringAbsence"];
         };
         /**
          * ErrorBody
@@ -162,10 +162,15 @@ export interface components {
             /** Message */
             message: string;
         };
-        /** Event */
+        /**
+         * Event
+         * @description 予定。
+         *
+         *     毎週の繰り返しの予定をその日に展開した回は、id が None で recurring_event_id を持つ。
+         */
         Event: {
             /** Id */
-            id: number;
+            id: number | null;
             /** Title */
             title: string;
             /** Notes */
@@ -189,6 +194,17 @@ export interface components {
             updated_at: string;
             /** Completed At */
             completed_at: string | null;
+            /** Task Id */
+            task_id?: number | null;
+            /** Recurring Event Id */
+            recurring_event_id?: number | null;
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Absent
+             * @default false
+             */
+            absent: boolean;
             /**
              * Weekday
              * @description 始まりの日の曜日（月〜日。QA-5-1）
@@ -241,7 +257,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "add_task" | "complete_task" | "delete_task" | "add_event" | "complete_event" | "delete_event";
+            action: "add_task" | "complete_task" | "delete_task" | "add_event" | "complete_event" | "delete_event" | "add_recurring_event" | "delete_recurring_event" | "record_absence";
             /** Payload */
             payload: {
                 [key: string]: string | number | boolean | null;
@@ -264,6 +280,52 @@ export interface components {
                 [key: string]: string | number | boolean | null;
             } | null;
         };
+        /**
+         * RecurringAbsence
+         * @description 繰り返しの予定のうち、その日だけ出なかった回（欠席）。
+         */
+        RecurringAbsence: {
+            /** Id */
+            id: number;
+            /** Recurring Event Id */
+            recurring_event_id: number;
+            /** Title */
+            title: string;
+            /** Date */
+            date: string;
+            /** Created At */
+            created_at: string;
+        };
+        /**
+         * RecurringEvent
+         * @description 毎週の繰り返しの予定（授業・バイト・部活など）。一覧ではその日の時刻に展開して出す。
+         */
+        RecurringEvent: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Kind */
+            kind: string;
+            /** Weekday */
+            weekday: string;
+            /** Start Time */
+            start_time: string;
+            /** End Time */
+            end_time: string;
+            /** Location */
+            location: string;
+            /** Notes */
+            notes: string;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
         /** Task */
         Task: {
             /** Id */
@@ -285,6 +347,13 @@ export interface components {
             updated_at: string;
             /** Completed At */
             completed_at: string | null;
+            /**
+             * Kind
+             * @default other
+             */
+            kind: string;
+            /** Effort Minutes */
+            effort_minutes?: number | null;
             /**
              * Due Weekday
              * @description 締切の曜日（月〜日）。AI が曜日を自分で計算して誤るので、データに入れて渡す（QA-5-1）

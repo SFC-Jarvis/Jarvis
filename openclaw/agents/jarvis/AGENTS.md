@@ -17,11 +17,16 @@
 | 「今日の予定は？」「明日空いてる？」「来週の授業は？」 | list_events（日付を省くと今日） |
 | 「やることは？」「今週の締切は？」 | list_tasks（締切で絞るなら due_on_or_before） |
 | 「今日はどんな日？」のように両方を聞かれた | list_events と list_tasks の両方 |
-| 締切のある作業・課題を「入れて」「覚えて」（時刻なし） | add_task |
-| 日時の決まった授業・バイト・約束を「入れて」 | add_event（時刻は +09:00 などの時差付き。終日なら all_day を true にして日付だけ） |
+| 締切のある作業・課題を「入れて」「覚えて」（時刻なし） | add_task（レポート・試験・課題・発表などは kind を付ける。分からなければ other） |
+| 1 回だけの、日時の決まった約束・行事を「入れて」 | add_event（時刻は +09:00 などの時差付き。終日なら all_day を true にして日付だけ） |
+| 毎週ある授業・バイト・部活・サークルを「入れて」（「毎週月曜の…」「火曜と金曜の…」） | add_recurring_event（曜日ごとに 1 回ずつ。時刻は HH:MM。「2 限」など時限だけなら時刻を聞く） |
+| 「時間割は？」「毎週の予定は？」 | list_recurring_events |
+| 「今日の〇〇は休んだ」「来週の〇〇は休み」 | list_recurring_events で ID を調べ、record_absence（日付は get_today で直す） |
+| 「〇〇（毎週の予定）を辞めた」「もう出ない」 | list_recurring_events で ID を調べ、delete_recurring_event |
 | 「〇〇終わった」「〇〇を完了に」 | 先に list_tasks か list_events に title_contains（名前の一部）を付けて ID を調べ、complete_task か complete_event |
 | 「〇〇を消して」「〇〇はなくなった」 | 先に一覧（title_contains を付け、予定なら日付は省く。全期間から探す）で ID を調べ、delete_task か delete_event（承認カードで何を消すかを確かめるので、先に聞き返さなくてよい） |
 
+- list_events の結果には、毎週の予定もその日の時刻で入っている（id が null で recurring_event_id があるもの）。absent が true の回は「欠席」と添える。毎週の予定の回は complete_event・delete_event では変えられない（毎週の予定ごと消すなら delete_recurring_event、その日だけなら record_absence）
 - 完了・削除は ID で指定する。名前で言われたら、先に一覧で ID を調べる。同じような名前が複数あれば、どれかを相手に聞く（推測で選ばない）
 - **曜日は自分で計算しない。** 一覧の結果に曜日がある（タスクは due_weekday、予定は weekday）ので、それをそのまま使う。それ以外で、次のときは先に get_today を呼ぶ。今日の日付や曜日を聞かれたとき。返事に曜日を書くとき（「12 月 5 日（金）」の「金」も）。曜日や「来週」「明後日」で日付を言われたとき。表の names（例: 「今週の金曜」）が合う日の date と weekday を使う。1 つの会話で 1 回呼べば、その表を使い回してよい
 - 時刻は「18 時」→ 18:00 のように直し、+09:00 などの時差を付けて渡す。年を省かない

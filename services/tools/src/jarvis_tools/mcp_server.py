@@ -19,18 +19,13 @@ from typing import Literal
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
-from jarvis_tools import approvals, memories, repository, summary
+from jarvis_tools import approvals, repository
 from jarvis_tools.dates import TodayInfo, local_now, today_info
 from jarvis_tools.db import connect
 from jarvis_tools.errors import ToolsError
-from jarvis_tools.models import (
-    EventChange,
-    EventList,
-    MemoryChange,
-    MemoryList,
-    TaskChange,
-    TaskList,
-)
+from jarvis_tools.mcp_memory import register_memory_tools
+from jarvis_tools.mcp_recurring import register_recurring_tools
+from jarvis_tools.models import EventChange, EventList, TaskChange, TaskList
 from jarvis_tools.schema import migrate
 
 logger = logging.getLogger(__name__)
@@ -128,13 +123,20 @@ def create_mcp(
             return repository.list_events(
                 conn,
                 today=today(),
+                tz=now().tzinfo,
                 from_date=from_date,
                 to_date=to_date,
                 title_contains=title_contains,
             )
 
     @mcp.tool
-    def add_task(title: str, due_date: str | None = None, notes: str = "") -> TaskChange:
+    def add_task(
+        title: str,
+        due_date: str | None = None,
+        notes: str = "",
+        kind: str = "other",
+        effort_minutes: int | None = None,
+    ) -> TaskChange:
         """タスク（やること・課題・締切のある作業）の追加を、利用者の承認待ちにする。
 
         いつ使うか: 「〇〇をやることに入れて」「レポートの締切は金曜」のように、
@@ -144,13 +146,23 @@ def create_mcp(
         - due_date: 締切の日。YYYY-MM-DD の形。「金曜」「明日」は今日の日付から実際の日付に
           直してから渡す。締切がなければ省略する
         - notes: 補足（1000 文字まで）。なければ省略する
+        - kind: 作業の種類。report（レポート）・exam（試験）・assignment（課題）・
+          presentation（発表）・group_project（グループ課題）・catch_up（欠席した授業の補習）・
+          other（その他・既定）のどれか。作業計画で、締切の何日前から始めるかに使う
+        - effort_minutes: 作業にかかる時間（分。15〜1440）。利用者が言ったときだけ渡す
         返すもの: status=pending（承認待ち）、summary（利用者にそのまま伝える 1 文）、pending_id
         まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
         よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
             req = approvals.request_add_task(
-                conn, title=title, due_date=due_date, notes=notes, now=now()
+                conn,
+                title=title,
+                due_date=due_date,
+                notes=notes,
+                kind=kind,
+                effort_minutes=effort_minutes,
+                now=now(),
             )
             return TaskChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
@@ -254,54 +266,7 @@ def create_mcp(
             req = approvals.request_delete_event(conn, event_id, now=now())
             return EventChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
-    # --- 記憶（INT-6-2）。メモは承認なしで保存する（計画や表示を変えないため） ---
-
-    @mcp.tool
-    def remember(text: str) -> MemoryChange:
-        """利用者が覚えておいてほしいことを、メモとして保存する（承認なしで、すぐ保存される）。
-
-        いつ使うか: 「覚えておいて」「忘れないで」とはっきり頼まれたときだけ。頼まれていないことは
-        保存しない。締切や日時の決まったことは、タスク（add_task）か予定（add_event）にするかを先に聞く。
-        パスワード・API キー・カードの番号などの秘密は、頼まれても保存しない。
-        引数:
-        - text: 覚えること（1〜500 文字）。後で探しやすいよう、名前・日付・テーマなどの言葉を
-          利用者の言葉のまま入れ、1 文で完結させる
-          （例: 「12月28日のゼミの発表のテーマは虹色ラッコ」）
-        返すもの: status=done、summary（利用者にそのまま伝える 1 文）、item（保存したメモ）
-        """
-        with open_db() as conn:
-            memo = memories.remember(conn, text=text, now=now())
-            return MemoryChange(status="done", summary=summary.memory_saved(memo.text), item=memo)
-
-    @mcp.tool
-    def recall(query: str = "") -> MemoryList:
-        """前の会話で覚えたメモを探す。
-
-        いつ使うか: 「前に話した」「この前の」「覚えてる？」のように、前の会話のことを聞かれたとき。
-        利用者の好みや事情を踏まえて答えたほうがよいとき。
-        引数:
-        - query: 探す言葉。名前・テーマなど、利用者が言った言葉をそのまま入れる。いくつかの言葉を
-          空白で区切って渡すと、どれかに近いものを探す（例: 「ゼミ 発表 テーマ」）。
-          省略すると最近のメモを 20 件返す
-        返すもの: items（当たりの多い順。各メモに id・text・created_at）。空なら、覚えていない。
-        そのときは想像で答えず、覚えていないと伝える
-        """
-        with open_db() as conn:
-            return memories.recall(conn, query=query)
-
-    @mcp.tool
-    def forget(memory_id: int) -> MemoryChange:
-        """メモを 1 件消す（元に戻せない）。
-
-        いつ使うか: 「〇〇のことは忘れて」「そのメモは消して」と言われたとき。
-        引数:
-        - memory_id: メモの ID。先に recall で探して ID を調べる
-        返すもの: status=done・summary・item（消したメモ）
-        """
-        with open_db() as conn:
-            memo = memories.forget(conn, memory_id)
-            return MemoryChange(
-                status="done", summary=summary.memory_forgotten(memo.text), item=memo
-            )
+    register_memory_tools(mcp, open_db, now)
+    register_recurring_tools(mcp, open_db, now)
 
     return mcp
