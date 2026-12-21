@@ -106,7 +106,7 @@ CREATE TABLE events (
 );
 CREATE INDEX events_start ON events (start_at);
 
--- 承認待ち（DT-6-1 で使う。形だけ先に決める）
+-- 承認待ち（DT-6-1。版 3 で action を足した）
 CREATE TABLE pending_actions (
   id          INTEGER PRIMARY KEY,
   action      TEXT NOT NULL CHECK (action IN (
