@@ -40,6 +40,9 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
   - 完了条件: docs/SETUP_WINDOWS.md の手順で Windows PC に環境ができた
 - [x] QA-2-4 [S] 自分の PC に環境を作る（setup.sh → dev.sh --mock で画面が開き、/start が動く）
   - 完了条件: 3 人全員の PC で動いた（Mac・Windows とも）
+- [ ] QA-2-5 [S] セットアップの残りを片づける（ほかのどのタスクより先に行う。Claude は作業を始める前に、次がすべて済んでいるかを 1 つずつ確かめ、済んでいないものを先に片づける）: (1) 最新の main で `./scripts/setup.sh` を最後まで実行する (2) 手順 5 で名前を聞かれるので答え、作られた担当の登録の PR（docs/schedule.json の `members.A` に GitHub ユーザー名と名前。名前は `/report` のファイル名と進捗ページに使う。今は仮の「メンバーA」）を C にマージしてもらう（setup.sh が名前を聞くのは PR #59 から） (3) `node scripts/jarvis.mjs whoami` に名前と GitHub が出る (4) `node scripts/openclaw-setup.mjs --check` で足りない設定がない (5) Gemini のキーを OS の保管庫に移す（INT-6-4） @A
+  - 完了条件: main の docs/schedule.json に A の名前と GitHub ユーザー名が入り、`/report` のファイル名に名前が付く。(3)〜(5) の確認で足りないものがない
+  - 2026-12-21（C）: 第5回の報告が `2026-12-10_A_メンバーA.md` になっていた（名前と GitHub が未登録のため）
 
 ## p3 第3回（第7週）各部品が単体で動く
 - [~] QA-3-1 [S] 手順書に自分の部品の導入手順を追記する（docs/SETUP.md）
@@ -71,7 +74,7 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
 - [~] QA-5-2 [S] 手順書の更新 @C
   - 完了条件: 手順書だけで環境を作れる
   - 残り: A の確認（QA-5-3）で詰まった所を C が直す
-  - 前提: QA-5-3（A が詰まった所を直す）
+  - 前提: QA-2-5・QA-5-3（A のセットアップの残りと、A が詰まった所を直す）
 - [ ] QA-5-3 [S] 手順書（docs/SETUP.md・openclaw/README.md）だけで環境を作れるかを、docs/qa/setup-check.md の確認表で確かめる。すでに環境があるので OpenClaw の節から。詰まった所は手順書の外で調べずにメモして C に伝える（QA-4-3 の確認も兼ねる） @A
   - 完了条件: 確認表の「結果」を埋めた（`openclaw-check` の `OK` と、画面の「今日の予定は？」でツールが動くことまで）。詰まった所を C に伝えた
 
