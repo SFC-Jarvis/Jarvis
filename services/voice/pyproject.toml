@@ -8,7 +8,12 @@ dependencies = ["httpx>=0.28.1"]
 # 実行に必要な重い依存（Pipecat・音声認識など）は CI に入れない。
 # ローカルでは `uv sync --extra runtime` で入れる。何を入れるかは VO-3-1 の比較で決める。
 [project.optional-dependencies]
-runtime = []
+runtime = [
+    "fastapi>=0.165.0",
+    "faster-whisper>=1.2.1",
+    "numpy>=2.5.5",
+    "uvicorn[standard]>=0.55.0",
+]
 
 [dependency-groups]
 dev = ["mypy>=1.18", "pytest>=8.4", "pytest-cov>=7.0", "ruff>=0.17"]
@@ -32,16 +37,22 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "S", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]  # 日本語の全角記号を許可
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "N802"]  # テスト名は日本語にするため
+"tests/**" = ["S101", "S106", "N802"]  # テスト名は日本語にするため・偽のトークンを使うため
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 mypy_path = "src"
 
+# runtime の依存（CI では入れない）。型情報のないものもあるので、見つからなくても止めない
+[[tool.mypy.overrides]]
+module = ["faster_whisper.*", "fastapi.*", "uvicorn.*", "numpy.*", "starlette.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=jarvis_voice --cov-report=term-missing --cov-fail-under=70"
 
 [tool.coverage.run]
-omit = ["*/__main__.py"]
+# runtime の依存（faster-whisper・FastAPI）を使う入口は CI で動かせないので、実機の確認（docs/qa/）で確かめる
+omit = ["*/__main__.py", "*/server.py", "*/stt.py"]
