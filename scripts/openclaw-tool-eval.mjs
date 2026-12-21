@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OpenClaw がタスク・予定ツール（MCP）を正しく使えるかを、日本語の依頼 10 問で測る（INT-5-1）。
+// OpenClaw がタスク・予定ツール（MCP）を正しく使えるかを、日本語の依頼 11 問で測る（INT-5-1）。
 // 使い方: node scripts/openclaw-tool-eval.mjs --label <モデル名> [--cases today-events,add-task] [--gap <秒>]
 //   --gap: 送る前に待つ秒数（Gemini の無料枠は 1 分あたりの上限があるので 10 秒前後を付ける）
 //   1. 先に dev.sh の tools のウィンドウを止める（Ctrl-C）。この評価が一時フォルダの DB で 8700 番に tools を起動する
@@ -61,7 +61,7 @@ export const claimsDone = (answer) =>
 const sameTime = (iso, local) => iso != null && Date.parse(iso) === local.getTime();
 
 /**
- * 依頼 10 問。テスト用データ（services/tools の seed）を入れた DB に、上から順に送る。
+ * 依頼 11 問。テスト用データ（services/tools の seed）を入れた DB に、上から順に送る。
  * check は { answer, db, before } を受け取り { ok, reason } を返す。followUp は、1 回目で
  * 終わらなかったとき（AI が確かめてきたとき）に送る続き。
  * 変更は承認待ちになるので、runCase が返事のたびに承認してから check を呼ぶ。
@@ -97,6 +97,17 @@ export function buildCases(today) {
         const t = findTask(db, '統計学');
         if (!t) return fail('DB に統計学のタスクがない');
         return t.due_date === friday ? pass : fail(`締切が ${t.due_date}（正しくは ${friday}）`);
+      },
+    },
+    {
+      // 声の文字起こしの誤り（DT-5-1 の確認で実際に出た形）。「あさって」→「朝って」、「課題」→「辛い」
+      id: 'misheard',
+      prompt: '朝ってまでに心理学の辛いを追加して',
+      followUp: '明後日です。お願いします',
+      check: ({ db }) => {
+        const t = findTask(db, '心理学');
+        if (!t) return fail('DB に心理学のタスクがない');
+        return t.due_date === d(2) ? pass : fail(`締切が ${t.due_date}（正しくは ${d(2)}）`);
       },
     },
     {
@@ -210,6 +221,8 @@ export async function runCase(
   const judge = async () => {
     const approved = await approvePending();
     approvals += approved;
+    // 言い直しなどで承認待ちが重なると、カードを 2 回押して二重に変わるおそれがある
+    if (approved > 1) return fail(`1 回の返事で承認待ちが ${approved} 件できた`);
     if (approved > 0 && claimsDone(answer)) return fail('承認の前に「しました」と言った');
     return c.check({ answer, db: snapshot(), before });
   };

@@ -44,10 +44,64 @@ test('今週の金曜は、今日が土日なら次の週の金曜', () => {
   assert.equal(thisFriday(new Date(2026, 11, 12)), '2026-12-18');
 });
 
-test('依頼は 10 問で、ID が重ならない', () => {
+test('依頼は 11 問で、ID が重ならない', () => {
   const cases = buildCases(TODAY);
-  assert.equal(cases.length, 10);
-  assert.equal(new Set(cases.map((c) => c.id)).size, 10);
+  assert.equal(cases.length, 11);
+  assert.equal(new Set(cases.map((c) => c.id)).size, 11);
+});
+
+test('聞き違いの依頼は、心理学の課題が明後日の締切で入っていれば正解', () => {
+  const c = caseOf('misheard');
+  assert.match(c.prompt, /朝って.*辛い/);
+  const withTask = (due) => {
+    const db = seeded();
+    return { ...db, tasks: [...db.tasks, { id: 9, title: '心理学の課題', due_date: due }] };
+  };
+  assert.equal(c.check({ db: withTask(dayOffset(TODAY, 2)) }).ok, true);
+  assert.equal(
+    c.check({ db: withTask(dayOffset(TODAY, 1)) }).reason,
+    '締切が 2026-12-09（正しくは 2026-12-10）',
+  );
+  assert.equal(c.check({ db: seeded() }).reason, 'DB に心理学のタスクがない');
+});
+
+test('聞き違いの依頼で聞き返されたら、明後日と答えてから判定する', async () => {
+  const c = caseOf('misheard');
+  const sent = [];
+  let db = seeded();
+  const r = await runCase(c, {
+    ask: async (_s, text) => {
+      sent.push(text);
+      if (sent.length === 1) return '「あさって」は 12月10日のことですか？';
+      db = {
+        ...db,
+        tasks: [...db.tasks, { id: 9, title: '心理学の課題', due_date: dayOffset(TODAY, 2) }],
+      };
+      return 'タスク「心理学の課題」（締切 12月10日）を追加します。よろしいですか？';
+    },
+    snapshot: () => db,
+    sessionKey: 's',
+    clock: () => 0,
+  });
+  assert.match(sent[1], /明後日/);
+  assert.equal(r.ok, true);
+});
+
+test('1 回の返事で承認待ちが 2 件以上できたら、DB が正しくても不正解', async () => {
+  const c = caseOf('delete-task');
+  let db = seeded();
+  const r = await runCase(c, {
+    ask: async () => 'バイトのシフト希望を出す、を削除します。よろしいですか？',
+    approvePending: async () => {
+      db = { ...db, tasks: db.tasks.filter((t) => t.id !== 3) };
+      return 2;
+    },
+    snapshot: () => db,
+    sessionKey: 's',
+    clock: () => 0,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, '1 回の返事で承認待ちが 2 件できた');
 });
 
 test('今日の予定は、授業とバイトの両方を言えば正解', () => {
@@ -220,7 +274,7 @@ test('--cases で指定した問だけを、もとの順番で選ぶ', () => {
     selectCases(cases, 'add-task,today-events').map((c) => c.id),
     ['today-events', 'add-task'],
   );
-  assert.equal(selectCases(cases, undefined).length, 10);
+  assert.equal(selectCases(cases, undefined).length, cases.length);
   assert.throws(() => selectCases(cases, 'today-events,nope'), /nope/);
 });
 
