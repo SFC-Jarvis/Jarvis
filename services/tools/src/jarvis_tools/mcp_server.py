@@ -1,10 +1,11 @@
 """OpenClaw から呼ばれる MCP ツール。
 
 ルール（docs/CODING_RULES.md）:
-- 追加・変更・削除をするツールは、p5（DT-5-1）ではすぐ実行して status=done を返す。
-  p6（DT-6-1）から、実行せずに「承認待ち」（status=pending）を返す
+- 追加・変更・削除をするツールは実行せずに「承認待ち」（status=pending）を返す（DT-6-1）。
+  承認・却下は画面と声が HTTP API（api.py）で行う。AI が自分で承認できないよう、MCP には置かない
 - ツールの説明文（docstring）は OpenClaw の AI が読むので、日本語で具体的に書く
-- 処理はリポジトリ層（repository.py）に書き、ここは引数を渡してエラーを言い直すだけにする
+- 処理はリポジトリ層（repository.py・approvals.py）に書き、
+  ここは引数を渡してエラーを言い直すだけにする
 """
 
 import logging
@@ -18,8 +19,8 @@ from typing import Literal
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 
-from jarvis_tools import repository, summary
-from jarvis_tools.dates import TodayInfo, today_info
+from jarvis_tools import approvals, repository
+from jarvis_tools.dates import TodayInfo, local_now, today_info
 from jarvis_tools.db import connect
 from jarvis_tools.errors import ToolsError
 from jarvis_tools.models import EventChange, EventList, TaskChange, TaskList
@@ -28,14 +29,10 @@ from jarvis_tools.schema import migrate
 logger = logging.getLogger(__name__)
 
 
-def _local_now() -> datetime:
-    return datetime.now().astimezone()
-
-
 def create_mcp(
     db_path: Path,
     today: Callable[[], date] = date.today,
-    now: Callable[[], datetime] = _local_now,
+    now: Callable[[], datetime] = local_now,
 ) -> FastMCP:
     """MCP サーバーを作る。テストでは DB の場所と「今日」「今」を差し替える。"""
     mcp: FastMCP = FastMCP("jarvis-tools")
@@ -131,7 +128,7 @@ def create_mcp(
 
     @mcp.tool
     def add_task(title: str, due_date: str | None = None, notes: str = "") -> TaskChange:
-        """タスク（やること・課題・締切のある作業）を 1 件追加する。
+        """タスク（やること・課題・締切のある作業）の追加を、利用者の承認待ちにする。
 
         いつ使うか: 「〇〇をやることに入れて」「レポートの締切は金曜」のように、
         時刻の決まっていない作業を覚えてほしいと言われたとき。時刻の決まった予定は add_event。
@@ -140,39 +137,47 @@ def create_mcp(
         - due_date: 締切の日。YYYY-MM-DD の形。「金曜」「明日」は今日の日付から実際の日付に
           直してから渡す。締切がなければ省略する
         - notes: 補足（1000 文字まで）。なければ省略する
-        返すもの: status（done ならもう追加済み）、summary（利用者にそのまま伝える 1 文）、item
+        返すもの: status=pending（承認待ち）、summary（利用者にそのまま伝える 1 文）、pending_id
+        まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
+        よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
-            task = repository.add_task(conn, title=title, due_date=due_date, notes=notes, now=now())
-            return TaskChange(status="done", summary=summary.task_added(task), item=task)
+            req = approvals.request_add_task(
+                conn, title=title, due_date=due_date, notes=notes, now=now()
+            )
+            return TaskChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
     @mcp.tool
     def complete_task(task_id: int) -> TaskChange:
-        """タスクを 1 件完了にする。
+        """タスクを 1 件完了にすることを、利用者の承認待ちにする。
 
         いつ使うか: 「〇〇終わった」「〇〇を完了にして」と言われたとき。
         引数:
         - task_id: タスクの ID。名前で言われたら、先に list_tasks で ID を調べる。
           同じような名前が複数あるときは、どれかを利用者に聞き返す（推測で選ばない）
-        返すもの: status・summary・item。すでに完了なら conflict のエラー
+        返すもの: status=pending・summary・pending_id。すでに完了なら conflict のエラー
+        まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
+        よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
-            task = repository.complete_task(conn, task_id, now=now())
-            return TaskChange(status="done", summary=summary.task_completed(task), item=task)
+            req = approvals.request_complete_task(conn, task_id, now=now())
+            return TaskChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
     @mcp.tool
     def delete_task(task_id: int) -> TaskChange:
-        """タスクを 1 件削除する（元に戻せない）。
+        """タスクを 1 件削除する（元に戻せない）ことを、利用者の承認待ちにする。
 
         いつ使うか: 「〇〇は消して」「〇〇はやらなくなった」と言われたとき。
         終わった作業は削除ではなく complete_task を使う。
         引数:
         - task_id: タスクの ID。名前で言われたら、先に list_tasks で ID を調べる
-        返すもの: status・summary・item（消したもの）
+        返すもの: status=pending・summary・pending_id
+        まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
+        よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
-            task = repository.delete_task(conn, task_id)
-            return TaskChange(status="done", summary=summary.task_deleted(task), item=task)
+            req = approvals.request_delete_task(conn, task_id, now=now())
+            return TaskChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
     @mcp.tool
     def add_event(
@@ -183,7 +188,7 @@ def create_mcp(
         location: str = "",
         notes: str = "",
     ) -> EventChange:
-        """予定（授業・バイト・部活・約束など、時間の決まったもの）を 1 件追加する。
+        """予定（授業・バイト・部活・約束など、時間の決まったもの）の追加を、利用者の承認待ちにする。
 
         いつ使うか: 「明日 18 時からバイト」「金曜は学園祭」のように、日時の決まったことを
         言われたとき。締切のある作業は add_task。
@@ -195,10 +200,12 @@ def create_mcp(
         - all_day: 終日の予定なら true。そのときは start_at・end_at を YYYY-MM-DD で渡す
         - location: 場所（100 文字まで。省略可）
         - notes: 補足（1000 文字まで。省略可）
-        返すもの: status（done ならもう追加済み）、summary（利用者にそのまま伝える 1 文）、item
+        返すもの: status=pending（承認待ち）、summary（利用者にそのまま伝える 1 文）、pending_id
+        まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
+        よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
-            event = repository.add_event(
+            req = approvals.request_add_event(
                 conn,
                 title=title,
                 start_at=start_at,
@@ -208,32 +215,36 @@ def create_mcp(
                 notes=notes,
                 now=now(),
             )
-            return EventChange(status="done", summary=summary.event_added(event), item=event)
+            return EventChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
     @mcp.tool
     def complete_event(event_id: int) -> EventChange:
-        """予定を 1 件完了にする（出席した・済ませたことを記録する）。
+        """予定を 1 件完了にする（出席した・済ませたことを記録する）ことを、利用者の承認待ちにする。
 
         いつ使うか: 「〇〇の予定は済んだ」「〇〇は終わった」と予定について言われたとき。
         引数:
         - event_id: 予定の ID。名前で言われたら、先に list_events で ID を調べる
-        返すもの: status・summary・item。すでに完了なら conflict のエラー
+        返すもの: status=pending・summary・pending_id。すでに完了なら conflict のエラー
+        まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
+        よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
-            event = repository.complete_event(conn, event_id, now=now())
-            return EventChange(status="done", summary=summary.event_completed(event), item=event)
+            req = approvals.request_complete_event(conn, event_id, now=now())
+            return EventChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
     @mcp.tool
     def delete_event(event_id: int) -> EventChange:
-        """予定を 1 件削除する（元に戻せない）。
+        """予定を 1 件削除する（元に戻せない）ことを、利用者の承認待ちにする。
 
         いつ使うか: 「〇〇の予定はなくなった」「〇〇を消して」と言われたとき。
         引数:
         - event_id: 予定の ID。名前で言われたら、先に list_events で ID を調べる
-        返すもの: status・summary・item（消したもの）
+        返すもの: status=pending・summary・pending_id
+        まだ実行しない。利用者が画面か声で承認したときだけ実行される。summary（「〜します。
+        よろしいですか？」）をそのまま伝え、「しました」とは言わない
         """
         with open_db() as conn:
-            event = repository.delete_event(conn, event_id)
-            return EventChange(status="done", summary=summary.event_deleted(event), item=event)
+            req = approvals.request_delete_event(conn, event_id, now=now())
+            return EventChange(status="pending", summary=req.summary, pending_id=req.pending_id)
 
     return mcp

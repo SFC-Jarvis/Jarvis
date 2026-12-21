@@ -21,6 +21,8 @@ __all__ = [
     "count_all",
     "delete_event",
     "delete_task",
+    "get_event",
+    "get_task",
     "insert_event",
     "insert_task",
     "list_events",
@@ -171,7 +173,7 @@ def insert_event(
 # 変えた後のもの（削除は消す前のもの）を返す。now は時差付きの現在時刻（PC のタイムゾーン）。
 
 
-def _get_task(conn: sqlite3.Connection, task_id: int) -> Task:
+def get_task(conn: sqlite3.Connection, task_id: int) -> Task:
     row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if row is None:
         raise NotFoundError(
@@ -180,7 +182,7 @@ def _get_task(conn: sqlite3.Connection, task_id: int) -> Task:
     return Task(**dict(row))
 
 
-def _get_event(conn: sqlite3.Connection, event_id: int) -> Event:
+def get_event(conn: sqlite3.Connection, event_id: int) -> Event:
     row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is None:
         raise NotFoundError(
@@ -203,13 +205,13 @@ def add_task(
         task_id = insert_task(
             conn, title=new.title, due_date=new.due_date, notes=new.notes, now=timestamp(now)
         )
-        return _get_task(conn, task_id)
+        return get_task(conn, task_id)
 
 
 def complete_task(conn: sqlite3.Connection, task_id: int, *, now: datetime) -> Task:
     """タスクを完了にする。すでに完了なら ConflictError。"""
     with conn:
-        task = _get_task(conn, task_id)
+        task = get_task(conn, task_id)
         if task.status == "done":
             raise ConflictError(f"タスク {task_id} はすでに完了しています")
         at = timestamp(now)
@@ -217,13 +219,13 @@ def complete_task(conn: sqlite3.Connection, task_id: int, *, now: datetime) -> T
             "UPDATE tasks SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
             (at, at, task_id),
         )
-        return _get_task(conn, task_id)
+        return get_task(conn, task_id)
 
 
 def delete_task(conn: sqlite3.Connection, task_id: int) -> Task:
     """タスクを本当に消す（ゴミ箱に残さない）。消したものを返す。"""
     with conn:
-        task = _get_task(conn, task_id)
+        task = get_task(conn, task_id)
         conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
         return task
 
@@ -265,13 +267,13 @@ def add_event(
             notes=new.notes,
             now=timestamp(now),
         )
-        return _get_event(conn, event_id)
+        return get_event(conn, event_id)
 
 
 def complete_event(conn: sqlite3.Connection, event_id: int, *, now: datetime) -> Event:
     """予定を完了にする。すでに完了なら ConflictError。"""
     with conn:
-        event = _get_event(conn, event_id)
+        event = get_event(conn, event_id)
         if event.status == "done":
             raise ConflictError(f"予定 {event_id} はすでに完了しています")
         at = timestamp(now)
@@ -279,12 +281,12 @@ def complete_event(conn: sqlite3.Connection, event_id: int, *, now: datetime) ->
             "UPDATE events SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
             (at, at, event_id),
         )
-        return _get_event(conn, event_id)
+        return get_event(conn, event_id)
 
 
 def delete_event(conn: sqlite3.Connection, event_id: int) -> Event:
     """予定を本当に消す。消したものを返す。"""
     with conn:
-        event = _get_event(conn, event_id)
+        event = get_event(conn, event_id)
         conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
         return event

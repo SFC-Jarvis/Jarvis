@@ -4,7 +4,7 @@ AI は曜日の計算を間違えやすい（INT-5-1 の評価で、Gemini も O
 土曜の日付にした）。「金曜」「来週の月曜」を日付に直す表をコードで作って渡す。週は月曜始まり。
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel
 
@@ -39,3 +39,8 @@ def today_info(today: date) -> TodayInfo:
         names.append(f"{_WEEK_NAMES[week]}の{weekday}曜")
         days.append(DayInfo(date=d.isoformat(), weekday=weekday, names=names))
     return TodayInfo(today=today.isoformat(), weekday=_WEEKDAYS[today.weekday()], days=days)
+
+
+def local_now() -> datetime:
+    """時差付きの現在時刻（PC のタイムゾーン）。"""
+    return datetime.now().astimezone()

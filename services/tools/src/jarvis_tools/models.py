@@ -89,3 +89,48 @@ class EventChange(BaseModel):
     summary: str
     item: Event | None = None
     pending_id: int | None = None
+
+
+# --- 承認（DT-6-1）---
+
+PendingActionName = Literal[
+    "add_task", "complete_task", "delete_task", "add_event", "complete_event", "delete_event"
+]
+PendingStatus = Literal["pending", "approved", "rejected", "expired", "failed"]
+PayloadValue = str | int | bool | None
+
+
+class PendingAction(BaseModel):
+    """承認待ち（承認カードの 1 枚）。summary は承認を求める日本語の 1 文。
+
+    payload は実行する内容（確かめて整えた後のツールの引数）。result は実行の結果か失敗の理由
+    （失敗のときは code と message）。
+    """
+
+    id: int
+    action: PendingActionName
+    payload: dict[str, PayloadValue]
+    summary: str
+    status: PendingStatus
+    created_at: str
+    expires_at: str
+    resolved_at: str | None
+    result: dict[str, PayloadValue] | None
+
+
+class ApprovalList(BaseModel):
+    """承認待ちの一覧（古い順）。"""
+
+    items: list[PendingAction]
+
+
+class ApprovalResult(BaseModel):
+    """承認して実行した結果。summary は実行した後の 1 文（「〜を追加しました」）。
+
+    item は変えた後のもの（削除は消す前のもの）。
+    """
+
+    status: Literal["done"]
+    summary: str
+    pending_id: int
+    item: Task | Event

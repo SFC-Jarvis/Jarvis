@@ -32,7 +32,20 @@ flowchart LR
 
 ## 承認の設計
 OpenClaw 自体の承認機能は Control UI 向けのため使わない。**承認は自作ツール側で実装する**:
-変更系ツールは実行せずに `pending_id` を返す → 画面が承認カードを出す → `POST /approvals/{id}` で実行。
+変更系ツールは実行せずに `pending_id` を返す → 画面が承認カードを出す → `POST /approvals/{id}/approve` で実行。
+
+DT-6-1 で実装した（`services/tools/src/jarvis_tools/approvals.py`）:
+- 変更系のツールは、入力を確かめてから承認待ち（`pending_actions`）を作る。入力の誤り・ない ID・完了済みの完了は、この時点でエラーにする（AI がその場で言い直せるように）
+- **承認・却下の口は HTTP API だけに置き、MCP には置かない。** AI が自分で承認できないようにするため（テストで確かめている）
+- 承認するときに中身を実行する。2 回押されても、状態を `pending` から変えられるのは 1 回だけ（実行も 1 回）
+- 承認までの間に対象が消えた・完了したなどで実行できなかったら `failed` にし、`result` に `{"code","message"}` を残してエラーを返す
+- 期限（10 分）を過ぎたものは、一覧を読むときと承認・却下のときに `expired` にする
+
+| 口 | 返すもの |
+|---|---|
+| `GET /approvals?status=pending`（既定）／ `all` | `{"items": [承認待ち]}`。承認待ちは `id`・`action`・`payload`（確かめて整えた後の引数）・`summary`（「〜します。よろしいですか？」）・`status`・`created_at`・`expires_at`・`resolved_at`・`result` |
+| `POST /approvals/{id}/approve` | `{"status": "done", "summary": "〜しました", "pending_id": 7, "item": タスクか予定}`。404（ない）・409（処理済み・期限切れ）・500 |
+| `POST /approvals/{id}/reject` | 却下した後の承認待ち（`status: "rejected"`）。404・409・500 |
 
 ## データ設計・ツール仕様
 DT-3-1 の仕様案（2026-11-05・全員で確認中）。実装は DT-4-1・DT-5-1（MCP）、DT-5-2（画面用 HTTP API）、DT-6-1（承認）。
@@ -121,7 +134,7 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 - 引数の名前と docstring は、AI が迷わないように具体的に書く（例: 「`due_date` は `2026-11-05` の形。『明日』などは AI が日付に直してから渡す」）
 - 完了・削除は ID で指定する。名前で指定されたら、AI が先に一覧で ID を調べる（同じ名前が複数あるときは AI がユーザーに聞き返す）
 
-**変更の結果の形**（p4 と p5 で `status` だけが変わる。画面と音声は両方に対応しておく）
+**変更の結果の形**（p5 と p6 で `status` だけが変わる。画面と音声は両方に対応しておく。p6 から `pending` だけ）
 ```json
 // p5（DT-5-1）: すぐ実行する
 { "status": "done", "summary": "タスク「牛乳を買う」を追加しました", "item": { "id": 3, "title": "牛乳を買う", "...": "..." } }
