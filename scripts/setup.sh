@@ -107,16 +107,19 @@ step "4. GitHub"
 if gh auth status >/dev/null 2>&1; then ok "gh ログイン済み（$(gh api user -q .login)）"; else gh auth login -h github.com -p https -w; fi
 GH_USER=$(gh api user -q .login)
 
-step "5. あなたの担当（メンバー ID）"
+step "5. あなたの担当（メンバー ID）と名前"
 # docs/schedule.json の members.<ID>.github に登録済みの ID は、ほかの人は選べない
+# 名前（members.<ID>.name）は /report のファイル名と進捗ページに使う
 mkdir -p .jarvis
 owner_of() { node -e "console.log(require('./docs/schedule.json').members['$1']?.github||'')"; }
 MINE=$(node -e "const m=require('./docs/schedule.json').members;console.log(Object.keys(m).find(k=>m[k].github==='$GH_USER')||'')")
 if [ -n "$MINE" ]; then
-  printf '{\n  "id": "%s"\n}\n' "$MINE" > .jarvis/member.json
-  ok "GitHub の $GH_USER は $MINE として登録済み: $(node scripts/jarvis.mjs whoami)"
+  MID=$MINE
+  printf '{\n  "id": "%s"\n}\n' "$MID" > .jarvis/member.json
+  ok "GitHub の $GH_USER は $MID として登録済み: $(node scripts/jarvis.mjs whoami)"
 elif [ -f .jarvis/member.json ] && [ -z "$(owner_of "$(node -e "console.log(require('./.jarvis/member.json').id)")")" ]; then
-  ok "設定済み（登録の PR がまだマージされていない）: $(node scripts/jarvis.mjs whoami)"
+  MID=$(node -e "console.log(require('./.jarvis/member.json').id)")
+  ok "担当は ${MID}（登録の PR がまだ main に入っていない）: $(node scripts/jarvis.mjs whoami)"
 else
   echo "    担当がまだ決まっていなければ、README の「1. まず自分のページを開く」で A・B のページを読み、チームで相談して決めてから入力する"
   for id in C A B; do
@@ -133,23 +136,37 @@ else
   fi
   printf '{\n  "id": "%s"\n}\n' "$MID" > .jarvis/member.json
   ok "$(node scripts/jarvis.mjs whoami)"
+fi
 
-  # 担当の登録: docs/schedule.json に自分の GitHub ユーザー名を書いて PR を出す（Owner が Approve したら確定）
-  read -r -p "    $MID を自分の担当として登録する PR を作りますか？ [Y/n]: " YN
-  if [ "${YN:-Y}" != "n" ] && [ "${YN:-Y}" != "N" ]; then
-    BR="$(echo "$MID" | tr '[:upper:]' '[:lower:]')/register-$GH_USER"
-    git switch -q main && git pull -q --ff-only
-    git switch -q -c "$BR"
-    # 自分の行だけを書き換える（ほかの人の登録 PR と衝突しないように、ファイル全体は整形し直さない）
-    node -e "const f='docs/schedule.json',fs=require('fs');const t=fs.readFileSync(f,'utf8');const r=t.replace(/(\"$MID\": \{[^}]*\"github\": \")[^\"]*/,'\$1$GH_USER');if(r===t)process.exit(1);fs.writeFileSync(f,r)"
-    git commit -q -m "docs: $MID の担当を $GH_USER として登録" -- docs/schedule.json
-    git push -q -u origin "$BR"
-    gh pr create --base main --head "$BR" --title "docs: $MID の担当を $GH_USER として登録" \
-      --body "setup.sh から自動で作成。docs/schedule.json の members.$MID.github に自分のユーザー名を登録する。" >/dev/null
-    git switch -q main
-    ok "登録の PR を作成しました。Owner（Sota）が Approve してマージしたら確定します"
+# 担当の登録: GitHub のユーザー名が未登録か、名前が仮（「メンバーA」など）のままなら、
+# docs/schedule.json の自分の行を書いた PR を作る（Owner が Approve したら確定）
+NEW_GH=""; NEW_NAME=""
+[ -n "$(owner_of "$MID")" ] || NEW_GH=$GH_USER
+if node scripts/register-member.mjs needs-name "$MID"; then
+  while :; do
+    read -r -p "    あなたの名前（報告のファイル名と進捗ページに出ます。例: Sota）: " RAW
+    if NEW_NAME=$(node scripts/register-member.mjs clean-name "$RAW"); then break; fi
+  done
+fi
+if [ -n "$NEW_GH" ] || [ -n "$NEW_NAME" ]; then
+  BR="$(echo "$MID" | tr '[:upper:]' '[:lower:]')/register-$GH_USER"
+  if [ -n "$(gh pr list --head "$BR" --state open --json number -q '.[].number')" ]; then
+    warn "登録の PR（ブランチ ${BR}）がまだ開いています。名前を変えたいときは、その PR の docs/schedule.json を直してください。Owner（Sota）のマージを待つ"
   else
-    warn "後で docs/schedule.json の members.$MID.github に $GH_USER を書く PR を出してください"
+    read -r -p "    $MID の登録（GitHub・名前）の PR を作りますか？ [Y/n]: " YN
+    if [ "${YN:-Y}" != "n" ] && [ "${YN:-Y}" != "N" ]; then
+      git switch -q main && git pull -q --ff-only
+      git switch -q -C "$BR"
+      node scripts/register-member.mjs set "$MID" ${NEW_GH:+--github "$NEW_GH"} ${NEW_NAME:+--name "$NEW_NAME"}
+      git commit -q -m "docs: $MID の担当を $GH_USER として登録" -- docs/schedule.json
+      git push -q -u --force-with-lease origin "$BR"
+      gh pr create --base main --head "$BR" --title "docs: $MID の担当を $GH_USER として登録" \
+        --body "setup.sh から自動で作成。docs/schedule.json の members.$MID に自分の GitHub ユーザー名と名前を登録する。" >/dev/null
+      git switch -q main
+      ok "登録の PR を作成しました。Owner（Sota）が Approve してマージしたら確定します"
+    else
+      warn "後で docs/schedule.json の members.$MID に github（${GH_USER}）と name（名前）を書く PR を出してください"
+    fi
   fi
 fi
 

@@ -147,3 +147,16 @@ test('tmux から抜けただけなら、停止したとは表示しない', () 
   assert.doesNotMatch(res.stdout, /停止しました/);
   assert.match(res.stdout, /dev\.sh stop/);
 });
+
+test('setup.sh は名前も聞き、担当の登録の PR に GitHub と名前を書く', () => {
+  const setup = readFileSync(join(ROOT, 'scripts/setup.sh'), 'utf8');
+  // 名前が仮（「メンバーA」）のままなら聞く。登録済みの人には聞かない
+  assert.match(setup, /register-member\.mjs needs-name "\$MID"/);
+  assert.match(setup, /read -r -p "[^"]*名前/);
+  assert.match(setup, /register-member\.mjs clean-name/);
+  // GitHub だけ・名前だけの登録もできる（足りないほうだけを書く）
+  assert.match(
+    setup,
+    /register-member\.mjs set "\$MID" \$\{NEW_GH:\+--github "\$NEW_GH"\} \$\{NEW_NAME:\+--name "\$NEW_NAME"\}/,
+  );
+});
