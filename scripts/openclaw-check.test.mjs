@@ -127,3 +127,9 @@ test('usage がない返事でも動き、トークン数は null にする', as
   assert.equal(r.turns[0].usage, null);
   assert.equal(r.remembered, true);
 });
+
+test('確認の文は「覚えておいて」と言わない（JARVIS の記憶に保存されないように）', async () => {
+  const { fn, calls } = fakeFetch(['はい', '2', 'みかんです']);
+  await runCheck(config, 'k', fn);
+  assert.doesNotMatch(calls[0].body.messages[0].content, /覚えて/);
+});

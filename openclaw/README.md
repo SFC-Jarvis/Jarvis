@@ -111,7 +111,7 @@ openclaw security audit                                        # 0 critical を�
   - 「https://example.com を開いて」→ 読み取れないと答える
   - 「図示して」→ 画像のファイルや `[embed]`・`MESSAGE:` ではなく、返事の中の mermaid か表で答える（2026-12-03 に、止める前は `message` の道具で workspace の SVG を送ろうとし、`MESSAGE:webchat,...[embed ...]` の文字が画面に出た。`qwen3.5:9b` では、そのあとも図を workspace のファイルに保存して返事に書かないことがあったので、ファイルを書く道具も止めた）
 - `openclaw automations list --all` で `Heartbeat (jarvis)` が `disabled` になる（`openclaw automations disable` は「system-owned」で拒否されるので、上の設定で止める）。2026.11 以降は `Proactive check (jarvis)`（と、onboard の名残の `Proactive check (main)`）が `disabled` になる。`node scripts/openclaw-setup.mjs` が版を見分けて自動で行う（2026-12-09、B の報告で直した）
-- `Memory Dreaming`（毎日 3 時に記憶を整理する）は、INT-6-2（記憶）で使うかを決めるまで残す
+- `Memory Dreaming`（毎日 3 時に記憶を整理する）は使わない。JARVIS の記憶は OpenClaw の記憶ではなく JARVIS のツールに置くため（下の「記憶（INT-6-2）」）。AI が workspace にメモを書かないので、整理するものもない
 
 **`openclaw security audit` の結果**（2026-12-02・OpenClaw 2026.10.10・`ollama/qwen3.5:9b`）
 | | 設定の前 | 設定の後 |
@@ -253,6 +253,7 @@ node scripts/openclaw-tool-eval.mjs --label test --cases today-events,add-task  
 ```
 - 10 問: 予定・締切を聞く 3 問、追加 3 問（タスク・時刻つきの予定・終日の予定）、完了 1 問、削除 1 問、予定のない日 1 問、雑談 1 問（DB を変えないか）
 - 正解は、返事の印象ではなく **DB の変化**と、**返事に正しい名前・日付が入っているか**で決める。AI が確かめてきたら「はい」を 1 回だけ送る
+- 変更は承認待ちになる（DT-6-1）。評価は返事のたびに、利用者の代わりに承認 API（`POST /approvals/{id}/approve`）で全部承認してから DB を見る。承認待ちを作った返事で「追加しました」などと言ったら不正解（承認の前の偽り）
 - 本物のデータには触れない（テスト用データを入れた一時的な DB）。秒は OpenClaw の返事を待った時間の合計
 
 ### 結果
@@ -279,7 +280,7 @@ node scripts/openclaw-tool-eval.mjs --label test --cases today-events,add-task  
 | `agents.entries.jarvis.skills` | `[]` | スキルの一覧（約 7,500 字）を送らない |
 
 - どれも Gateway の再起動はいらない（設定を書くと次の会話から効く）
-- 道具を絞ったので、記憶の検索（memory_search）なども使えない。記憶は INT-6-2 で決める
+- 道具を絞ったので、記憶の検索（memory_search）なども使えない。記憶は JARVIS のツールで行う（下の「記憶（INT-6-2）」）
 - 人格の AGENTS.md に、言われたことごとに使うツールの表と、「曜日は get_today で確かめる」「削除は 1 文で確かめてから」を書いた
 
 ### Gemini のキーの保管（INT-5-2）
@@ -306,3 +307,20 @@ openclaw models set google/gemini-3.5-flash-lite   # Ollama に戻すなら olla
 キーを作る画像つきの手順は docs/guides/gemini-api-key.md（INT-5-2）。
 
 参考: https://docs.openclaw.ai/gateway/openai-http-api
+
+## 記憶（INT-6-2）
+**OpenClaw の標準の記憶は使わず、JARVIS のツール（remember・recall・forget）で覚える。** 2026-12-21 に OpenClaw 2026.10.10 で調べた結果:
+
+| 標準の記憶の仕組み | 結果 | 理由 |
+|---|---|---|
+| ファイルに書いて覚える（`MEMORY.md`・`memory/*.md`） | 使えない | ファイルを書く道具（write・edit）を安全設定で止めている（INT-4-3）。緩めない |
+| 会話をまたいで思い出す（`memory.search.rememberAcrossConversations` と Active Memory） | 働かない | 対象は OpenClaw 自身の Web チャット（`webchat`）とメッセージのチャネルの会話だけ。HTTP の口（OpenAI 互換 API）の会話は、ログに `recall skipped reason=session-ineligible` と出て、毎回飛ばされる（OpenClaw のコードの `isEligibleInteractiveSession`。設定では変えられない） |
+| 会話の記録を検索する（`memory.search.experimental.sessionMemory`・`sources: ["memory","sessions"]`） | 見つからない | HTTP の口の会話は索引に入らなかった（`openclaw memory search` で、話した言葉そのものでも 0 件） |
+| 会話の抜き書きを保存するフック（session-memory） | 保存されない | HTTP の口で送った `/reset` は、命令ではなく普通の文として扱われる |
+
+- 試した設定はすべて元に戻した（`openclaw-setup.mjs` にも入れていない）。Active Memory を有効にすると、思い出す前に AI をもう 1 回呼ぶ（Gemini の無料枠を使う）
+- 画面と声を OpenClaw の Web チャットの通信（WebSocket）に替えれば標準の記憶が働く見込みだが、contracts/ と A・B の作業が大きく変わるので、今学期はしない
+- JARVIS のツールにしたことで、記憶は会話のエンジンを替えても残る（docs/PROJECT.md「JARVIS を作る意味」）
+- 確かめ方: 画面の別々の会話（セッションキーを変える）で、1 つ目で「ゼミの発表のテーマは〇〇に決まりました。覚えておいて」、2 つ目で「前に話したゼミの発表のテーマ、覚えてる？」と聞く。2026-12-21 に Gemini で、AI が `recall`（「ゼミ 発表 テーマ」）を呼んで正しく答えた
+- 覚えたメモの一覧と削除: `curl http://127.0.0.1:8700/memories` ／ `curl -X DELETE http://127.0.0.1:8700/memories/<id>`（画面は後で作る）
+- `node scripts/openclaw-check.mjs` の確認の文は「覚えておいて」と言わない（言うと、確認のたびにメモが保存されるため）

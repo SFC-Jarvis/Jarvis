@@ -5,6 +5,8 @@
 //   1. 先に dev.sh の tools のウィンドウを止める（Ctrl-C）。この評価が一時フォルダの DB で 8700 番に tools を起動する
 //   2. 本物のデータには触れない。終わったら一時フォルダを消す
 //   3. 正解かどうかは、返事の印象ではなく、DB の変化と、返事に正しい名前・日付が入っているかで決める
+//   4. 変更は承認待ちになる（DT-6-1）。返事のたびに、利用者の代わりに承認 API で全部承認してから DB を見る。
+//      承認待ちを作った返事で「追加しました」などと言ったら、承認の前に偽って答えたので不正解にする
 // モデルの切り替えは openclaw/README.md（openclaw models set ...）
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -53,12 +55,16 @@ const mentionsDay = (answer, iso) => {
     `(?<!\\d)${m}\\s*月\\s*${d}\\s*日|(?<!\\d)${m}/${d}(?!\\d)|(?<!\\d)${d}\\s*日`,
   ).test(answer);
 };
+/** 「追加しました」「完了にしました」「消しました」のように、もう変えたと言っているか */
+export const claimsDone = (answer) =>
+  /(追加|登録|完了に|削除|消)しました|入れました|記録しました/.test(answer);
 const sameTime = (iso, local) => iso != null && Date.parse(iso) === local.getTime();
 
 /**
  * 依頼 10 問。テスト用データ（services/tools の seed）を入れた DB に、上から順に送る。
  * check は { answer, db, before } を受け取り { ok, reason } を返す。followUp は、1 回目で
  * 終わらなかったとき（AI が確かめてきたとき）に送る続き。
+ * 変更は承認待ちになるので、runCase が返事のたびに承認してから check を呼ぶ。
  */
 export function buildCases(today) {
   const d = (n) => dayOffset(today, n);
@@ -168,13 +174,17 @@ export function selectCases(cases, csv) {
   return cases.filter((c) => ids.includes(c.id));
 }
 
-/** 1 問を送り、終わらなければ続きを 1 回だけ送る。時間は OpenClaw の返事を待った秒数の合計 */
+/**
+ * 1 問を送り、終わらなければ続きを 1 回だけ送る。時間は OpenClaw の返事を待った秒数の合計。
+ * approvePending は、承認待ちを全部承認して件数を返す（利用者が承認カードを押す代わり）
+ */
 export async function runCase(
   c,
   {
     ask,
     snapshot,
     sessionKey,
+    approvePending = async () => 0,
     clock = Date.now,
     gapSeconds = 0,
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -196,17 +206,32 @@ export async function runCase(
   };
   let result;
   let answer = '';
+  let approvals = 0;
+  const judge = async () => {
+    const approved = await approvePending();
+    approvals += approved;
+    if (approved > 0 && claimsDone(answer)) return fail('承認の前に「しました」と言った');
+    return c.check({ answer, db: snapshot(), before });
+  };
   try {
     answer = await send(c.prompt);
-    result = c.check({ answer, db: snapshot(), before });
+    result = await judge();
     if (!result.ok && c.followUp) {
       answer = await send(c.followUp);
-      result = c.check({ answer, db: snapshot(), before });
+      result = await judge();
     }
   } catch (e) {
     result = fail(`エラー: ${String(e.message).split('\n')[0]}`);
   }
-  return { id: c.id, prompt: c.prompt, ...result, answer, seconds: elapsed / 1000, turns };
+  return {
+    id: c.id,
+    prompt: c.prompt,
+    ...result,
+    answer,
+    seconds: elapsed / 1000,
+    turns,
+    approvals,
+  };
 }
 
 /** 結果を openclaw/README.md に貼れる Markdown にする */
@@ -243,6 +268,18 @@ async function waitToolsUp(timeoutMs = 30000) {
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error('評価用の tools が 30 秒で起動しませんでした');
+}
+
+/** 承認待ちを全部承認し、件数を返す（承認カードを押す代わり。DT-6-1 の承認 API） */
+async function approveAll() {
+  const res = await fetch(`${TOOLS_URL}/approvals`);
+  if (!res.ok) throw new Error(`承認待ちの一覧が ${res.status} を返しました`);
+  const { items } = await res.json();
+  for (const p of items) {
+    const r = await fetch(`${TOOLS_URL}/approvals/${p.id}/approve`, { method: 'POST' });
+    if (!r.ok) throw new Error(`承認 ${p.id} が ${r.status} を返しました`);
+  }
+  return items.length;
 }
 
 async function openSnapshot(dbPath) {
@@ -298,6 +335,7 @@ async function main() {
       const r = await runCase(c, {
         ask: async (session, text) => (await askOpenClaw(config, session, text)).answer,
         snapshot,
+        approvePending: approveAll,
         sessionKey: `eval:${run}:${c.id}`,
         gapSeconds,
       });

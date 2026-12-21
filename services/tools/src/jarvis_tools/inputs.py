@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, tzinfo
 
 from jarvis_tools.errors import InvalidArgumentError
+from jarvis_tools.profile import load_profile
 
 TITLE_MAX = 100
 NOTES_MAX = 1000
@@ -23,6 +24,8 @@ class NewTask:
     title: str
     due_date: str | None
     notes: str
+    kind: str = "other"
+    effort_minutes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -88,7 +91,7 @@ def timestamp(now: datetime) -> str:
     return now.isoformat("T", "seconds")
 
 
-def _text(value: str, label: str, max_len: int, *, required: bool = False) -> str:
+def clean_text(value: str, label: str, max_len: int, *, required: bool = False) -> str:
     text = value.strip()
     if required and not 1 <= len(text) <= max_len:
         raise InvalidArgumentError(f"{label}は 1〜{max_len} 文字にしてください")
@@ -120,13 +123,36 @@ def _timed_range(start_at: str, end_at: str | None, tz: tzinfo) -> tuple[str, st
     return start.isoformat("T", "seconds"), end.isoformat("T", "seconds")
 
 
-def parse_new_task(title: str, due_date: str | None, notes: str) -> NewTask:
+EFFORT_MIN, EFFORT_MAX = 15, 1440
+
+
+def parse_task_kind(kind: str) -> str:
+    """作業の種類（プロフィールの task_kinds）を確かめる。"""
+    ids = load_profile().task_kind_ids
+    if kind not in ids:
+        raise InvalidArgumentError(f"作業の種類（kind）は {'・'.join(ids)} のどれかにしてください")
+    return kind
+
+
+def parse_new_task(
+    title: str,
+    due_date: str | None,
+    notes: str,
+    kind: str = "other",
+    effort_minutes: int | None = None,
+) -> NewTask:
     if due_date is not None:
         parse_date(due_date, "due_date")
+    if effort_minutes is not None and not EFFORT_MIN <= effort_minutes <= EFFORT_MAX:
+        raise InvalidArgumentError(
+            f"作業の大きさ（effort_minutes）は {EFFORT_MIN}〜{EFFORT_MAX} 分にしてください"
+        )
     return NewTask(
-        title=_text(title, "タイトル", TITLE_MAX, required=True),
+        title=clean_text(title, "タイトル", TITLE_MAX, required=True),
         due_date=due_date,
-        notes=_text(notes, "メモ", NOTES_MAX),
+        notes=clean_text(notes, "メモ", NOTES_MAX),
+        kind=parse_task_kind(kind),
+        effort_minutes=effort_minutes,
     )
 
 
@@ -140,7 +166,7 @@ def parse_new_event(
     notes: str,
     tz: tzinfo,
 ) -> NewEvent:
-    clean_title = _text(title, "タイトル", TITLE_MAX, required=True)
+    clean_title = clean_text(title, "タイトル", TITLE_MAX, required=True)
     if all_day:
         start, end = _all_day_range(start_at, end_at)
     else:
@@ -150,6 +176,6 @@ def parse_new_event(
         start_at=start,
         end_at=end,
         all_day=all_day,
-        location=_text(location, "場所", LOCATION_MAX),
-        notes=_text(notes, "メモ", NOTES_MAX),
+        location=clean_text(location, "場所", LOCATION_MAX),
+        notes=clean_text(notes, "メモ", NOTES_MAX),
     )

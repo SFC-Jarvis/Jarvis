@@ -4,8 +4,9 @@ MCP ツール（mcp_server.py）と画面用 HTTP API（DT-5-2）の両方がこ
 """
 
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, tzinfo
 
+from jarvis_tools import recurring
 from jarvis_tools.errors import ConflictError, InvalidArgumentError, NotFoundError
 from jarvis_tools.inputs import parse_date, parse_new_event, parse_new_task, timestamp
 from jarvis_tools.models import Event, EventList, Task, TaskList
@@ -21,6 +22,8 @@ __all__ = [
     "count_all",
     "delete_event",
     "delete_task",
+    "get_event",
+    "get_task",
     "insert_event",
     "insert_task",
     "list_events",
@@ -85,22 +88,33 @@ def list_tasks(
     )
 
 
+# 名前で探して日付を省いたとき、毎週の予定を展開する日数（今日から）
+TITLE_SEARCH_RECURRING_DAYS = 7
+
+
 def list_events(
     conn: sqlite3.Connection,
     *,
     today: date,
+    tz: tzinfo | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
     title_contains: str | None = None,
 ) -> EventList:
     """予定の一覧。日付を省略すると今日だけ。始まりの早い順（終日の予定が先）。最大 50 件。
 
-    title_contains で名前の一部で絞れる。そのとき日付を両方省略すると、全期間から探す
-    （名前で言われた予定が今日の範囲の外にあって見つからなかったため。QA-5-1 の T8）
+    毎週の繰り返しの予定（DT-6-4）も、その日の時刻に展開して混ぜる（id は None）。tz は展開した
+    時刻の時差（省略すると PC のタイムゾーン）。
+    title_contains で名前の一部で絞れる。そのとき日付を両方省略すると、ふつうの予定は全期間から探し
+    （名前で言われた予定が今日の範囲の外にあって見つからなかったため。QA-5-1 の T8）、
+    毎週の予定はこの先 7 日分を出す
     """
     where: list[str] = []
     params: list[object] = []
-    if not (title_contains and from_date is None and to_date is None):
+    if title_contains and from_date is None and to_date is None:
+        start = today
+        end = today + timedelta(days=TITLE_SEARCH_RECURRING_DAYS - 1)
+    else:
         start = parse_date(from_date, "from_date") if from_date is not None else today
         end = parse_date(to_date, "to_date") if to_date is not None else start
         if end < start:
@@ -116,8 +130,24 @@ def list_events(
         sql += " WHERE " + " AND ".join(where)
     params.append(LIST_LIMIT + 1)
     rows = conn.execute(sql + " ORDER BY start_at, id LIMIT ?", params).fetchall()
-    items = [Event(**{**dict(r), "all_day": bool(r["all_day"])}) for r in rows[:LIST_LIMIT]]
-    return EventList(items=items, truncated=len(rows) > LIST_LIMIT)
+    items = [Event(**{**dict(r), "all_day": bool(r["all_day"])}) for r in rows]
+    items += recurring.occurrences(
+        conn,
+        start=start,
+        end=end,
+        tz=tz or _local_tz(),
+        title_contains=title_contains,
+    )
+    items.sort(key=lambda e: (e.start_at, e.id is None, e.id or e.recurring_event_id or 0))
+    return EventList(items=items[:LIST_LIMIT], truncated=len(items) > LIST_LIMIT)
+
+
+def _local_tz() -> tzinfo:
+    """PC のタイムゾーン（astimezone() は必ず時差を付ける）。"""
+    tz = datetime.now().astimezone().tzinfo
+    if tz is None:  # pragma: no cover
+        raise RuntimeError("PC のタイムゾーンを読めません")
+    return tz
 
 
 def count_all(conn: sqlite3.Connection) -> int:
@@ -135,12 +165,24 @@ def insert_task(
     due_date: str | None = None,
     notes: str = "",
     done: bool = False,
+    kind: str = "other",
+    effort_minutes: int | None = None,
 ) -> int:
     """タスクを 1 件入れて ID を返す（承認を通さない。テスト用データと、承認後の実行に使う）。"""
     cur = conn.execute(
-        "INSERT INTO tasks (title, notes, due_date, status, created_at, updated_at, completed_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (title, notes, due_date, "done" if done else "open", now, now, now if done else None),
+        "INSERT INTO tasks (title, notes, due_date, status, created_at, updated_at, completed_at,"
+        " kind, effort_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            title,
+            notes,
+            due_date,
+            "done" if done else "open",
+            now,
+            now,
+            now if done else None,
+            kind,
+            effort_minutes,
+        ),
     )
     return int(cur.lastrowid or 0)
 
@@ -171,7 +213,7 @@ def insert_event(
 # 変えた後のもの（削除は消す前のもの）を返す。now は時差付きの現在時刻（PC のタイムゾーン）。
 
 
-def _get_task(conn: sqlite3.Connection, task_id: int) -> Task:
+def get_task(conn: sqlite3.Connection, task_id: int) -> Task:
     row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
     if row is None:
         raise NotFoundError(
@@ -180,7 +222,7 @@ def _get_task(conn: sqlite3.Connection, task_id: int) -> Task:
     return Task(**dict(row))
 
 
-def _get_event(conn: sqlite3.Connection, event_id: int) -> Event:
+def get_event(conn: sqlite3.Connection, event_id: int) -> Event:
     row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
     if row is None:
         raise NotFoundError(
@@ -196,20 +238,31 @@ def add_task(
     now: datetime,
     due_date: str | None = None,
     notes: str = "",
+    kind: str = "other",
+    effort_minutes: int | None = None,
 ) -> Task:
-    """タスクを追加する。タイトルは 1〜100 文字、期限は YYYY-MM-DD、メモは 1000 文字まで。"""
-    new = parse_new_task(title, due_date, notes)
+    """タスクを追加する。タイトルは 1〜100 文字、期限は YYYY-MM-DD、メモは 1000 文字まで。
+
+    kind は作業の種類（プロフィールの雛形）、effort_minutes は作業の大きさ（15〜1440 分。省略可）。
+    """
+    new = parse_new_task(title, due_date, notes, kind, effort_minutes)
     with conn:
         task_id = insert_task(
-            conn, title=new.title, due_date=new.due_date, notes=new.notes, now=timestamp(now)
+            conn,
+            title=new.title,
+            due_date=new.due_date,
+            notes=new.notes,
+            kind=new.kind,
+            effort_minutes=new.effort_minutes,
+            now=timestamp(now),
         )
-        return _get_task(conn, task_id)
+        return get_task(conn, task_id)
 
 
 def complete_task(conn: sqlite3.Connection, task_id: int, *, now: datetime) -> Task:
     """タスクを完了にする。すでに完了なら ConflictError。"""
     with conn:
-        task = _get_task(conn, task_id)
+        task = get_task(conn, task_id)
         if task.status == "done":
             raise ConflictError(f"タスク {task_id} はすでに完了しています")
         at = timestamp(now)
@@ -217,13 +270,13 @@ def complete_task(conn: sqlite3.Connection, task_id: int, *, now: datetime) -> T
             "UPDATE tasks SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
             (at, at, task_id),
         )
-        return _get_task(conn, task_id)
+        return get_task(conn, task_id)
 
 
 def delete_task(conn: sqlite3.Connection, task_id: int) -> Task:
     """タスクを本当に消す（ゴミ箱に残さない）。消したものを返す。"""
     with conn:
-        task = _get_task(conn, task_id)
+        task = get_task(conn, task_id)
         conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
         return task
 
@@ -265,13 +318,13 @@ def add_event(
             notes=new.notes,
             now=timestamp(now),
         )
-        return _get_event(conn, event_id)
+        return get_event(conn, event_id)
 
 
 def complete_event(conn: sqlite3.Connection, event_id: int, *, now: datetime) -> Event:
     """予定を完了にする。すでに完了なら ConflictError。"""
     with conn:
-        event = _get_event(conn, event_id)
+        event = get_event(conn, event_id)
         if event.status == "done":
             raise ConflictError(f"予定 {event_id} はすでに完了しています")
         at = timestamp(now)
@@ -279,12 +332,12 @@ def complete_event(conn: sqlite3.Connection, event_id: int, *, now: datetime) ->
             "UPDATE events SET status = 'done', completed_at = ?, updated_at = ? WHERE id = ?",
             (at, at, event_id),
         )
-        return _get_event(conn, event_id)
+        return get_event(conn, event_id)
 
 
 def delete_event(conn: sqlite3.Connection, event_id: int) -> Event:
     """予定を本当に消す。消したものを返す。"""
     with conn:
-        event = _get_event(conn, event_id)
+        event = get_event(conn, event_id)
         conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
         return event

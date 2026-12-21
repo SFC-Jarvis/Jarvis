@@ -21,16 +21,357 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Approvals
+         * @description 承認待ちの一覧（古い順）。承認カードに使う。期限（10 分）を過ぎたものは出さない。
+         */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{pending_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve
+         * @description 承認して実行する。summary は実行した後の 1 文（「〜を追加しました」）。
+         */
+        post: operations["approveAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/approvals/{pending_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject
+         * @description 断る（何も実行しない）。
+         */
+        post: operations["rejectAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Memories
+         * @description JARVIS が覚えたメモの一覧（新しい順・最大 200 件）。利用者が見て消せるようにする。
+         */
+        get: operations["listMemories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/memories/{memory_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Memory
+         * @description メモを消す（元に戻せない）。消したメモを返す。
+         */
+        delete: operations["deleteMemory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ApprovalList
+         * @description 承認待ちの一覧（古い順）。
+         */
+        ApprovalList: {
+            /** Items */
+            items: components["schemas"]["PendingAction"][];
+        };
+        /**
+         * ApprovalResult
+         * @description 承認して実行した結果。summary は実行した後の 1 文（「〜を追加しました」）。
+         *
+         *     item は変えた後のもの（削除は消す前のもの）。
+         */
+        ApprovalResult: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "done";
+            /** Summary */
+            summary: string;
+            /** Pending Id */
+            pending_id: number;
+            /** Item */
+            item: components["schemas"]["Task"] | components["schemas"]["Event"] | components["schemas"]["RecurringEvent"] | components["schemas"]["RecurringAbsence"];
+        };
+        /**
+         * ErrorBody
+         * @description エラーの形。code は MCP と同じ種類、message は利用者に見せられる日本語。
+         */
+        ErrorBody: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * Event
+         * @description 予定。
+         *
+         *     毎週の繰り返しの予定をその日に展開した回は、id が None で recurring_event_id を持つ。
+         */
+        Event: {
+            /** Id */
+            id: number | null;
+            /** Title */
+            title: string;
+            /** Notes */
+            notes: string;
+            /** Location */
+            location: string;
+            /** Start At */
+            start_at: string;
+            /** End At */
+            end_at: string | null;
+            /** All Day */
+            all_day: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "scheduled" | "done";
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /** Task Id */
+            task_id?: number | null;
+            /** Recurring Event Id */
+            recurring_event_id?: number | null;
+            /** Kind */
+            kind?: string | null;
+            /**
+             * Absent
+             * @default false
+             */
+            absent: boolean;
+            /**
+             * Weekday
+             * @description 始まりの日の曜日（月〜日。QA-5-1）
+             */
+            readonly weekday: string;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** Health */
         Health: {
             /** Status */
             status: string;
             /** Version */
             version: string;
+        };
+        /**
+         * Memory
+         * @description 利用者が「覚えておいて」と頼んだメモ。
+         */
+        Memory: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /** Created At */
+            created_at: string;
+        };
+        /**
+         * MemoryList
+         * @description メモの一覧（探した結果は当たりの多い順、それ以外は新しい順）。
+         */
+        MemoryList: {
+            /** Items */
+            items: components["schemas"]["Memory"][];
+        };
+        /**
+         * PendingAction
+         * @description 承認待ち（承認カードの 1 枚）。summary は承認を求める日本語の 1 文。
+         *
+         *     payload は実行する内容（確かめて整えた後のツールの引数）。result は実行の結果か失敗の理由
+         *     （失敗のときは code と message）。
+         */
+        PendingAction: {
+            /** Id */
+            id: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add_task" | "complete_task" | "delete_task" | "add_event" | "complete_event" | "delete_event" | "add_recurring_event" | "delete_recurring_event" | "record_absence";
+            /** Payload */
+            payload: {
+                [key: string]: string | number | boolean | null;
+            };
+            /** Summary */
+            summary: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "rejected" | "expired" | "failed";
+            /** Created At */
+            created_at: string;
+            /** Expires At */
+            expires_at: string;
+            /** Resolved At */
+            resolved_at: string | null;
+            /** Result */
+            result: {
+                [key: string]: string | number | boolean | null;
+            } | null;
+        };
+        /**
+         * RecurringAbsence
+         * @description 繰り返しの予定のうち、その日だけ出なかった回（欠席）。
+         */
+        RecurringAbsence: {
+            /** Id */
+            id: number;
+            /** Recurring Event Id */
+            recurring_event_id: number;
+            /** Title */
+            title: string;
+            /** Date */
+            date: string;
+            /** Created At */
+            created_at: string;
+        };
+        /**
+         * RecurringEvent
+         * @description 毎週の繰り返しの予定（授業・バイト・部活など）。一覧ではその日の時刻に展開して出す。
+         */
+        RecurringEvent: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Kind */
+            kind: string;
+            /** Weekday */
+            weekday: string;
+            /** Start Time */
+            start_time: string;
+            /** End Time */
+            end_time: string;
+            /** Location */
+            location: string;
+            /** Notes */
+            notes: string;
+            /** Starts On */
+            starts_on: string | null;
+            /** Ends On */
+            ends_on: string | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** Task */
+        Task: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Notes */
+            notes: string;
+            /** Due Date */
+            due_date: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "done";
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Completed At */
+            completed_at: string | null;
+            /**
+             * Kind
+             * @default other
+             */
+            kind: string;
+            /** Effort Minutes */
+            effort_minutes?: number | null;
+            /**
+             * Due Weekday
+             * @description 締切の曜日（月〜日）。AI が曜日を自分で計算して誤るので、データに入れて渡す（QA-5-1）
+             */
+            readonly due_weekday: string | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -57,6 +398,240 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: {
+                status?: "pending" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 保存に失敗した */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approveAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalResult"];
+                };
+            };
+            /** @description 承認待ちが見つからない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 処理済み・期限切れ（10 分） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 保存に失敗した */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    rejectAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingAction"];
+                };
+            };
+            /** @description 承認待ちが見つからない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 処理済み・期限切れ（10 分） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 保存に失敗した */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listMemories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemoryList"];
+                };
+            };
+            /** @description 保存に失敗した */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteMemory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memory_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Memory"];
+                };
+            };
+            /** @description メモが見つからない */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description 保存に失敗した */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

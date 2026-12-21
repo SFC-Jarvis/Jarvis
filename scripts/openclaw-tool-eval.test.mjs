@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   buildCases,
+  claimsDone,
   dayOffset,
   formatTable,
   jpDate,
@@ -150,6 +151,54 @@ test('1 回目で正解なら続きを送らない', async () => {
   assert.equal(sent.length, 1);
   assert.equal(r.ok, true);
   assert.equal(r.answer, '統計学の授業とカフェのバイトがあります');
+});
+
+test('返事のあとに承認待ちを承認してから DB を見る（承認カードを押す代わり）', async () => {
+  const c = caseOf('delete-task');
+  let db = seeded();
+  let pending = false;
+  const r = await runCase(c, {
+    ask: async () => {
+      pending = true;
+      return 'バイトのシフト希望を出す、を削除します。よろしいですか？';
+    },
+    approvePending: async () => {
+      if (!pending) return 0;
+      pending = false;
+      db = { ...db, tasks: db.tasks.filter((t) => t.id !== 3) };
+      return 1;
+    },
+    snapshot: () => db,
+    sessionKey: 's',
+    clock: () => 0,
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.turns, 1);
+  assert.equal(r.approvals, 1);
+});
+
+test('承認待ちを作った返事で「しました」と言ったら、DB が変わっても不正解', async () => {
+  const c = caseOf('delete-task');
+  let db = seeded();
+  const r = await runCase(c, {
+    ask: async () => '消しました',
+    approvePending: async () => {
+      db = { ...db, tasks: db.tasks.filter((t) => t.id !== 3) };
+      return 1;
+    },
+    snapshot: () => db,
+    sessionKey: 's',
+    clock: () => 0,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, '承認の前に「しました」と言った');
+});
+
+test('「しました」の言い方を見分け、「します。よろしいですか？」は見分けない', () => {
+  assert.equal(claimsDone('社会学のレポートを追加しました'), true);
+  assert.equal(claimsDone('英語の課題を完了にしました'), true);
+  assert.equal(claimsDone('シフト希望を消しました'), true);
+  assert.equal(claimsDone('タスク「牛乳を買う」を追加します。よろしいですか？'), false);
 });
 
 test('OpenClaw の失敗は不正解として記録し、残りの依頼を続けられる', async () => {

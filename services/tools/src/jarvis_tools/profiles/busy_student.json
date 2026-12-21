@@ -1,0 +1,103 @@
+{
+  "id": "busy_student",
+  "name": "多忙な大学生",
+  "description": "授業に加えて、バイト・インターン・部活・サークルがある大学生。値は docs/ARCHITECTURE.md「作業計画のロジック」の表（DT-5-3）",
+  "event_kinds": [
+    { "id": "class", "label": "授業" },
+    { "id": "part_time", "label": "バイト" },
+    { "id": "internship", "label": "インターン" },
+    { "id": "club", "label": "部活" },
+    { "id": "circle", "label": "サークル" },
+    { "id": "other", "label": "その他" }
+  ],
+  "work_start": "09:00",
+  "work_end": "22:00",
+  "buffer_minutes": 15,
+  "block_min_minutes": 30,
+  "block_max_minutes": 90,
+  "block_step_minutes": 15,
+  "daily_limit_minutes": 120,
+  "skip_due_date": true,
+  "default_task_kind": "other",
+  "task_kinds": [
+    {
+      "id": "report",
+      "label": "レポート",
+      "start_days_before": 5,
+      "default_minutes": 240,
+      "steps": [
+        { "name": "資料を集める", "weight": 2 },
+        { "name": "構成を決める", "weight": 2 },
+        { "name": "下書きを書く", "weight": 3 },
+        { "name": "見直す", "weight": 1 }
+      ]
+    },
+    {
+      "id": "exam",
+      "label": "試験",
+      "start_days_before": 7,
+      "default_minutes": 360,
+      "steps": [
+        { "name": "範囲を確かめる", "weight": 1 },
+        { "name": "まとめる", "weight": 3 },
+        { "name": "問題を解く", "weight": 3 },
+        { "name": "見直す", "weight": 1 }
+      ]
+    },
+    {
+      "id": "assignment",
+      "label": "課題",
+      "start_days_before": 3,
+      "default_minutes": 120,
+      "steps": [
+        { "name": "問題を読む", "weight": 1 },
+        { "name": "解く", "weight": 2 },
+        { "name": "見直す", "weight": 1 }
+      ]
+    },
+    {
+      "id": "presentation",
+      "label": "発表",
+      "start_days_before": 5,
+      "default_minutes": 180,
+      "steps": [
+        { "name": "スライドを作る", "weight": 1 },
+        { "name": "原稿を書く", "weight": 1 },
+        { "name": "通しで練習する", "weight": 1 }
+      ]
+    },
+    {
+      "id": "group_project",
+      "label": "グループ課題",
+      "start_days_before": 10,
+      "default_minutes": 300,
+      "steps": [
+        { "name": "役割と締切を決める", "weight": 1 },
+        { "name": "自分の担当を進める", "weight": 3 },
+        { "name": "持ち寄って合わせる", "weight": 1 },
+        { "name": "見直す", "weight": 1 }
+      ]
+    },
+    {
+      "id": "catch_up",
+      "label": "欠席した授業の補習",
+      "start_days_before": 7,
+      "default_minutes": 60,
+      "steps": [
+        { "name": "資料・録画を確かめる", "weight": 1 },
+        { "name": "ノートをまとめる", "weight": 1 }
+      ]
+    },
+    {
+      "id": "other",
+      "label": "その他",
+      "start_days_before": 2,
+      "default_minutes": 90,
+      "steps": [
+        { "name": "始める", "weight": 1 },
+        { "name": "進める", "weight": 1 },
+        { "name": "仕上げる", "weight": 1 }
+      ]
+    }
+  ]
+}
