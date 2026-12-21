@@ -159,7 +159,10 @@ def test_forgetで消せてないidはnot_found(tmp_path: Path) -> None:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    with TestClient(create_app(Settings(port=0, data_dir=tmp_path), now=lambda: NOW)) as c:
+    with TestClient(
+        create_app(Settings(port=0, data_dir=tmp_path), now=lambda: NOW),
+        base_url="http://127.0.0.1:8700",
+    ) as c:
         yield c
 
 

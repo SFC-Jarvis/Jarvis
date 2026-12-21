@@ -7,13 +7,13 @@ API を変えたら `pnpm gen:contracts` で contracts/tools-api.json と画面�
 
 import logging
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from jarvis_tools import __version__, approvals, memories
@@ -21,6 +21,7 @@ from jarvis_tools.config import Settings, load_settings
 from jarvis_tools.dates import local_now
 from jarvis_tools.db import connect
 from jarvis_tools.errors import ToolsError
+from jarvis_tools.local_only import is_local_host, is_local_origin
 from jarvis_tools.mcp_server import create_mcp
 from jarvis_tools.models import ApprovalList, ApprovalResult, Memory, MemoryList, PendingAction
 from jarvis_tools.schema import migrate
@@ -56,6 +57,16 @@ def create_app(
     mcp_app = create_mcp(s.db_path, now=now).http_app(path="/")
     app = FastAPI(title="JARVIS Tools API", version=__version__, lifespan=mcp_app.lifespan)
     app.state.settings = s
+
+    @app.middleware("http")
+    async def local_only(
+        req: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # 外のサイトを開いたブラウザから、承認などを勝手に送られないようにする（local_only.py）
+        if is_local_host(req.headers.get("host")) and is_local_origin(req.headers.get("origin")):
+            return await call_next(req)
+        body = ErrorBody(code="forbidden", message="PC の中の画面からだけ使えます")
+        return JSONResponse(status_code=403, content=body.model_dump())
 
     @app.exception_handler(ToolsError)
     def tools_error(_req: Request, e: ToolsError) -> JSONResponse:

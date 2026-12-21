@@ -36,7 +36,7 @@ def clock() -> Clock:
 @pytest.fixture
 def client(tmp_path: Path, clock: Clock) -> Iterator[TestClient]:
     settings = Settings(port=0, data_dir=tmp_path)
-    with TestClient(create_app(settings, now=clock)) as c:
+    with TestClient(create_app(settings, now=clock), base_url="http://127.0.0.1:8700") as c:
         yield c
 
 
