@@ -60,7 +60,8 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
 - [ ] WEB-6-1 [M] 承認カードとブリーフの表示を作る
   - 完了条件: 画面から承認・却下ができ、ブリーフが表示される
   - 前提: DT-6-1
-  - 2026-12-21（C）: 承認の仕組みは DT-6-1 でできた（C の第6回の PR。マージ前はその PR のブランチか、contracts/tools-api.json の型でモックを作る）。AI の返答のあとに `GET /approvals`（承認待ちの一覧。各項目の `summary` をカードの文にする）→ 承認は `POST /approvals/{id}/approve`（返ってきた `summary`「〜しました」を出す）、却下は `POST /approvals/{id}/reject`。期限（10 分）切れ・処理済みは 409、ない ID は 404（`{"code","message"}`。`message` はそのまま見せてよい日本語）。型は `src/lib/generated/tools-api.ts`（`listApprovals`・`approveAction`・`rejectAction`）。tools は 127.0.0.1:8700 なので、画面のサーバー（`src/lib`）から呼ぶ
+  - 2026-12-21（C）: 承認の仕組みは DT-6-1 でできた（C の第6回の PR。マージ前はその PR のブランチか、contracts/tools-api.json の型でモックを作る）。AI の返答のあとに `GET /approvals`（承認待ちの一覧。各項目の `summary` をカードの文にする）→ 承認は `POST /approvals/{id}/approve`（返ってきた `summary`「〜しました」を出す）、却下は `POST /approvals/{id}/reject`。期限（10 分）切れ・処理済みは 409、ない ID は 404（`{"code","message"}`。`message` はそのまま見せてよい日本語）。型は `src/lib/generated/tools-api.ts`（`listApprovals`・`approveAction`・`rejectAction`）。tools は 127.0.0.1:8700 なので、画面のサーバー（`src/lib`）から呼ぶ（tools は外のサイトの `Origin` を 403 で断るので、ブラウザから直接は呼ばない）。PR #52 は 2026-12-21 に main に入った
+  - 2026-12-21（C の実機確認から）: チャットで「うん」と答えても、承認は進まない（AI には承認の道具がない）。利用者は返答に「はい」と打つのが自然なので、(1) カードを AI の返答のすぐ下に出す、(2) 承認待ちがあるときの「はい・うん・お願い」を、画面が承認 API に回す（声の VO-6-1 と同じ考え方。承認の口は画面に置くので、AI が自分で承認できない安全性は保てる）を INT-6-1 で決める
 - [ ] WEB-6-2 [S] 初回の AI 設定画面（PR #40。C が INT-5-2 で作った）で、初めての人として手順書（docs/guides/gemini-api-key.md）だけで Gemini のキーを作って貼り、会話を始める（INT-5-2 の完了条件の確認を兼ねる）。新しくは作らない。画面の見た目の確認は WEB-5-3 で行う
   - 完了条件: 手順書だけでキーを貼って会話を始められた（かかった時間と詰まった所を記録し、QA-6-2 の指標に使う）。詰まった所を C に伝えた
   - 2026-12-08 改訂: 画面を作る作業から、PR #40 で初めての人として試す作業に変えた（見た目の確認は WEB-5-3 に分けた）（キーの入力と保存・同意・接続の確認・Ollama のつなぎ方・使う AI の切り替え・上限の表示は PR #40 にある。contracts/ai-setup.md）
