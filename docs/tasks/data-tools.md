@@ -43,8 +43,7 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
 ## p5 第5回（第9週）タスクと予定を管理できる
 - [~] DT-5-1 [M] 追加・完了・削除の MCP ツールと、その処理（リポジトリ層）を作る。入力の確認を入れる。期間の最初に関数の形を main に入れ、DT-5-2 と共有する
   - 完了条件: 声（OpenClaw 経由）で操作できる
-  - 残り: 声での確認（A の音声の流れ〈PR #51〉が main に入ったあと）。OpenClaw 経由の文字の操作は、INT-5-1 の評価で確認済み
-  - 前提: VO-4-1（声での確認は、A の音声の流れが main に入ってから）
+  - 残り: 声での確認。音声サービス（PR #51）は 2026-12-21 に main に入ったので、C の PC で確認用のページ（http://127.0.0.1:8710/・`VOICE_LLM=openclaw`）から声でタスクを追加し、承認 API で反映されるかを見る。OpenClaw 経由の文字の操作は、INT-5-1 の評価で確認済み
 - [ ] DT-5-2 [M] 画面用 HTTP API（一覧・追加・完了・削除）を FastAPI で作り、`pnpm gen:contracts` で型を更新する @A
   - 完了条件: 画面から操作でき、contracts/tools-api.json が更新されている
   - 2026-12-21（C）: 承認 API（`/approvals`）と記憶の API（`/memories`）は C が `api.py` に入れた。エラーの返し方（`ErrorBody`・400/404/409/500）と DB の開き方は `api.py` のものを使う。画面のボタンからの変更は承認を通さず、リポジトリ層（`repository.py`）をそのまま呼ぶ（docs/ARCHITECTURE.md「画面用 HTTP API」）。毎週の予定は `recurring.py`
