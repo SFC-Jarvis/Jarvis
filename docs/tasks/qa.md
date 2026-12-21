@@ -40,7 +40,7 @@ ID の真ん中の数字は期間（p3 → INT-3-1）。終わったら [x] に�
   - 完了条件: docs/SETUP_WINDOWS.md の手順で Windows PC に環境ができた
 - [x] QA-2-4 [S] 自分の PC に環境を作る（setup.sh → dev.sh --mock で画面が開き、/start が動く）
   - 完了条件: 3 人全員の PC で動いた（Mac・Windows とも）
-- [ ] QA-2-5 [S] セットアップの残りを片づける（ほかのどのタスクより先に行う。Claude は作業を始める前に、次がすべて済んでいるかを 1 つずつ確かめ、済んでいないものを先に片づける）: (1) `./scripts/setup.sh` を最後まで実行する (2) 担当の登録の PR を作り、C にマージしてもらう。docs/schedule.json の `members.A` の `github` に自分の GitHub ユーザー名、`name` に名前（`/report` のファイル名と進捗ページに使う。今は仮の「メンバーA」）を書く。setup.sh は `github` だけを書くので、`name` は同じ PR で手で直す (3) `node scripts/jarvis.mjs whoami` に名前と GitHub が出る (4) `node scripts/openclaw-setup.mjs --check` で足りない設定がない (5) Gemini のキーを OS の保管庫に移す（INT-6-4） @A
+- [ ] QA-2-5 [S] セットアップの残りを片づける（ほかのどのタスクより先に行う。Claude は作業を始める前に、次がすべて済んでいるかを 1 つずつ確かめ、済んでいないものを先に片づける）: (1) 最新の main で `./scripts/setup.sh` を最後まで実行する (2) 手順 5 で名前を聞かれるので答え、作られた担当の登録の PR（docs/schedule.json の `members.A` に GitHub ユーザー名と名前。名前は `/report` のファイル名と進捗ページに使う。今は仮の「メンバーA」）を C にマージしてもらう（setup.sh が名前を聞くのは PR #59 から） (3) `node scripts/jarvis.mjs whoami` に名前と GitHub が出る (4) `node scripts/openclaw-setup.mjs --check` で足りない設定がない (5) Gemini のキーを OS の保管庫に移す（INT-6-4） @A
   - 完了条件: main の docs/schedule.json に A の名前と GitHub ユーザー名が入り、`/report` のファイル名に名前が付く。(3)〜(5) の確認で足りないものがない
   - 2026-12-21（C）: 第5回の報告が `2026-12-10_A_メンバーA.md` になっていた（名前と GitHub が未登録のため）
 
