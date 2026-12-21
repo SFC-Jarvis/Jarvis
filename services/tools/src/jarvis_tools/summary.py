@@ -89,3 +89,21 @@ def event_completed(event: Event) -> str:
 
 def event_deleted(event: Event) -> str:
     return done(delete_event_text(event))
+
+
+# --- 記憶（INT-6-2）---
+
+_MEMO_PREVIEW = 30
+
+
+def _memo(text: str) -> str:
+    """読み上げが長くならないよう、メモは 30 文字で切る。"""
+    return text if len(text) <= _MEMO_PREVIEW else f"{text[:_MEMO_PREVIEW]}…"
+
+
+def memory_saved(text: str) -> str:
+    return f"「{_memo(text)}」を覚えました"
+
+
+def memory_forgotten(text: str) -> str:
+    return f"「{_memo(text)}」を忘れました"

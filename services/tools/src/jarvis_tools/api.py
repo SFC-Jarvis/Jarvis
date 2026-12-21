@@ -16,13 +16,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from jarvis_tools import __version__, approvals
+from jarvis_tools import __version__, approvals, memories
 from jarvis_tools.config import Settings, load_settings
 from jarvis_tools.dates import local_now
 from jarvis_tools.db import connect
 from jarvis_tools.errors import ToolsError
 from jarvis_tools.mcp_server import create_mcp
-from jarvis_tools.models import ApprovalList, ApprovalResult, PendingAction
+from jarvis_tools.models import ApprovalList, ApprovalResult, Memory, MemoryList, PendingAction
 from jarvis_tools.schema import migrate
 
 logger = logging.getLogger(__name__)
@@ -114,6 +114,31 @@ def create_app(
         """断る（何も実行しない）。"""
         with open_db() as conn:
             return approvals.reject(conn, pending_id, now=now())
+
+    @app.get(
+        "/memories",
+        response_model=MemoryList,
+        operation_id="listMemories",
+        responses={500: _ERRORS[500]},
+    )
+    def list_memories() -> MemoryList:
+        """JARVIS が覚えたメモの一覧（新しい順・最大 200 件）。利用者が見て消せるようにする。"""
+        with open_db() as conn:
+            return memories.list_memories(conn)
+
+    @app.delete(
+        "/memories/{memory_id}",
+        response_model=Memory,
+        operation_id="deleteMemory",
+        responses={
+            404: {"model": ErrorBody, "description": "メモが見つからない"},
+            500: _ERRORS[500],
+        },
+    )
+    def delete_memory(memory_id: int) -> Memory:
+        """メモを消す（元に戻せない）。消したメモを返す。"""
+        with open_db() as conn:
+            return memories.forget(conn, memory_id)
 
     app.mount("/mcp", mcp_app)
     return app

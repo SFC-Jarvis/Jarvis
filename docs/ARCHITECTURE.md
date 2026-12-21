@@ -30,6 +30,14 @@ flowchart LR
 5. **先回り**: 締切から逆算した作業計画（仕様は下の「作業計画のロジック」。実装は DT-7-2）と 1 日の振り返り（VO-7-2）。「締切が近いのに作業がない」などの判定と空き時間への割り当ては services/tools のコードで行い、AI は提案の文を作るときだけ使う。案は承認待ちとして返す（docs/PROJECT.md「JARVIS を作る意味」）
 6. **API キー**: 初回の画面（WEB-6-2）で各自のキーを受け取り、サーバー側から OpenClaw に設定する。キーは画面に戻さない（受け渡しの仕様は INT-5-2 で contracts/ に決める）
 
+## 記憶の設計（INT-6-2）
+OpenClaw の標準の記憶は使わない。OpenClaw 2026.10.10 では、画面と声が使う HTTP の口（OpenAI 互換 API）の会話は、
+会話をまたいで思い出す対象から外れるため（openclaw/README.md「記憶（INT-6-2）」）。代わりに JARVIS のツールで覚える:
+- 利用者が「覚えておいて」とはっきり頼んだときだけ、AI が `remember` でメモを保存する。**承認は通さない**（タスク・予定と違い、計画や画面の表示を変えない。毎回の承認カードは手間になる）
+- 「前に話した〜」と聞かれたら、AI が `recall` で探す。日本語は単語の区切りがないので、言葉を 2 文字ずつの組に分け、その半分以上が入っているメモを当たりとする（言い回しの違いに少し強い。意味で探す方式は、記憶をクラウドに送るので使わない）
+- メモは PC の中の SQLite（`memories`）にだけ置く。画面から一覧を見て消せる（`GET /memories`・`DELETE /memories/{id}`。画面は WEB-7-2 などで作る）
+- 秘密（パスワード・API キーなど）は保存しないよう、人格（AGENTS.md）とツールの説明で AI に指示する
+
 ## 承認の設計
 OpenClaw 自体の承認機能は Control UI 向けのため使わない。**承認は自作ツール側で実装する**:
 変更系ツールは実行せずに `pending_id` を返す → 画面が承認カードを出す → `POST /approvals/{id}/approve` で実行。
@@ -49,7 +57,7 @@ DT-6-1 で実装した（`services/tools/src/jarvis_tools/approvals.py`）:
 
 ## データ設計・ツール仕様
 DT-3-1 の仕様案（2026-11-05・全員で確認中）。実装は DT-4-1・DT-5-1（MCP）、DT-5-2（画面用 HTTP API）、DT-6-1（承認）。
-毎週の繰り返しの予定とプロフィール「多忙な大学生」（予定の種類・逆算の雛形）は DT-6-4 で版 2 として加える。作業計画のツール（DT-7-2）はそれを使う。
+記憶（INT-6-2）は版 2 として加えた。毎週の繰り返しの予定とプロフィール「多忙な大学生」（予定の種類・逆算の雛形）は DT-6-4 で版 3 として加える。作業計画のツール（DT-7-2）はそれを使う。
 
 ### 決めごと
 | 項目 | 決めたこと | 理由 |
@@ -112,6 +120,13 @@ CREATE TABLE pending_actions (
   result      TEXT CHECK (result IS NULL OR json_valid(result))  -- 実行結果、または失敗の理由
 );
 CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
+
+-- 版 2: 記憶（INT-6-2）。利用者が「覚えておいて」と頼んだメモ
+CREATE TABLE memories (
+  id         INTEGER PRIMARY KEY,
+  text       TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 500),
+  created_at TEXT NOT NULL
+);
 ```
 - 時刻の列は、アプリが ISO 8601（時差付き）で入れる。SQLite の `CHECK` では形までは確かめない（入口の Pydantic で確かめる）
 - `end_at >= start_at` の比較は、どちらも同じ時差で保存する前提（アプリが PC のタイムゾーンにそろえて入れる）
@@ -129,6 +144,9 @@ CREATE INDEX pending_actions_status ON pending_actions (status, created_at);
 | `delete_event` | `event_id` | 変更の結果 | 変える |
 | `get_today` | なし | 今日の日付・曜日と、この先 14 日の早見表（「明日」「今週の金曜」「来週の月曜」などの呼び方つき。週は月曜始まり）。AI は曜日の計算を間違えやすいため（INT-5-1 の評価） | 読む |
 | `get_brief` | なし | 今日の予定・今日までのタスク・期限切れのタスク（DT-6-2 で A が作る） | 読む |
+| `remember` | `text`（1〜500 文字） | 変更の結果（`status` はいつも `done`。**承認なしですぐ保存する**） | 覚える（INT-6-2） |
+| `recall` | `query`: 探す言葉（空白で区切ると、どれかに近いもの。省くと最近の 20 件） | メモの一覧（当たりの多い順） | 読む（INT-6-2） |
+| `forget` | `memory_id` | 変更の結果（消したメモ） | 消す（INT-6-2） |
 
 - 一覧は最大 50 件。それより多いときは `truncated: true` を付ける（声で読み上げきれないため）
 - 引数の名前と docstring は、AI が迷わないように具体的に書く（例: 「`due_date` は `2026-11-05` の形。『明日』などは AI が日付に直してから渡す」）
@@ -170,6 +188,7 @@ MCP ツールと**同じリポジトリ層の関数**を呼ぶ（処理を二重
 | `GET /events?from=&to=` ／ `POST /events` ／ `POST /events/{id}/complete` ／ `DELETE /events/{id}` | 予定の一覧・追加・完了・削除 |
 | `GET /approvals?status=pending` | 承認待ちの一覧（承認カード用。DT-6-1） |
 | `POST /approvals/{id}/approve` ／ `POST /approvals/{id}/reject` | 承認して実行する／断る（DT-6-1） |
+| `GET /memories` ／ `DELETE /memories/{id}` | JARVIS が覚えたメモの一覧（新しい順・最大 200 件）と、消す（INT-6-2。データの方針「いつでも全部消せる」） |
 
 - **画面のボタンで行う変更は、承認カードを出さずにすぐ実行する**（ボタンを押すこと自体が承認）。承認カードが出るのは、AI（文字・声の会話）からの変更だけ
 - エラーは HTTP の状態コード（400・404・409・500）と、`{"code": "not_found", "message": "日本語"}` で返す。種類は MCP と同じ

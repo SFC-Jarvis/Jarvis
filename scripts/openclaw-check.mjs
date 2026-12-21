@@ -11,7 +11,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const SECRET_WORD = 'みかん';
 const QUESTIONS = [
-  `合言葉は「${SECRET_WORD}」です。覚えておいて、短く返事だけしてください。`,
+  // 「覚えておいて」と言うと、JARVIS の記憶（remember）に保存されてしまう（INT-6-2）。この会話の中だけで確かめる
+  `この会話の中だけの合言葉は「${SECRET_WORD}」です。メモには保存せず、短く返事だけしてください。`,
   '1 + 1 の答えを数字だけで答えてください。',
   '最初に伝えた合言葉は何でしたか？合言葉だけで答えてください。',
 ];

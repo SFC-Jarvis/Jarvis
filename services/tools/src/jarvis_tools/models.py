@@ -134,3 +134,28 @@ class ApprovalResult(BaseModel):
     summary: str
     pending_id: int
     item: Task | Event
+
+
+# --- 記憶（INT-6-2）---
+
+
+class Memory(BaseModel):
+    """利用者が「覚えておいて」と頼んだメモ。"""
+
+    id: int
+    text: str
+    created_at: str
+
+
+class MemoryList(BaseModel):
+    """メモの一覧（探した結果は当たりの多い順、それ以外は新しい順）。"""
+
+    items: list[Memory]
+
+
+class MemoryChange(BaseModel):
+    """メモを覚えた・忘れた結果。承認は通さないので、status はいつも done。"""
+
+    status: Literal["done"]
+    summary: str
+    item: Memory

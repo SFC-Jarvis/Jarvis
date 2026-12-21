@@ -1,11 +1,13 @@
-"""DB のテーブル（docs/ARCHITECTURE.md「データ設計・ツール仕様」の版 1）。
+"""DB のテーブル（docs/ARCHITECTURE.md「データ設計・ツール仕様」）。
+
+版 1: タスク・予定・承認待ち。版 2: 記憶（INT-6-2）。
 
 `PRAGMA user_version` で版を持ち、足りない分だけ作る。3 人の PC の DB を消さずに更新するため。
 """
 
 import sqlite3
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _V1 = """
 CREATE TABLE IF NOT EXISTS tasks (
@@ -55,12 +57,23 @@ CREATE TABLE IF NOT EXISTS pending_actions (
 CREATE INDEX IF NOT EXISTS pending_actions_status ON pending_actions (status, created_at);
 """
 
+# 版 2: 記憶（INT-6-2）。利用者が「覚えておいて」と頼んだメモ
+_V2 = """
+CREATE TABLE IF NOT EXISTS memories (
+  id         INTEGER PRIMARY KEY,
+  text       TEXT NOT NULL CHECK (length(trim(text)) BETWEEN 1 AND 500),
+  created_at TEXT NOT NULL
+);
+"""
+
 
 def migrate(conn: sqlite3.Connection) -> None:
-    """DB の版が古ければ、足りないテーブルを作って版を上げる。何度呼んでもよい。"""
+    """DB の版が古ければ、足りない版の分だけテーブルを作って版を上げる。何度呼んでもよい。"""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version >= SCHEMA_VERSION:
         return
     with conn:
-        conn.executescript(_V1)
+        for target, script in ((1, _V1), (2, _V2)):
+            if version < target:
+                conn.executescript(script)
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
