@@ -1,11 +1,15 @@
 'use client';
 
 import type { SetupStatus } from '@/lib/ai-setup';
+import { createApprovalsClient } from '@/lib/approvals-client';
 import { ChatView } from './chat/ChatView';
 import { GuideButton } from './setup/GuideButton';
 import { ModelChip } from './setup/ModelChip';
 import { type Guides, NO_GUIDES } from './setup/SetupDialog';
 import { SetupGate } from './setup/SetupGate';
+
+/** 承認カード（WEB-6-1）の呼び出し先は画面ごとに 1 つ */
+const approvalsClient = createApprovalsClient();
 
 type Props = {
   /** 手順書（docs/guides/gemini-api-key.md・ollama.md の中身） */
@@ -21,6 +25,7 @@ export function AppShell({ guides = NO_GUIDES, loadStatus }: Props) {
     <SetupGate guides={guides} loadStatus={loadStatus}>
       {({ openSetup, status, setStatus }) => (
         <ChatView
+          approvals={approvalsClient}
           headerAction={
             <>
               <ModelChip status={status} onStatus={setStatus} onOpenGuide={openSetup} />

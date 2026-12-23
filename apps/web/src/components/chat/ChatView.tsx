@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import type { ApprovalsClient } from '@/lib/approvals-client';
 import {
   type Conversation,
   createConversation,
@@ -15,10 +16,12 @@ import { MEDIUM_QUERY, SHORT_QUERY, SIDEBAR_QUERY, WIDE_QUERY } from '@/lib/layo
 import { publishRateLimit, useRateLimit } from '@/lib/rate-limit-store';
 import { type Suggester, suggestNext } from '@/lib/suggest';
 import { noTitle } from '@/lib/title';
+import type { PendingAction } from '@/lib/tools-api';
 import { createMockVoiceClient, type VoiceClient } from '@/lib/voice';
 import { JarvisCore } from '../core/JarvisCore';
 import { useElementSize } from '../ui/useElementSize';
 import { useMediaQuery } from '../ui/useMediaQuery';
+import { ApprovalCards } from './ApprovalCards';
 import { ChatHeader } from './ChatHeader';
 import { ChatNotices } from './ChatNotices';
 import { Composer } from './Composer';
@@ -45,6 +48,8 @@ type Props = {
   titleFor?: (conversationId: string, text: string) => Promise<string | null>;
   /** ヘッダーの右端に置く操作（AI 接続手順書のボタン） */
   headerAction?: ReactNode;
+  /** 承認待ちの一覧・承認・却下（WEB-6-1）。渡さなければ承認カードを出さない。テストではモックを渡す */
+  approvals?: ApprovalsClient;
 };
 
 /** モックの音声クライアントは画面ごとに 1 つ */
@@ -61,6 +66,7 @@ export function ChatView({
   suggest = suggestNext,
   titleFor = noTitle,
   headerAction,
+  approvals,
 }: Props) {
   const [conversations, setConversations] = useState<Conversation[]>(() => [
     createConversation(newId(), now()),
@@ -82,6 +88,22 @@ export function ChatView({
   const [historyOpen, setHistoryOpen] = useState(false);
   /** スクリーンリーダーに知らせる状態の変化（U-13・R-E5） */
   const [announce, setAnnounce] = useState('');
+  // 承認待ち（WEB-6-1）。開いたときと、返答が届くたびに取り直す
+  const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
+  const refreshApprovals = async () => {
+    if (!approvals) return;
+    try {
+      setPendingActions(await approvals.list());
+    } catch (e) {
+      // 取れなくても会話は続けられる。原因は開発者向けにコンソールへ
+      console.error('承認待ちを取れませんでした', e);
+    }
+  };
+  const refreshApprovalsRef = useRef(refreshApprovals);
+  refreshApprovalsRef.current = refreshApprovals;
+  useEffect(() => {
+    void refreshApprovalsRef.current();
+  }, []);
   const wide = useMediaQuery(WIDE_QUERY);
   const short = useMediaQuery(SHORT_QUERY);
   const sidebar = useMediaQuery(SIDEBAR_QUERY);
@@ -267,6 +289,7 @@ export function ChatView({
       if (!controller.signal.aborted) {
         appendTo(conv.id, 'assistant', reply);
         publishRateLimit(null);
+        void refreshApprovals();
       }
     } catch (e) {
       // 止めたのは失敗ではない（「止めました」は stop が出す）
@@ -466,6 +489,7 @@ export function ChatView({
               {/* 入力欄と会話の一覧の間は 12px（オーナーの確認 7 で +8px）。768px 以上では左右を一覧と同じ px-4 にして端をそろえ、狭い画面では入力欄を本体の幅いっぱいにする（確認 9） */}
               {/* 768px 以上では、入力欄の上の案内の行（20px）が一覧との間を取るので上の余白は 0（オーナーの確認 12） */}
               <div className="flex shrink-0 flex-col items-center gap-2 pt-3 md:px-4 md:pt-0">
+                {approvals && <ApprovalCards items={pendingActions} client={approvals} />}
                 <ChatNotices
                   sendFailed={errorId === activeId}
                   rateLimit={rateLimit}

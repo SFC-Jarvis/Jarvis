@@ -1104,3 +1104,84 @@ describe('会話の題名を AI に頼まない（B の判断・WEB-5-2 の H。
     vi.unstubAllGlobals();
   });
 });
+
+describe('承認カード（WEB-6-1）', () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const pendingItem = {
+    id: 7,
+    action: 'add_task' as const,
+    payload: {},
+    summary: '「レポート」を明日の締切で追加します。',
+    status: 'pending' as const,
+    created_at: '2026-12-24T09:00:00',
+    expires_at: '2026-12-24T09:10:00',
+    resolved_at: null,
+    result: null,
+  };
+
+  it('返答のあとに承認待ちを取りに行き、入力欄の上にカードを出す。承認すると実行した後の文が出る', async () => {
+    const { send, resolve } = deferredSender();
+    const list = vi.fn(async () => [] as (typeof pendingItem)[]);
+    const approvals = {
+      list,
+      approve: vi.fn(async () => ({ ok: true as const, text: '「レポート」を追加しました。' })),
+      reject: vi.fn(async () => ({ ok: true as const, text: '取りやめました。' })),
+    };
+    render(
+      <ChatView
+        sendMessage={send}
+        history={memoryHistory().store}
+        voice={fakeVoice().client}
+        micGuardMs={0}
+        suggest={() => null}
+        titleFor={async () => null}
+        approvals={approvals}
+      />,
+    );
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1)); // 開いたときにも取る
+    expect(screen.queryByRole('group', { name: /確認/ })).not.toBeInTheDocument();
+
+    list.mockResolvedValueOnce([pendingItem]);
+    await userEvent.type(box(), '明日までにレポート{Enter}');
+    await act(async () => resolve('追加してよいですか？'));
+    const card = await screen.findByRole('group', { name: /確認/ });
+    expect(card).toHaveTextContent('「レポート」を明日の締切で追加します。');
+
+    await userEvent.click(within(card).getByRole('button', { name: /^承認/ }));
+    expect(approvals.approve).toHaveBeenCalledWith(7);
+    expect(await within(card).findByRole('status')).toHaveTextContent(
+      '「レポート」を追加しました。',
+    );
+  });
+
+  it('承認待ちを取れなくても、会話はそのまま続けられる', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { send, resolve } = deferredSender();
+    const approvals = {
+      list: vi.fn(async () => {
+        throw new Error('503');
+      }),
+      approve: vi.fn(),
+      reject: vi.fn(),
+    };
+    render(
+      <ChatView
+        sendMessage={send}
+        history={memoryHistory().store}
+        voice={fakeVoice().client}
+        micGuardMs={0}
+        suggest={() => null}
+        titleFor={async () => null}
+        approvals={approvals}
+      />,
+    );
+    await userEvent.type(box(), 'こんにちは{Enter}');
+    await act(async () => resolve('こんにちは。'));
+    expect(await screen.findByText('こんにちは。')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /確認/ })).not.toBeInTheDocument();
+  });
+});
